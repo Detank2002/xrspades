@@ -797,6 +797,9 @@ namespace spades {
 			// shrinking further with the distance fade captured at
 			// spawn
 			if (not (smokeImage is null)) {
+				// AddSprite draws with the color the renderer holds:
+				// plain white here, whatever color the scene set last
+				renderer.ColorOpaque = Vector3(1.0F, 1.0F, 1.0F);
 				for (uint i = 0; i < puffAges.length(); i++) {
 					float t = puffAges[i]
 						/ 0.2F;
@@ -810,6 +813,8 @@ namespace spades {
 					renderer.AddSprite(smokeImage, puffPositions[i],
 						radius, puffAges[i] * 0.6F);
 				}
+				// back to an untinted color for whatever follows
+				renderer.ColorOpaque = Vector3(1.0F, 1.0F, 1.0F);
 			}
 
 			LeftHandPosition = leftHand;

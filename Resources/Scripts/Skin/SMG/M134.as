@@ -211,9 +211,10 @@ namespace spades {
 
 		// ---- Muzzle flash -------------------------------------------------
 		// Smoke puff + coordinated dynamic light at the muzzle for a
-		// few frames after each shot. The sprite is WaterExpl.png
-		// (AddSprite has NO tint), so the yellow "flash" feel comes
-		// from the LIGHT color below, not from the sprite.
+		// few frames after each shot. The sprite is WaterExpl.png,
+		// drawn with the warm yellow set at draw time (AddSprite
+		// tints with the color the renderer holds), and the "flash"
+		// feel comes from the LIGHT color below too.
 		private bool smokeFlashEnabled = true;
 		// flash lifetime (s). At ~16 shots/s this leaves a constant
 		// flicker of ~1 live flash at the muzzle while firing
@@ -930,6 +931,27 @@ namespace spades {
 						radius = (smokePuffRadius + smokePuffGrowth)
 							* (1.0F - (t - 0.7F) / 0.3F);
 					radius *= smokePuffFade[i];
+					// AddSprite draws with the color the renderer
+					// holds, never a white one on its own: without a
+					// word here the trail rides whatever color the
+					// scene painted last (the player's team red in
+					// Tower Defense). The dress's own gradient: vivid
+					// yellow at the muzzle, green midway, dissolving
+					// into white toward the draw limit.
+					Vector3 trailTint;
+					float f = smokePuffFade[i];
+					if (f > 0.6F) {
+						float u = (1.0F - f) / 0.4F;
+						trailTint = Vector3(1.0F, 0.85F, 0.15F)
+							+ (Vector3(0.35F, 1.0F, 0.30F)
+								- Vector3(1.0F, 0.85F, 0.15F)) * u;
+					} else {
+						float u = (0.6F - f) / 0.6F;
+						trailTint = Vector3(0.35F, 1.0F, 0.30F)
+							+ (Vector3(1.0F, 1.0F, 1.0F)
+								- Vector3(0.35F, 1.0F, 0.30F)) * u;
+					}
+					renderer.ColorOpaque = trailTint;
 					renderer.AddSprite(smokeTrailImage,
 						smokePuffPositions[i], radius,
 						smokePuffAges[i] * smokePuffSpin);
@@ -946,6 +968,10 @@ namespace spades {
 			// light only illuminates blocks, not the view model,
 			// so the sprite + light combo reads as a muzzle flash.
 			if (not (smokeFlashImage is null)) {
+				// same as the trail: the flash rides the color the
+				// renderer holds; its own warm yellow here, matching
+				// the light below
+				renderer.ColorOpaque = Vector3(1.0F, 0.85F, 0.35F);
 				for (uint i = 0; i < smokeFlashAges.length(); i++) {
 					float ft = smokeFlashAges[i] / smokeFlashLife;
 					renderer.AddSprite(smokeFlashImage,
@@ -960,6 +986,10 @@ namespace spades {
 					renderer.AddLight(light);
 				}
 			}
+
+			// back to an untinted color, so nothing drawn after
+			// inherits the trail's or the flash's
+			renderer.ColorOpaque = Vector3(1.0F, 1.0F, 1.0F);
 
 			// draw charms
 			if (drawCharm and cg_weaponCharms.BoolValue) {
