@@ -67,8 +67,10 @@ namespace spades {
 
 			/**
 			 * Mounts the stock files alone (`on`), or what is saved on disk
-			 * again, reloading in place as Apply does. Saves nothing: the
-			 * saved sets are untouched, and a restart drops it.
+			 * again, reloading what changed in place. Entering never falls
+			 * back to the mods: what cannot be reloaded (a font) waits for
+			 * the next start. Saves nothing: the saved sets are untouched,
+			 * and a restart drops it.
 			 */
 			static ModApplyResult SetStockOnly(bool on, client::IRenderer&,
 			                                   client::IAudioDevice&, std::string& error);

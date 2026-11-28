@@ -255,18 +255,43 @@ namespace spades {
 			if (g_stockOnly == on)
 				return ModApplyResult::Applied;
 			g_stockOnly = on;
-			const ModApplyResult result = Apply(renderer, audio, error);
-			if (on && result != ModApplyResult::Applied) {
-				// The stock scripts build, so this is a file that could not
-				// be reloaded (a font). The game still plays the stock files;
-				// what could not be reloaded stays as it was until the next
-				// start.
-				error.clear();
-				Mount();
-				SPLog("Tower Defense stock skins: a mod file waits for the next start");
-				return ModApplyResult::Applied;
+			if (!on)
+				return Apply(renderer, audio, error);
+			// Entering stock-only (the Tower Defense game). Unmount every
+			// mod and reload all that changed, never minding that a file or
+			// two want a restart (a font): the game asked for the stock
+			// files, and what cannot be reloaded stays as it was until the
+			// next start. Unlike Apply, nothing falls back to the mods
+			// here: they would cover the skins the game plays by.
+			auto before = GetWinners();
+			Mount(); // stock only, as the flag now says
+			const auto after = GetWinners();
+			ResourceChanges changes;
+			for (const auto& file : before) {
+				auto it = after.find(file.first);
+				if (it == after.end() || it->second != file.second)
+					changes.Add(file.first);
 			}
-			return result;
+			for (const auto& file : after)
+				if (before.find(file.first) == before.end())
+					changes.Add(file.first);
+			SPLog("Tower Defense stock skins: %u mounted mod file(s) off",
+			      static_cast<unsigned>(before.size()));
+			if (changes.ContainsUnder("Scripts")) {
+				ScriptManager& scripts = *ScriptManager::GetInstance();
+				std::string scriptError = scripts.CheckScripts();
+				if (scriptError.empty()) {
+					// The players' skins are built again from the new
+					// scripts by the game.
+					scriptError = scripts.ReloadScripts();
+				}
+				if (!scriptError.empty())
+					SPLog("Tower Defense stock skins: %s", scriptError.c_str());
+			}
+			renderer.ReloadResources(changes);
+			audio.ReloadResources(changes);
+			SPLog("Tower Defense stock skins: on");
+			return ModApplyResult::Applied;
 		}
 
 		ModApplyResult ModOverlay::Apply(client::IRenderer& renderer, client::IAudioDevice& audio,
