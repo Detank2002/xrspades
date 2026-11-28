@@ -22,6 +22,7 @@
 #include "UI/Editor/KV6/KV6EditorView.h"
 #include "MainScreen.h"
 #include "MainScreenHelper.h"
+#include "ModOverlay.h"
 #include <Client/Client.h>
 #include <Client/GameMap.h>
 #include <Client/SceneDefinition.h>
@@ -95,6 +96,14 @@ namespace spades {
 		// Restores renderer's state (game map, fog color)
 		// after returning from the game client.
 		void MainScreen::RestoreRenderer() {
+			// The Tower Defense game ends with the view that played it, and
+			// its stock-skins rule with it: back to the saved mods.
+			if (ModOverlay::IsStockOnly()) {
+				std::string error;
+				ModOverlay::SetStockOnly(false, *renderer, *audioDevice, error);
+				if (!error.empty())
+					SPLog("Mods after the Tower Defense game: %s", error.c_str());
+			}
 			if (ui) {
 				ui->SetupRenderer();
 				// A subview may have written files the visible tab lists (a saved

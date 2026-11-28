@@ -59,6 +59,21 @@ namespace spades {
 			                            std::string& error);
 
 			/**
+			 * Whether the stock files alone are mounted: the Tower Defense
+			 * game runs that way, as its skins are game mechanics no mod
+			 * may cover.
+			 */
+			static bool IsStockOnly();
+
+			/**
+			 * Mounts the stock files alone (`on`), or what is saved on disk
+			 * again, reloading in place as Apply does. Saves nothing: the
+			 * saved sets are untouched, and a restart drops it.
+			 */
+			static ModApplyResult SetStockOnly(bool on, client::IRenderer&,
+			                                   client::IAudioDevice&, std::string& error);
+
+			/**
 			 * Saves `choices` (which mod each slot is drawn from) and applies
 			 * them as Apply does. On `Refused` the previous ones are kept.
 			 */

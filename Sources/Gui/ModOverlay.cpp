@@ -115,6 +115,10 @@ namespace spades {
 			SkinChoices g_choices;        // what MountSet mounts
 			SkinChoices g_mountedChoices; // what it mounted last
 
+			// The Tower Defense game runs on the stock skins alone: its
+			// dresses are game mechanics, and no mod may cover them.
+			bool g_stockOnly = false;
+
 			// The id of the pak each mounted file is read from: the topmost one.
 			std::unordered_map<std::string, std::string> GetWinners() {
 				std::unordered_map<std::string, std::string> winners;
@@ -197,8 +201,18 @@ namespace spades {
 			if (g_tryMod)
 				return;
 
-			g_choices = SkinChoices::Load();
-			MountSet(Handle<ModsScreenHelper>::New()->GetEnabledMods());
+			SkinChoices choices = SkinChoices::Load();
+			std::vector<std::string> mods =
+			  Handle<ModsScreenHelper>::New()->GetEnabledMods();
+			if (g_stockOnly) {
+				// Stock only: no enabled mod, and no slot choice either,
+				// for a choice may name a mod that is not enabled.
+				for (int i = 0; i < kNumSkinSlots; i++)
+					choices.chosen[i] = false;
+				mods.clear();
+			}
+			g_choices = choices;
+			MountSet(mods);
 		}
 
 		SkinChoices ModOverlay::GetMountedChoices() { return g_mountedChoices; }
@@ -229,6 +243,29 @@ namespace spades {
 			const ModApplyResult result = Apply(renderer, audio, error);
 			if (result == ModApplyResult::Refused)
 				previous.Save();
+			return result;
+		}
+
+		bool ModOverlay::IsStockOnly() { return g_stockOnly; }
+
+		ModApplyResult ModOverlay::SetStockOnly(bool on, client::IRenderer& renderer,
+		                                        client::IAudioDevice& audio,
+		                                        std::string& error) {
+			SPADES_MARK_FUNCTION();
+			if (g_stockOnly == on)
+				return ModApplyResult::Applied;
+			g_stockOnly = on;
+			const ModApplyResult result = Apply(renderer, audio, error);
+			if (on && result != ModApplyResult::Applied) {
+				// The stock scripts build, so this is a file that could not
+				// be reloaded (a font). The game still plays the stock files;
+				// what could not be reloaded stays as it was until the next
+				// start.
+				error.clear();
+				Mount();
+				SPLog("Tower Defense stock skins: a mod file waits for the next start");
+				return ModApplyResult::Applied;
+			}
 			return result;
 		}
 

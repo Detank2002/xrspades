@@ -36,6 +36,8 @@
 #include "Main.h"
 #include "MainScreen.h"
 #include "MainScreenHelper.h"
+#include "ModOverlay.h"
+#include <Gui/TrainingHost.h>
 #include <Client/DemoRecorder.h>
 #include <Client/ServerExtensionLog.h>
 #include <Core/FileManager.h>
@@ -765,6 +767,18 @@ namespace spades {
 													 std::string mapName) {
 			if (mainScreen == NULL) {
 				return "mainScreen == NULL";
+			}
+			// The Tower Defense server plays the stock skins as game
+			// mechanics, so no mod may cover them; every other game plays
+			// the saved sets.
+			{
+				std::string modError;
+				ModOverlay::SetStockOnly(
+				  TrainingHost::Get().IsActive() &&
+				    TrainingHost::Get().GetLaunch().mode == training::Mode::TowerDefense,
+				  *mainScreen->renderer, *mainScreen->audioDevice, modError);
+				if (!modError.empty())
+					SPLog("Stock-only skins: %s", modError.c_str());
 			}
 			g_pendingMapName = mapName;
 			g_pendingServerName = hostname; // fallback: use address as server name
