@@ -65,11 +65,9 @@ DEFINE_SPADES_SETTING(cg_depthOfFieldAmount, "1");
 DEFINE_SPADES_SETTING(cg_shake, "1");
 DEFINE_SPADES_SETTING(cg_debugBlockCursor, "0");
 DEFINE_SPADES_SETTING(cg_debugPlayerHitboxes, "0");
-// One line and a wire box per flying grenade: the spitball hunt.
-DEFINE_SPADES_SETTING(cg_spitDebug, "0");
 // The spit rides the arc this many times the size a grenade flies:
-// big enough to read across the field, held in the console to tune.
-DEFINE_SPADES_SETTING(cg_spitScale, "4");
+// big enough to read across the field.
+static constexpr float kSpitScale = 4.0F;
 
 SPADES_SETTING(cg_ragdoll);
 SPADES_SETTING(cg_hurtScreenEffects);
@@ -651,13 +649,10 @@ namespace spades {
 								spitFlight = true;
 								// The spit flies big enough to read
 								// across the field: the set skin
-								// rides the size the console says,
+								// rides the size said above,
 								// grenades of nobody in a set
 								// keeping their own.
-								const float said =
-								  (float)cg_spitScale;
-								if (said > 0.0F)
-									scale = usualScale * said;
+								scale = usualScale * kSpitScale;
 							}
 					}
 				}
@@ -727,26 +722,6 @@ namespace spades {
 					ent->SetBlockHitAction(BlockHitAction::Ignore);
 					AddLocalEntity(std::move(ent));
 				}
-			}
-
-			// While cg_spitDebug rides, a wire box the size of a block rides
-			// the grenade each frame, and the first frame of a flight says
-			// its thrower, its place and its skin aloud: a box seen on the
-			// screen with nothing drawn inside it questions the skin alone,
-			// and a box never seen questions the flight the wire carries.
-			if (cg_spitDebug) {
-				static const Grenade *lastFlight = nullptr;
-				const Vector3 probePos = g.GetPosition();
-				if (lastFlight != &g) {
-					lastFlight = &g;
-					SPLog("nade of %d drawn at %.2f, %.2f, %.2f, %s",
-					      throwerId, probePos.x, probePos.y, probePos.z,
-					      skinSaid);
-				}
-				AddDebugObjectToScene(
-				  AABB3(probePos.x - 0.5F, probePos.y - 0.5F,
-				        probePos.z - 0.5F, 1, 1, 1),
-				  MakeVector4(1, 0, 1, 1));
 			}
 		}
 

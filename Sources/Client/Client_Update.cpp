@@ -59,7 +59,6 @@
 
 SPADES_SETTING(cg_bodyBurstGore);
 SPADES_SETTING(cg_headshotGore);
-SPADES_SETTING(cg_spitDebug);
 
 DEFINE_SPADES_SETTING(cg_ragdoll, "1");
 SPADES_SETTING(cg_blood);
@@ -2074,9 +2073,6 @@ namespace spades {
 									audioDevice->PlayLocal(c.GetPointerOrNull(),
 									                       param);
 								}
-								if (cg_spitDebug)
-									SPLog("nade of %d landed quiet, a spit",
-									      throwerId);
 								return; // the spit lands quietly
 							}
 						}
