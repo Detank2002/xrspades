@@ -35,6 +35,7 @@
 #include "StoreParser.h"
 #include <Training/Protocol.h>
 #include "World.h"
+#include "BossEntity.h"
 #include "SentryEntity.h"
 #include "SmokeSpriteEntity.h"
 #include <Core/Debug.h>
@@ -389,6 +390,109 @@ namespace spades {
 				      static_cast<int>(state.ownedCount),
 				      static_cast<int>(state.zedcreds));
 			} break;
+				case SmokeRegistry::kSubBoss: {
+					// count then each ball as its own whole: id x y z
+					// yaw roll chase hp hp_max, a piece count, and
+					// every piece as 3 bytes - the variant, part and
+					// life packed in one, then the two angles of its
+					// place on the ball. The whole set of the server's
+					// balls, replacing everything sent before: count 0
+					// is a whole truth too - none stand.
+					if (r.GetNumRemainingBytes() < 1) {
+						SPLog("Dropped a Boss of the wrong size");
+						return;
+					}
+					const int count = r.ReadByte();
+					std::vector<ServerBoss> list;
+					list.reserve(count);
+					for (int k = 0; k < count; ++k) {
+						if (r.GetNumRemainingBytes() < 11) {
+							SPLog("Dropped a Boss truncated in the middle of its balls");
+							return;
+						}
+						ServerBoss b;
+						b.id = static_cast<std::uint8_t>(r.ReadByte());
+						const auto x = static_cast<std::int16_t>(r.ReadShort());
+						const auto y = static_cast<std::int16_t>(r.ReadShort());
+						b.z = static_cast<float>(r.ReadByte()) / 4.0F;
+						b.x = static_cast<float>(x) / 8.0F;
+						b.y = static_cast<float>(y) / 8.0F;
+						const std::uint8_t yaw_pack =
+						  static_cast<std::uint8_t>(r.ReadByte());
+						const std::uint8_t roll_pack =
+						  static_cast<std::uint8_t>(r.ReadByte());
+						b.yaw = static_cast<float>(yaw_pack) *
+						          ((float)kTwoPi / 128.0F) -
+						        (float)kPi;
+						b.omega = static_cast<float>(roll_pack) / 32.0F;
+						b.chase = (r.ReadByte() & 1) != 0;
+						b.hp = static_cast<std::uint16_t>(r.ReadShort());
+						b.hp_max = static_cast<std::uint16_t>(r.ReadShort());
+						const int pcount = r.ReadByte();
+						if (r.GetNumRemainingBytes() < 3 * pcount) {
+							SPLog("Dropped a Boss truncated in the middle of its parts");
+							return;
+						}
+						b.pieces.reserve(pcount);
+						for (int j = 0; j < pcount; ++j) {
+							ServerBossPiece p;
+							const int spec = r.ReadByte();
+							p.variant = static_cast<std::uint8_t>((spec >> 4) & 15);
+							p.part = static_cast<std::uint8_t>((spec >> 1) & 7);
+							p.alive = (spec & 1) != 0;
+							const std::uint8_t theta_pack =
+							  static_cast<std::uint8_t>(r.ReadByte());
+							const std::uint8_t phi_pack =
+							  static_cast<std::uint8_t>(r.ReadByte());
+							p.theta = static_cast<float>(theta_pack) *
+							            ((float)kTwoPi / 256.0F);
+							p.phi = ((static_cast<float>(phi_pack) *
+							            (180.0F / 255.0F)) -
+							         90.0F) * ((float)kPi / 180.0F);
+							b.pieces.push_back(p);
+						}
+						list.push_back(b);
+					}
+					client.ApplyBoss(std::move(list));
+				} break;
+				case SmokeRegistry::kSubBossMove: {
+					// count then each ball's light state, 10 bytes
+					// apiece: id x y z yaw roll chase hp. The bearing
+					// and the roll speed are the client's own to turn
+					// into the tumble between the wholes.
+					if (r.GetNumRemainingBytes() < 1) {
+						SPLog("Dropped a Boss Move of the wrong size");
+						return;
+					}
+					const int count = r.ReadByte();
+					if (r.GetNumRemainingBytes() < 10 * count) {
+						SPLog("Dropped a Boss Move truncated in the middle of its balls");
+						return;
+					}
+					std::vector<ServerBossMove> list;
+					list.reserve(count);
+					for (int k = 0; k < count; ++k) {
+						ServerBossMove m;
+						m.id = static_cast<std::uint8_t>(r.ReadByte());
+						const auto x = static_cast<std::int16_t>(r.ReadShort());
+						const auto y = static_cast<std::int16_t>(r.ReadShort());
+						m.z = static_cast<float>(r.ReadByte()) / 4.0F;
+						m.x = static_cast<float>(x) / 8.0F;
+						m.y = static_cast<float>(y) / 8.0F;
+						const std::uint8_t yaw_pack =
+						  static_cast<std::uint8_t>(r.ReadByte());
+						const std::uint8_t roll_pack =
+						  static_cast<std::uint8_t>(r.ReadByte());
+						m.yaw = static_cast<float>(yaw_pack) *
+						          ((float)kTwoPi / 128.0F) -
+						        (float)kPi;
+						m.omega = static_cast<float>(roll_pack) / 32.0F;
+						m.chase = (r.ReadByte() & 1) != 0;
+						m.hp = static_cast<std::uint16_t>(r.ReadShort());
+						list.push_back(m);
+					}
+					client.ApplyBossMoves(std::move(list));
+				} break;
 				default:
 					SPLog("Ignoring an unknown Smoke sub packet %d", sub);
 					break;

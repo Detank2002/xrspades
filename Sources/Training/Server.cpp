@@ -1,5 +1,6 @@
 #include "Server.h"
 
+#include "Boss.h"
 #include "Grenade.h"
 #include "Horde.h"
 #include "MapGen.h"
@@ -3080,6 +3081,82 @@ struct Server::Impl {
         proto::write_turrets(bw, list);
         for (auto& o : players)
             if (o && o->peer && !o->loading && o->ext_turrets && o->playing()) send(*o, bw);
+    }
+
+    // --- the boss ball --------------------------------------------------------
+    // The agglomerate of zombie parts, rolled down the way in on its own
+    // limbs. Boss.h holds the brains; the host owns the players, the
+    // commands and the wire's economy, which is all that lives here.
+    boss::BossWorld bosses;
+    bool bosses_sent_any = false;
+    double boss_full_next = 0.0;
+    double boss_move_next = 0.0;
+
+    // The whole of it said: every ball and every piece, at once when one
+    // stands or falls (the command sets boss_full_next to 0) and whole
+    // again every five seconds, the guns' own economy, so a client that
+    // finishes loading mid-game is never left staring at a ball it cannot
+    // see. An empty list is owed once too - the balls all came down.
+    void boss_full_send() {
+        const std::vector<proto::BossState> list = bosses.wire_state();
+        if (list.empty() && !bosses_sent_any) return;
+        bosses_sent_any = !list.empty();
+        ByteWriter bw;
+        proto::write_boss_full(bw, list);
+        for (auto& o : players)
+            if (o && o->peer && !o->loading && o->ext_smoke &&
+                o->playing()) send(*o, bw);
+    }
+
+    // One step of the balls: the hunt the host names among its living, the
+    // way in the horde walks, and the wire the client draws it all by. The
+    // light state rides at a tenth of a second a word; the whole keeps the
+    // five seconds the guns keep.
+    void boss_tick() {
+        if (!tower_defense_mode() || !horde || bosses.empty()) return;
+        std::vector<Vec3> people;
+        for (auto& q : players)
+            if (q && q->alive && !q->zombie && q->playing() &&
+                q->team == kPeople)
+                people.push_back(q->body.pos);
+        bosses.tick(*horde, phys_map, people, world_time, kTick);
+        if (world_time >= boss_full_next) {
+            boss_full_next = world_time + kTrailResend;
+            boss_full_send();
+        }
+        if (world_time >= boss_move_next) {
+            boss_move_next = world_time + 0.1;
+            const std::vector<proto::BossState> list = bosses.wire_state();
+            if (!list.empty()) {
+                ByteWriter bw;
+                proto::write_boss_move(bw, list);
+                for (auto& o : players)
+                    if (o && o->peer && !o->loading && o->ext_smoke &&
+                        o->playing()) send(*o, bw);
+            }
+        }
+    }
+
+    // /boss: stand one up fourteen blocks before the caller's eye, on the
+    // ground the column under it keeps. /bossclear (and /bossremove) takes
+    // every one down and owes the wire the empty whole.
+    void boss_command(Player& p, const std::string& text) {
+        if (text == "/bossclear" || text == "/bossremove") {
+            bosses.clear();
+            boss_full_next = 0.0;
+            system_chat("The boss falls apart.");
+            return;
+        }
+        if (!p.alive || p.zombie) {
+            system_chat("The living call the boss.", p.id);
+            return;
+        }
+        const Vec3 at{p.body.pos.x + p.body.ori.x * 14.0f,
+                      p.body.pos.y + p.body.ori.y * 14.0f,
+                      p.body.pos.z};
+        bosses.spawn(phys_map, at, boss::kDefaultHp);
+        boss_full_next = 0.0;
+        system_chat("The boss rolls in.");
     }
 
     // The core's own word, the smoke's fifth: the cell the core's column
@@ -6935,6 +7012,10 @@ struct Server::Impl {
             // The guns' own beat, after the horde's, so a scan never
             // looks at a wave before the wave takes its step.
             turret_tick();
+            // The ball's own beat, after the horde's for the same
+            // reason: the way it asks for is the way the wave just
+            // walked off.
+            boss_tick();
         } else {
             tutorial_tick();
         }
@@ -7458,6 +7539,17 @@ struct Server::Impl {
                     proto::write_turrets(guns, turret_state_now());
                     if (p.loading) p.saved.push_back(guns.data);
                     else send(p, guns);
+                }
+                // The boss ball rides the same extension whatever its
+                // version: a client that claimed the smoke at all is owed
+                // the whole of it for the claim - held for it if it is
+                // still loading - pieces and all, and the same
+                // five-second whole keeps it current after.
+                if (!bosses.empty()) {
+                    ByteWriter ball;
+                    proto::write_boss_full(ball, bosses.wire_state());
+                    if (p.loading) p.saved.push_back(ball.data);
+                    else send(p, ball);
                 }
                 // The pie menu: the wheel is the server word now, so it is
                 // owed at once - held with the state for a client still
@@ -8194,7 +8286,9 @@ struct Server::Impl {
                 ping_mark_command(p, text);
             else if (text.rfind("/pm", 0) == 0)
                 pm_command(p, text);
-            else if (tower_defense_mode() &&
+            else if (tower_defense_mode() && text.rfind("/boss", 0) == 0) {
+                boss_command(p, text);
+            } else if (tower_defense_mode() &&
                      (text.rfind("/turret", 0) == 0 || text.rfind("/sentry", 0) == 0)) {
                 turret_command(p, text);
             } else if (tower_defense_mode() &&
@@ -8211,7 +8305,7 @@ struct Server::Impl {
                 map_advance_command(p);
             } else if (tower_defense_mode())
                 system_chat("Commands here: /clearwave, /dosh, /kill, "
-                            "/turret, /core, /money, /va, /brute, /buy",
+                            "/boss, /turret, /core, /money, /va, /brute, /buy",
                             p.id);
             else system_chat(aim_mode() ? "Commands here: /restart, /kill"
                                         : "Commands here: /kill", p.id);

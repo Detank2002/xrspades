@@ -302,7 +302,7 @@ void write_set_outfit(ByteWriter& bw, uint8_t player, uint8_t outfit);
 // that claimed the extension.
 enum class SmokeSub : uint8_t {
     Smoke = 0, Clear = 1, Path = 2, Turret = 3, TurretShot = 4, Core = 5,
-    Store = 6
+    Store = 6, Boss = 7, BossMove = 8
 };
 enum class SmokeStyle : uint8_t { Cloud = 0, Column = 1, Ground = 2,
                                   Blast = 3, Spray = 4 };
@@ -356,6 +356,47 @@ void write_turrets(ByteWriter& bw, const std::vector<TurretState>& turrets);
 // The whole packet, id included: one gun's shot, sent the tick its damage
 // lands. Only ids that were in the last Turrets list, ever.
 void write_turret_shot(ByteWriter& bw, uint8_t turret_id);
+
+// --- The boss ball (Smoke subs 7 and 8) ------------------------------------
+// One torn-off part hanging on the ball: which zombie outfit it was torn
+// from (variant), which of the six parts it is, whether it still hangs on,
+// and its place on the ball as two angles - theta_pack counts 256 steps
+// round the vertical from +Y toward +X, phi_pack counts 255 steps from the
+// -90 of the south pole to the +90 of the north (smaller z the higher, as
+// everywhere here). A client needs no other word to draw the piece.
+struct BossPieceState {
+    uint8_t variant = 0;   // 0..8: Grunt1 Grunt2 Grunt3 Boomer Leaper
+                           // Purple Spitter Tank Yellow
+    uint8_t part = 0;      // 0..5: Torso Head Arm ArmRight Leg LegRight
+    uint8_t alive = 1;
+    uint8_t theta_pack = 0;
+    uint8_t phi_pack = 0;
+};
+// One ball as the wire says it: its own id, the centre (x and y in eighths
+// of a block, z in quarters), the bearing it rolls on quantized as the
+// turret's aim, the roll's angular speed in 32ths of a radian a second,
+// whether it hunts a player, and its health. The piece list rides the
+// whole-truth packets only.
+struct BossState {
+    uint8_t id = 0;         // the wire's own name for it, 1..255
+    int16_t x = 0, y = 0;   // the centre, in eighths of a block
+    uint8_t z = 0;          // the centre, in quarters of a block
+    uint8_t yaw_pack = 0;   // the bearing, 128 steps round from +Y
+    uint8_t roll_pack = 0;  // the roll speed, 32ths of a radian a second
+    uint8_t chase = 0;      // 1 while it hunts a player
+    uint16_t hp = 0, hp_max = 0;
+    std::vector<BossPieceState> pieces;  // the whole-truth packets only
+};
+// The whole packet, id included: every ball whole (sub 7) - the piece list
+// replaces everything sent before, and a count of 0 says none stand. Said
+// at once when a ball stands or falls and whole again every five seconds,
+// the guns' own economy, so a client that finishes loading mid-game is
+// never left staring at a ball it cannot see.
+void write_boss_full(ByteWriter& bw, const std::vector<BossState>& bosses);
+// The whole packet, id included: every ball's light state (sub 8), said
+// while they roll - the place, the bearing, the roll speed, the health -
+// at a tenth of a second a word.
+void write_boss_move(ByteWriter& bw, const std::vector<BossState>& bosses);
 
 // One placed selected cell of the map and the plane of the column standing
 // on it (as write_turrets carries a gun's lower block, smaller z the

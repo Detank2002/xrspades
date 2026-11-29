@@ -329,6 +329,58 @@ void write_turret_shot(ByteWriter& bw, uint8_t turret_id) {
     bw.write_u8(turret_id);
 }
 
+void write_boss_full(ByteWriter& bw, const std::vector<BossState>& bosses) {
+    bw.write_u8(static_cast<uint8_t>(PacketId::Smoke));
+    bw.write_u8(static_cast<uint8_t>(SmokeSub::Boss));
+    // A ball past the byte is the ball it is sent as: a world with that
+    // many bosses rolling at once has other problems first.
+    const uint8_t count = static_cast<uint8_t>(
+        bosses.size() > 255 ? 255 : bosses.size());
+    bw.write_u8(count);
+    for (uint8_t k = 0; k < count; ++k) {
+        const BossState& b = bosses[k];
+        bw.write_u8(b.id);
+        bw.write_u16(static_cast<uint16_t>(b.x));
+        bw.write_u16(static_cast<uint16_t>(b.y));
+        bw.write_u8(b.z);
+        bw.write_u8(b.yaw_pack);
+        bw.write_u8(b.roll_pack);
+        bw.write_u8(b.chase);
+        bw.write_u16(b.hp);
+        bw.write_u16(b.hp_max);
+        const uint8_t pieces = static_cast<uint8_t>(
+            b.pieces.size() > 255 ? 255 : b.pieces.size());
+        bw.write_u8(pieces);
+        for (uint8_t j = 0; j < pieces; ++j) {
+            const BossPieceState& p = b.pieces[j];
+            bw.write_u8(static_cast<uint8_t>((p.variant << 4) |
+                                             (p.part << 1) |
+                                             (p.alive ? 1 : 0)));
+            bw.write_u8(p.theta_pack);
+            bw.write_u8(p.phi_pack);
+        }
+    }
+}
+
+void write_boss_move(ByteWriter& bw, const std::vector<BossState>& bosses) {
+    bw.write_u8(static_cast<uint8_t>(PacketId::Smoke));
+    bw.write_u8(static_cast<uint8_t>(SmokeSub::BossMove));
+    const uint8_t count = static_cast<uint8_t>(
+        bosses.size() > 255 ? 255 : bosses.size());
+    bw.write_u8(count);
+    for (uint8_t k = 0; k < count; ++k) {
+        const BossState& b = bosses[k];
+        bw.write_u8(b.id);
+        bw.write_u16(static_cast<uint16_t>(b.x));
+        bw.write_u16(static_cast<uint16_t>(b.y));
+        bw.write_u8(b.z);
+        bw.write_u8(b.yaw_pack);
+        bw.write_u8(b.roll_pack);
+        bw.write_u8(b.chase);
+        bw.write_u16(b.hp);
+    }
+}
+
 void write_core(ByteWriter& bw, uint16_t x, uint16_t y, uint8_t z) {
     bw.write_u8(static_cast<uint8_t>(PacketId::Smoke));
     bw.write_u8(static_cast<uint8_t>(SmokeSub::Core));

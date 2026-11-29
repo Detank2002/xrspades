@@ -1,0 +1,298 @@
+/*
+ Copyright (c) 2026 ZeroSpades developers.
+
+ This file is part of ZeroSpades, a fork of OpenSpades.
+
+ ZeroSpades is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+
+ ZeroSpades is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+
+ You should have received a copy of the GNU General Public License
+ along with ZeroSpades.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// The boss ball: the Smoke extension's boss word, made a thing the eye can
+// see. The server owns the ball - its walk, its roll, what it is made of -
+// and says it to the wire; this file only draws what the wire says.
+
+#include "BossEntity.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "Client.h"
+#include "IModel.h"
+#include "IRenderer.h"
+#include <Core/Debug.h>
+#include <Core/Math.h>
+#include <Core/Settings.h>
+#include <Core/TMPUtils.h>
+
+// ============================ BOSS CONFIG =================================
+// Live-tunable in the in-game console: change the value, test, then freeze
+// the winning value here. Defined ONLY in this file.
+DEFINE_SPADES_SETTING(cg_bossScale, "0.1"); // the pieces' model render scale
+DEFINE_SPADES_SETTING(cg_bossServer, "1"); // 1 = draw the server's balls
+// ==========================================================================
+
+namespace spades {
+
+	namespace client {
+
+		std::vector<BossEntity *> BossEntity::s_serverBosses;
+
+		BossEntity::BossEntity(Client &client, std::uint8_t wireId)
+		    : client(client), wireId(wireId),
+		      orientation(Matrix4::Identity()) {
+			LoadModels();
+			s_serverBosses.push_back(this);
+		}
+
+		BossEntity::~BossEntity() {
+			auto it = std::find(s_serverBosses.begin(), s_serverBosses.end(),
+			                    this);
+			if (it != s_serverBosses.end())
+				s_serverBosses.erase(it);
+		}
+
+		// the wire's own outfit order, shared with the server's
+		// Sources/Training/Boss.h: the variant a piece names is the
+		// folder the model comes from
+		static const char *kBossOutfits[9] = {
+		  "ZombieGrunt1", "ZombieGrunt2", "ZombieGrunt3", "ZombieBoomer",
+		  "ZombieLeaper", "ZombiePurple", "ZombieSpitter", "ZombieTank",
+		  "ZombieYellow"};
+		static const char *kBossParts[6] = {"Torso", "Head", "Arm",
+		                                    "ArmRight", "Leg", "LegRight"};
+
+		void BossEntity::LoadModels() {
+			// models: RegisterModel throws when the file is missing, so
+			// each registration is guarded: a missing file leaves that
+			// piece undrawn, never the game down.
+			auto *r = &client.GetRenderer();
+			char path[96];
+			for (int v = 0; v < 9; ++v) {
+				for (int p = 0; p < 6; ++p) {
+					std::snprintf(path, sizeof(path),
+					              "Models/Player/Custom/%s/%s.kv6",
+					              kBossOutfits[v], kBossParts[p]);
+					try {
+						models[v][p] = r->RegisterModel(path);
+					} catch (...) {
+					}
+				}
+			}
+		}
+
+		BossEntity *BossEntity::FindById(std::uint8_t wireId) {
+			for (BossEntity *b : s_serverBosses)
+				if (b->wireId == wireId) return b;
+			return nullptr;
+		}
+
+		void BossEntity::ApplyFull(const ServerBoss &b) {
+			pieces = b.pieces;
+			hp = b.hp;
+			hp_max = b.hp_max;
+			chase = b.chase;
+			target = MakeVector3(b.x, b.y, b.z);
+			moveYaw = b.yaw;
+			omega = b.omega;
+			if (!positioned) {
+				// the first word it ever gets: take the seat at once, so
+				// the ball never slides in from the map's corner
+				position = target;
+				positioned = true;
+			}
+		}
+
+		void BossEntity::ApplyMove(const ServerBossMove &m) {
+			target = MakeVector3(m.x, m.y, m.z);
+			moveYaw = m.yaw;
+			omega = m.omega;
+			chase = m.chase;
+			hp = m.hp;
+			if (!positioned) {
+				position = target;
+				positioned = true;
+			}
+		}
+
+		void BossEntity::ApplyServerBosses(Client &cli,
+		                                   std::vector<ServerBoss> list) {
+			// Nothing can be spawned or steered before the world stands;
+			// the wire's whole state comes again every five seconds, so
+			// this breath is simply missed.
+			if (!cli.GetWorld())
+				return;
+
+			if (!(float)cg_bossServer) {
+				// the player asked for no balls: every one comes down
+				std::vector<BossEntity *> live(s_serverBosses);
+				for (BossEntity *b : live)
+					b->MarkDead();
+				return;
+			}
+
+			std::vector<std::uint8_t> seen;
+			seen.reserve(list.size());
+			for (const ServerBoss &b : list) {
+				if (b.id == 0)
+					continue; // a malformed entry: not ours to draw
+				seen.push_back(b.id);
+
+				BossEntity *existing = FindById(b.id);
+				if (existing) {
+					existing->ApplyFull(b);
+					continue;
+				}
+				auto ent = stmp::make_unique<BossEntity>(cli, b.id);
+				ent->ApplyFull(b);
+				cli.AddLocalEntity(std::move(ent));
+			}
+
+			// What the list does not name is not standing: the wire's
+			// whole truth. Take the unnamed down and let the next Client
+			// update sweep them.
+			std::vector<BossEntity *> live(s_serverBosses);
+			for (BossEntity *b : live) {
+				bool named = false;
+				for (std::uint8_t s : seen)
+					if (s == b->wireId) {
+						named = true;
+						break;
+					}
+				if (!named)
+					b->MarkDead();
+			}
+		}
+
+		void BossEntity::ApplyServerBossMoves(Client &cli,
+		                                      std::vector<ServerBossMove> list) {
+			if (!cli.GetWorld())
+				return;
+			for (const ServerBossMove &m : list) {
+				BossEntity *b = FindById(m.id);
+				if (b)
+					b->ApplyMove(m);
+				// a move for a ball never named: the whole state was
+				// missed (a packet dropped); the five-second whole buries
+				// it. Nothing to do but wait for the whole.
+			}
+		}
+
+		// the Client's own halves of the wire, as Smoke.cpp reads them
+		void Client::ApplyBoss(std::vector<ServerBoss> bosses) {
+			BossEntity::ApplyServerBosses(*this, std::move(bosses));
+		}
+
+		void Client::ApplyBossMoves(std::vector<ServerBossMove> moves) {
+			BossEntity::ApplyServerBossMoves(*this, std::move(moves));
+		}
+
+		bool BossEntity::Update(float dt) {
+			if (dead)
+				return false;
+
+			// the centre eases toward the wire's last word, close enough
+			// to smooth the tenth-of-a-second gaps and quick enough to
+			// never drag behind a rolling ball
+			if (!positioned) {
+				position = target;
+				positioned = true;
+			} else {
+				const float k = std::min(1.0F, dt * kFollow);
+				position += (target - position) * k;
+			}
+
+			// the roll: turn the whole frame about the axis the bearing
+			// names, the horizontal perpendicular to the right of the
+			// way it rolls. The visual up is -Z (z grows down), so
+			// up x dir is the axis; if the ball tumbles the wrong way in
+			// play, this cross is the one line to flip.
+			if (omega > 0.001F) {
+				const Vector3 dir(std::sin(moveYaw), std::cos(moveYaw), 0.0F);
+				Vector3 axis = Vector3::Cross(MakeVector3(0.0F, 0.0F, -1.0F),
+				                              dir);
+				axis = axis.Normalize();
+				orientation = Matrix4::Rotate(axis, omega * dt) * orientation;
+			}
+			return true;
+		}
+
+		void BossEntity::Render3D() {
+			SPADES_MARK_FUNCTION();
+			auto *r = &client.GetRenderer();
+			const float scale = (float)cg_bossScale;
+
+			for (const ServerBossPiece &p : pieces) {
+				if (!p.alive)
+					continue;
+				if (p.variant >= 9 || p.part >= 6)
+					continue;
+				Handle<IModel> &model = models[p.variant][p.part];
+				if (!model)
+					continue; // the file was absent: no piece there
+
+				// the piece's own bearing on the ball, turned by the roll
+				// the client has kept: a direction in the ball's frame
+				const float ct = std::cos(p.theta), st = std::sin(p.theta);
+				const float cp = std::cos(p.phi), sp = std::sin(p.phi);
+				// z down: phi positive hangs on the upper hemisphere
+				const Vector3 local(ct * st, cp * ct, -sp);
+				const Vector4 turned = orientation *
+				                       MakeVector4(local.x, local.y, local.z,
+				                                   0.0F);
+				Vector3 outward(turned.x, turned.y, turned.z);
+				const float len = outward.GetLength();
+				if (len < 0.001F)
+					continue;
+				outward = outward / len;
+
+				// torsos and heads sit sunk into the ball; the limbs
+				// stick out past them, every way the spiral hung them
+				const float embed =
+				  (p.part == 0 || p.part == 1) ? kEmbedBody : kEmbedLimb;
+				const Vector4 seat = orientation *
+				                     MakeVector4(local.x * kBossRadius * embed,
+				                                 local.y * kBossRadius * embed,
+				                                 local.z * kBossRadius * embed,
+				                                 0.0F);
+				const Vector3 at = position +
+				                   MakeVector3(seat.x, seat.y, seat.z);
+
+				// the piece stands on the ball's surface pointing out:
+				// its model's up (the renderer's own +Z, the axis the
+				// turret's FromAxis maps upright) along `outward`, and
+				// any tangent for the other two axes
+				Vector3 right = Vector3::Cross(MakeVector3(0.0F, 0.0F, 1.0F),
+				                                outward);
+				if (right.GetSquaredLength() < 0.001F)
+					right = MakeVector3(1.0F, 0.0F, 0.0F); // a pole: any
+				right = right.Normalize();                 // tangent serves
+				const Vector3 fwd = Vector3::Cross(outward, right).Normalize();
+
+				// pivoted on the model's own centre, so every part hangs
+				// by its middle rather than by its feet
+				const AABB3 bb = model->GetBoundingBox();
+				const Vector3 centre = (bb.min + bb.max) * 0.5F;
+
+				Matrix4 mat = Matrix4::FromAxis(right, fwd, outward, at) *
+				              Matrix4::Scale(scale) *
+				              Matrix4::Translate(-centre);
+				ModelRenderParam param;
+				param.matrix = mat;
+				r->RenderModel(*model, param);
+			}
+		}
+	} // namespace client
+} // namespace spades
