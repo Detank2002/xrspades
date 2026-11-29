@@ -36,9 +36,10 @@ namespace boss {
 constexpr float kRadius = 2.8F;      // the ball's own radius, blocks
 constexpr float kPathSpeed = 3.2F;   // blocks/s on the way in
 constexpr float kChaseSpeed = 4.6F;  // blocks/s on the hunt (the band it holds)
-constexpr float kMeleeSpeed = 10.4F; // blocks/s: the sprint a person's own
-                                     // legs keep (their physics ride the
-                                     // sprint's 1.3x of 0.325 vel units, x32)
+constexpr float kMeleeSpeed = 9.36F; // blocks/s: nine tenths of the sprint
+                                     // a person's own legs keep (their
+                                     // physics ride the sprint's 1.3x of
+                                     // 0.325 vel units, x32, less a tenth)
 constexpr float kChaseRange = 80.0F; // blocks: nearer than this, it hunts
 constexpr int kDefaultHp = 8000;     // the ball the prototype stands up with
 constexpr float kGravity = 25.0F;   // blocks/s^2, z down as everywhere here
@@ -80,8 +81,8 @@ public:
     // it down to the ground under the feet the way the spitter does).
     virtual void boss_spit(const Vec3& from, const Vec3& aim) = 0;
     // The fury's own throw: a boomer's head on the bolt's own arc, which
-    // spends itself at the landing in half a grenade's burst - the people
-    // alone pay it, and never a block of the world is bitten.
+    // spends itself at the landing in a quarter of a grenade's burst - the
+    // people alone pay it, and never a block of the world is bitten.
     virtual void boss_head(const Vec3& from, const Vec3& aim) = 0;
     // The crush of the melee reach: every person within `radius` of `at`
     // pays the spade's own hurt, no one's hand on the ledger.

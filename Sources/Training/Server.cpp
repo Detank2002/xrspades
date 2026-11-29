@@ -862,7 +862,7 @@ struct Grenade {
     bool rocket = false;   // the RPG's round: a burst 1.5x the grenade's
     bool boss = false;   // the ball's own bolt: acid, and the ball owes it
     bool head = false;   // the fury's own throw: a boomer's head, a burst
-                         // half a grenade's, on the people alone
+                         // a quarter of a grenade's, on the people alone
 };
 
 // One price the store's host changed from the default, by the item's
@@ -7345,10 +7345,10 @@ struct Server::Impl : public boss::Host {
             acid_explode(g);
             return;
         }
-        // The fury's own head spends itself at the landing: half the
-        // grenade's burst on the people, and not a block of the world
-        // bitten - the show is the client's alone, the hurt half a
-        // grenade's, and no hand owns it.
+        // The fury's own head spends itself at the landing: a quarter
+        // of the grenade's burst on the people, and not a block of the
+        // world bitten - the show is the client's alone, the hurt a
+        // quarter of a grenade's, and no hand owns it.
         if (g.head) {
             const Vec3& pos = g.pos;
             if (pos.x < 0 || pos.x > 512 || pos.y < 0 || pos.y > 512 ||
@@ -7358,7 +7358,7 @@ struct Server::Impl : public boss::Host {
                     pp->team != kPeople)
                     continue;
                 const float dmg = nade::blast_damage(&phys_map, pos,
-                                                     pp->body.pos, 0.5F);
+                                                     pp->body.pos, 0.25F);
                 if (static_cast<int>(dmg) <= 0) continue;
                 set_hp(*pp, pp->hp - static_cast<int>(dmg), nullptr,
                        kFallKill, &pos);
