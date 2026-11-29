@@ -34,6 +34,7 @@
 #include "ClientCameraMode.h"
 #include "DemoNetClient.h"
 #include "FlashlightBudget.h"
+#include "TdLightBudget.h"
 #include "INetClient.h"
 #include "NetClient.h"
 #include "ILocalEntity.h"
@@ -586,6 +587,19 @@ namespace spades {
 			/** This frame's lit flashlights, offered by the players as the scene is
 			 * built and lit once every one is known. */
 			FlashlightBudget flashlightBudget;
+
+			/** Tower defense effect lights (sentry flashes, rockets), gathered over the
+			 * frame and handed to the renderer, the nearest few only, after the local
+			 * entities are drawn. */
+			TdLightBudget tdLightBudget;
+
+		public:
+			void SubmitTdLight(const DynamicLightParam &light) { tdLightBudget.Add(light); }
+			/** How many tower defense effect lights a frame may light: few on a headset
+			 * and at the Low particle quality, every one otherwise (0). */
+			static int MaxTdLights();
+
+		private:
 
 			// effects (local entity, etc)
 			std::vector<DynamicLightParam> flashDlights;

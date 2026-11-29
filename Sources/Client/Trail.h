@@ -69,6 +69,11 @@ namespace spades {
 			 * fronts and lengths: each crumb is a model drawn, and the
 			 * frame has others to carry. */
 			static constexpr int kMaxCrumbs = 1280;
+			/** What a headset, or the Low particle quality, holds instead. */
+			static constexpr int kMaxCrumbsLow = 200;
+			/** The crumbs a way in may hold now: few on a headset (every
+			 * crumb is a model drawn) and at the Low particle quality. */
+			static int MaxCrumbsNow();
 
 			/** Replaces the front's line, or lays one where none was. */
 			void SetPath(uint8_t front, const Vector3& color, std::vector<Vector3> crumbs);

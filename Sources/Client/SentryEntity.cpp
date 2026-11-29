@@ -1257,7 +1257,7 @@ namespace spades {
 				light.origin = MuzzlePoint();
 				light.radius = (float)kSentryFlashRadius * (flashTimer / FlashTime);
 				light.color = MakeVector3(1.0f, 0.8f, 0.5f);
-				r->AddLight(light);
+				client.SubmitTdLight(light);
 			}
 		}
 	} // namespace client

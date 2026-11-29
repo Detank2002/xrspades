@@ -53,6 +53,7 @@
 
 #include "NetClient.h"
 
+SPADES_SETTING(r_softParticles); // the Particle Quality: 0 is Low
 DEFINE_SPADES_SETTING(cg_fov, "68");
 DEFINE_SPADES_SETTING(cg_horizontalFov, "0");
 // A test of the off-centre view a headset eye has, on a monitor (see below).
@@ -78,6 +79,14 @@ DEFINE_SPADES_SETTING(r_debugWholeMap, "0");
 
 namespace spades {
 	namespace client {
+		int Client::MaxTdLights() {
+#if defined(__ANDROID__)
+			return 4;
+#else
+			return (int)r_softParticles <= 0 ? 4 : 0;
+#endif
+		}
+
 
 #pragma mark - Drawing
 
@@ -900,6 +909,7 @@ namespace spades {
 
 				for (const auto& ent : localEntities)
 					ent->Render3D();
+				tdLightBudget.Submit(*renderer, lastSceneDef.viewOrigin, MaxTdLights());
 
 				// The ways in, drawn as crumbs wherever the dead are
 				// coming from: after the rest, a marker over all of it.

@@ -320,7 +320,7 @@ namespace spades {
 			light.origin = position;
 			light.radius = FlightLightRadius;
 			light.color = MakeVector3(1.0f, 0.7f, 0.35f);
-			r->AddLight(light);
+			client.SubmitTdLight(light);
 		}
 
 		RocketFlashEntity::RocketFlashEntity(Client &cli, IAudioDevice *audio,
@@ -367,7 +367,7 @@ namespace spades {
 			// 4x a rifle bullet flash, decaying to nothing
 			light.radius = kFlashRadius * (1.f - per);
 			light.color = MakeVector3(1.0f, 0.75f, 0.4f);
-			r->AddLight(light);
+			client.SubmitTdLight(light);
 		}
 	} // namespace client
 } // namespace spades

@@ -39,6 +39,16 @@ namespace spades {
 
 	// The whole way: the master switch, for a headset that must draw every
 	// world twice and would rather its frame went to the dead it can see.
+	SPADES_SETTING(r_softParticles); // the Particle Quality: 0 is Low
+
+	int TrailLayer::MaxCrumbsNow() {
+#if defined(__ANDROID__)
+		return kMaxCrumbsLow;
+#else
+		return (int)r_softParticles <= 0 ? kMaxCrumbsLow : kMaxCrumbs;
+#endif
+	}
+
 	DEFINE_SPADES_SETTING(cg_towerDefenseTrails, "1");
 	// Blocks between crumbs at the eye; the farther out the line runs, the
 	// wider the crumbs are spaced (see Draw), so the setting sets the busy
@@ -127,7 +137,7 @@ namespace spades {
 		// The knot itself is voxels of (0, 0, 0): the renderer paints them
 		// with the front's own colour, the whole way one colour held.
 
-		int budget = kMaxCrumbs;
+		int budget = MaxCrumbsNow();
 		for (size_t front = 0; front < paths.size(); front++) {
 			const Path& p = paths[front];
 			if (p.crumbs.empty())
