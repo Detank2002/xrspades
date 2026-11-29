@@ -2104,8 +2104,9 @@ namespace spades {
 
 			// the fork's local toy commands (/turretlocal, /sentrylocal)
 			// are not the server's to hear: drawn, spawned and fired by
-			// this client alone, never a byte on the wire
-			if (client && SentryEntity::TryLocalCommand(*client, text))
+			// this client alone, never a byte on the wire. Only where the
+			// server runs the store; elsewhere they are ordinary chat.
+			if (client && client->GetStoreState().received && SentryEntity::TryLocalCommand(*client, text))
 				return;
 
 			NetPacketWriter w(PacketTypeChatMessage);
@@ -2120,8 +2121,8 @@ namespace spades {
 			SPADES_MARK_FUNCTION();
 
 			// the local toy commands stay local here too, whatever their
-			// colour codes
-			if (client && SentryEntity::TryLocalCommand(*client, text))
+			// colour codes, and only where the server runs the store
+			if (client && client->GetStoreState().received && SentryEntity::TryLocalCommand(*client, text))
 				return;
 
 			// Only printable ASCII reads the same in CP437 and UTF-8: a control byte
