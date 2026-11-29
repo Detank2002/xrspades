@@ -58,6 +58,16 @@ namespace spades {
 			bool IsForVR() const { return forVR; }
 			/** The Setup screen, as its button opens it (cg_debugOpenSetup) */
 			void OpenSetup() { OnSetup(*this); }
+			/** A page of the menu, as its button opens it: "store", "weapon" or
+			 * "setup" (cg_debugOpenWindow); anything else leaves the menu bare */
+			void OpenPage(const std::string& page) {
+				if (page == "store")
+					OnStore(*this);
+				else if (page == "weapon")
+					OnWeapon(*this);
+				else if (page == "setup")
+					OnSetup(*this);
+			}
 			void HotKey(const std::string& key) override;
 
 			// IModalMenu implementation (UIElement handles input/drawing)

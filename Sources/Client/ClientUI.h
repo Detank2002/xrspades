@@ -141,6 +141,10 @@ namespace spades {
 			/** The menu's Setup screen, opened as if chosen (for tests:
 			 * cg_debugOpenSetup) */
 			void EnterSetup();
+			/** The escape menu with one of its pages open ("store", "weapon",
+			 * "setup"; other words leave the menu itself), for tests:
+			 * cg_debugOpenWindow */
+			void EnterMenuPage(const std::string& page);
 			void EnterGlobalChatWindow();
 			void EnterTeamChatWindow();
 			void EnterChatLogWindow();

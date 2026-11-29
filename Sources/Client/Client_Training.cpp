@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "Client.h"
+#include "ClientUI.h"
 #include "World.h"
 
 #include <Core/Debug.h>
@@ -48,6 +49,10 @@ SPADES_SETTING(core_executablePath);
 // late wave without a keyboard in hand.
 DEFINE_SPADES_SETTING(cg_debugTdScript, "");
 DEFINE_SPADES_SETTING(cg_debugTdClearWaves, "0");
+// For tests: the escape menu's page to open once, in game, about four seconds after the
+// local player is alive (and, for "store", the store's state is heard): "store", "weapon",
+// "setup" or "menu".
+DEFINE_SPADES_SETTING(cg_debugOpenWindow, "");
 
 namespace spades {
 	namespace client {
@@ -235,6 +240,17 @@ namespace spades {
 				return;
 			}
 			stmp::optional<Player&> p = world->GetLocalPlayer();
+
+			if (!debugWindowOpened && !std::string(cg_debugOpenWindow).empty() && net && p &&
+			    p->IsAlive() && GetStoreState().received) {
+				static float windowWait = 4.0F;
+				windowWait -= dt;
+				if (windowWait <= 0.0F) {
+					debugWindowOpened = true;
+					SPLog("cg_debugOpenWindow: %s", std::string(cg_debugOpenWindow).c_str());
+					scriptedUI->EnterMenuPage(std::string(cg_debugOpenWindow));
+				}
+			}
 
 			if (!host.IsAim() && net && p && p->IsAlive() &&
 			    (!std::string(cg_debugTdScript).empty() || (int)cg_debugTdClearWaves > 0)) {

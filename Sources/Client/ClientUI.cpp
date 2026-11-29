@@ -188,6 +188,12 @@ namespace spades {
 				clientMenu->OpenSetup();
 		}
 
+		void ClientUI::EnterMenuPage(const std::string& page) {
+			EnterClientMenu();
+			if (clientMenu)
+				clientMenu->OpenPage(page);
+		}
+
 		void ClientUI::EnterTeamChatWindow() {
 			Handle<ClientChatWindow> wnd =
 			    Handle<ClientChatWindow>::New(this, true, ChatWindowMode::Docked);
