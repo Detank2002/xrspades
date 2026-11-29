@@ -75,6 +75,9 @@ struct HostConfig {
     // For tests: a .vxl's bytes, played on instead of the course (an empty
     // string: the course)
     std::string map_vxl;
+    // Timing lines in the log every 10 s: the world tick, the send, the
+    // whole pass, the packets made, the thread's CPU and core.
+    bool timing = false;
 };
 
 class Server {

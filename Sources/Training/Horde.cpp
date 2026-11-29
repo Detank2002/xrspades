@@ -56,6 +56,7 @@ struct TimingState {
     bool on;
     TimeStat recompute, hunt, tick;
     double next_log = -1e18;
+    std::function<void(const std::string&)> sink;
     TimingState() {
         const char* e = std::getenv("ZS_TD_TIMING");
         on = e && e[0] == '1';
@@ -82,6 +83,12 @@ struct ScopedTimer {
 };
 
 }  // namespace
+
+void Horde::enable_timing(std::function<void(const std::string&)> sink) {
+    TimingState& t = timing();
+    t.sink = std::move(sink);
+    t.on = true;
+}
 
 // Starts in Prep with the countdown unarmed (zero, so the first tick would
 // begin wave one); the host calls restart(now) to arm it. The field is
@@ -1910,13 +1917,19 @@ void Horde::tick(double now) {
         TimingState& t = timing();
         if (t.next_log < -1e17) t.next_log = now + 10.0;
         if (now >= t.next_log) {
-            std::fprintf(stderr,
-                         "Horde timing: recompute n=%ld avg=%.3fms max=%.3fms; "
-                         "hunt n=%ld avg=%.3f max=%.3f; tick avg=%.3f max=%.3f\n",
-                         t.recompute.n, t.recompute.avg(), t.recompute.mx,
-                         t.hunt.n, t.hunt.avg(), t.hunt.mx,
-                         t.tick.avg(), t.tick.mx);
-            std::fflush(stderr);
+            char line[256];
+            std::snprintf(line, sizeof line,
+                          "Horde timing: recompute n=%ld avg=%.3fms max=%.3fms; "
+                          "hunt n=%ld avg=%.3f max=%.3f; tick avg=%.3f max=%.3f",
+                          t.recompute.n, t.recompute.avg(), t.recompute.mx,
+                          t.hunt.n, t.hunt.avg(), t.hunt.mx,
+                          t.tick.avg(), t.tick.mx);
+            if (t.sink) {
+                t.sink(line);
+            } else {
+                std::fprintf(stderr, "%s\n", line);
+                std::fflush(stderr);
+            }
             t.recompute = t.hunt = t.tick = TimeStat();
             t.next_log = now + 10.0;
         }

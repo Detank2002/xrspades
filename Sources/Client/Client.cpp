@@ -35,6 +35,7 @@
 #include <Core/FileManager.h>
 #include <Core/IStream.h>
 #include <Core/Settings.h>
+#include <Core/TdTiming.h>
 #include <Core/Strings.h>
 #include <Core/VoxelModel.h>
 
@@ -919,6 +920,8 @@ namespace spades {
 			}
 
 			fpsCounter.MarkFrame();
+			tdtiming::Scope frameTimed(tdtiming::kFrame);
+			tdtiming::Report();
 
 			// waiting for renderer initialization
 			if (frameToRendererInit > 0) {
@@ -936,6 +939,7 @@ namespace spades {
 
 			// update network or demo playback
 			try {
+				tdtiming::Scope netTimed(tdtiming::kNet);
 				activeNet->DoEvents(dt);
 			} catch (const std::exception& ex) {
 				NetClientStatus status = activeNet->GetStatus();

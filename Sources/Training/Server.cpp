@@ -38,6 +38,11 @@
 #include <utility>
 #include <vector>
 
+#if defined(__linux__)
+#include <sched.h>
+#include <time.h>
+#endif
+
 namespace host {
 
 // The store's own table, in the names its callers already use.
@@ -868,8 +873,46 @@ struct StorePrice {
     int price = 0;
 };
 
+namespace {
+// Optional timing of the server thread (HostConfig::timing): off, it costs
+// one branch. Every 10 s of wall time one line says, per piece, how many
+// times it ran, its average and its worst, in milliseconds.
+struct TimeStat {
+    long n = 0;
+    double total = 0, mx = 0;
+    void add(double ms) {
+        ++n;
+        total += ms;
+        if (ms > mx) mx = ms;
+    }
+};
+long g_packets_made = 0, g_bytes_made = 0;   // by make_packet, server thread
+double ms_since(std::chrono::steady_clock::time_point t0) {
+    return std::chrono::duration<double, std::milli>(
+               std::chrono::steady_clock::now() - t0).count();
+}
+double thread_cpu_ms() {
+#if defined(__linux__)
+    timespec ts;
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) == 0)
+        return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
+#endif
+    return 0.0;
+}
+}  // namespace
+
 struct Server::Impl {
     HostConfig cfg;
+    // Timing: one pass of pump, the enet read, the world ticks (and the
+    // horde's, the turrets' within), the send of the positions, the
+    // flush, and how late the loop's wake-ups came.
+    struct Timing {
+        TimeStat pass, read, tick, horde, turret, update, flush, late;
+        long ticks = 0;
+        long max_ticks_in_pass = 0;
+        double cpu0 = 0;
+        std::chrono::steady_clock::time_point wall0 = std::chrono::steady_clock::now();
+    } tm;
     ENetHost* host = nullptr;
     bool enet_up = false;
     VoxelMap map;
@@ -1025,6 +1068,8 @@ struct Server::Impl {
         if (enet_peer_send(p.peer, 0, pkt) < 0) enet_packet_destroy(pkt);
     }
     static ENetPacket* make_packet(const ByteWriter& bw, bool reliable) {
+        ++g_packets_made;
+        g_bytes_made += static_cast<long>(bw.data.size());
         return enet_packet_create(bw.data.data(), bw.data.size(),
                                   reliable ? ENET_PACKET_FLAG_RELIABLE
                                            : (ENET_PACKET_FLAG_UNSEQUENCED |
@@ -6919,10 +6964,14 @@ struct Server::Impl {
         }
         if (aim_mode()) aim_tick(dt);
         else if (tower_defense_mode()) {
+            const auto th = std::chrono::steady_clock::now();
             horde_tick();
+            if (cfg.timing) tm.horde.add(ms_since(th));
             // The guns' own beat, after the horde's, so a scan never
             // looks at a wave before the wave takes its step.
+            const auto tt = std::chrono::steady_clock::now();
             turret_tick();
+            if (cfg.timing) tm.turret.add(ms_since(tt));
         } else {
             tutorial_tick();
         }
@@ -8282,6 +8331,7 @@ struct Server::Impl {
 
     // --- the loop ---------------------------------------------------------
     void pump(int wait_ms) {
+        const auto pass0 = std::chrono::steady_clock::now();
         ENetEvent ev;
         auto take = [&]() {
             switch (ev.type) {
@@ -8311,6 +8361,7 @@ struct Server::Impl {
             read_before = host->totalReceivedPackets;
             r = enet_host_service(host, &ev, 0);
         }
+        if (cfg.timing) tm.read.add(ms_since(pass0));
         serve_maps();
         chunk_budget = 24;
         for (auto& pp : players)
@@ -8319,17 +8370,65 @@ struct Server::Impl {
         int ticks = 0;
         while (t - world_time > kTick && ticks < 30) {
             world_time += kTick;
+            const auto tw = std::chrono::steady_clock::now();
             world_tick();
+            if (cfg.timing) tm.tick.add(ms_since(tw));
             ++ticks;
+        }
+        if (cfg.timing) {
+            tm.ticks += ticks;
+            if (ticks > tm.max_ticks_in_pass) tm.max_ticks_in_pass = ticks;
         }
         if (t - world_time > 1.0) world_time = t;   // a stall: do not try to catch up
         const double period = 1.0 / std::max(1, cfg.update_rate);
         if (t >= next_network) {
             // Behind by more than a period (a stall): start again from now.
             next_network = t - next_network > period ? t + period : next_network + period;
+            const auto tu = std::chrono::steady_clock::now();
             world_update();
+            if (cfg.timing) tm.update.add(ms_since(tu));
         }
+        const auto tf = std::chrono::steady_clock::now();
         enet_host_flush(host);
+        if (cfg.timing) {
+            tm.flush.add(ms_since(tf));
+            tm.pass.add(ms_since(pass0));
+            timing_report();
+        }
+    }
+
+    void timing_report() {
+        const double wall = ms_since(tm.wall0);
+        if (wall < 10000.0) return;
+        const double cpu = thread_cpu_ms();
+        auto s = [](const TimeStat& t, char* out, size_t cap) {
+            std::snprintf(out, cap, "%.2f/%.2f", t.n ? t.total / t.n : 0.0, t.mx);
+        };
+        char pass[32], read[32], tick[32], horde[32], turret[32], upd[32], fl[32], late[32];
+        s(tm.pass, pass, sizeof pass);
+        s(tm.read, read, sizeof read);
+        s(tm.tick, tick, sizeof tick);
+        s(tm.horde, horde, sizeof horde);
+        s(tm.turret, turret, sizeof turret);
+        s(tm.update, upd, sizeof upd);
+        s(tm.flush, fl, sizeof fl);
+        s(tm.late, late, sizeof late);
+        int core = -1;
+#if defined(__linux__)
+        core = sched_getcpu();
+#endif
+        int zombies = 0;
+        for (auto& pp : players)
+            if (pp && pp->zombie && pp->alive) ++zombies;
+        log("timing (avg/max ms) passes=%ld pass %s read %s | ticks=%ld (max %ld in a pass) "
+            "tick %s horde %s turret %s | update n=%ld %s flush %s late %s | "
+            "packets made %ld, %.1f KB | cpu %.1f%% core %d zombies %d",
+            tm.pass.n, pass, read, tm.ticks, tm.max_ticks_in_pass, tick, horde, turret,
+            tm.update.n, upd, fl, late, g_packets_made, g_bytes_made / 1024.0,
+            wall > 0 ? 100.0 * (cpu - tm.cpu0) / wall : 0.0, core, zombies);
+        tm = Timing();
+        tm.cpu0 = cpu;
+        g_packets_made = g_bytes_made = 0;
     }
 };
 
@@ -8353,6 +8452,7 @@ bool Server::start(std::string& err) {
     // call and the game's do not undo each other.
     if (enet_initialize() != 0) { err = "cannot start networking"; return false; }
     s.enet_up = true;
+    if (s.cfg.timing) horde::Horde::enable_timing(s.cfg.log);
     std::string map_err;
     if (!s.load_map(map_err)) { err = map_err; return false; }
     if (s.aim_mode()) {
@@ -8494,8 +8594,13 @@ void Server::run(const std::atomic<bool>& stop) {
         impl_->pump(0);
         next += step;
         const auto now = std::chrono::steady_clock::now();
-        if (next < now) next = now;   // behind: do not try to catch up
-        else std::this_thread::sleep_until(next);
+        if (next < now) {
+            next = now;   // behind: do not try to catch up
+        } else {
+            std::this_thread::sleep_until(next);
+            if (impl_->cfg.timing)
+                impl_->tm.late.add(ms_since(next));   // the wake-up's lateness
+        }
     }
 }
 

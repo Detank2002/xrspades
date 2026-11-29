@@ -54,6 +54,8 @@
 // treetops above it, so the way in can be watched while it proves itself.
 #include <algorithm>
 #include <cstdint>
+#include <functional>
+#include <string>
 #include <random>
 #include <utility>
 #include <vector>
@@ -301,6 +303,9 @@ public:
     // The clock the host runs on (world_time, seconds). Moves the phases and
     // recomputes the field when it is stale.
     void tick(double now);
+    // Timing on (it is also on with ZS_TD_TIMING=1 in the environment): the
+    // line every 10 s of game time goes to `sink`, or to stderr without one.
+    static void enable_timing(std::function<void(const std::string&)> sink);
 
     Phase phase() const { return phase_; }
     int wave() const { return wave_; }

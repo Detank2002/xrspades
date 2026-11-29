@@ -30,6 +30,7 @@
 #include <Core/Debug.h>
 #include <Core/FileManager.h>
 #include <Core/Settings.h>
+#include <Core/TdTiming.h>
 #include <Training/Server.h>
 
 DEFINE_SPADES_SETTING(cg_localPort, "32890");
@@ -44,6 +45,9 @@ DEFINE_SPADES_SETTING(cg_towerDefenseCoreY, "256");
 // For tests: a .vxl the training server plays on instead of its course (what
 // a map costs in a game, without a server to join)
 DEFINE_SPADES_SETTING(cg_debugTrainingMap, "");
+// Timing of the course's server thread and of the client's waits on it, one
+// line every 10 s in the log (logcat on the headset).
+DEFINE_SPADES_SETTING(cg_tdTiming, "0");
 
 namespace spades {
 	namespace gui {
@@ -76,16 +80,19 @@ namespace spades {
 		TrainingHost::~TrainingHost() { impl->Join(); }
 
 		TrainingHost::State TrainingHost::GetState() {
+			tdtiming::Scope timed(tdtiming::kLock);
 			std::lock_guard<std::mutex> lock(impl->mutex);
 			return impl->state;
 		}
 
 		std::string TrainingHost::GetError() {
+			tdtiming::Scope timed(tdtiming::kLock);
 			std::lock_guard<std::mutex> lock(impl->mutex);
 			return impl->error;
 		}
 
 		bool TrainingHost::IsActive() {
+			tdtiming::Scope timed(tdtiming::kLock);
 			std::lock_guard<std::mutex> lock(impl->mutex);
 			return impl->state == State::Ready;
 		}
@@ -97,11 +104,13 @@ namespace spades {
 		}
 
 		training::AimStatus TrainingHost::GetAimStatus() {
+			tdtiming::Scope timed(tdtiming::kLock);
 			std::lock_guard<std::mutex> lock(impl->aim->mutex);
 			return impl->aim->status;
 		}
 
 		void TrainingHost::RestartAim() {
+			tdtiming::Scope timed(tdtiming::kLock);
 			std::lock_guard<std::mutex> lock(impl->aim->mutex);
 			impl->aim->restart = true;
 		}
@@ -189,6 +198,8 @@ namespace spades {
 			Impl* self = impl.get();
 			const int listenPort = port;
 			const Launch run = what;
+			const bool timing = (int)cg_tdTiming != 0;
+			tdtiming::SetEnabled(timing);
 			const std::string towerDefenseMap = (std::string)cg_towerDefenseMap;
 			const std::vector<std::string> towerDefenseRoster = MapRoster();
 			const int towerDefenseCoreX = (int)cg_towerDefenseCoreX,
@@ -204,12 +215,13 @@ namespace spades {
 					}
 				}
 			}
-			impl->thread = std::thread([self, listenPort, run, towerDefenseMap,
+			impl->thread = std::thread([self, listenPort, run, timing, towerDefenseMap,
 			                            towerDefenseRoster, towerDefenseCoreX,
 			                            towerDefenseCoreY, testMap]() {
 				host::HostConfig cfg;
 				cfg.port = static_cast<uint16_t>(listenPort);
 				cfg.mode = run.mode;
+				cfg.timing = timing;
 				cfg.scenario = run.scenario;
 				cfg.highlight_targets = run.highlight;
 				cfg.map_file = towerDefenseMap;
