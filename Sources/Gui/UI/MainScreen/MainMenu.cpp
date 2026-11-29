@@ -49,7 +49,6 @@
 #include <Gui/UI/Settings/PreferenceView.h>
 #include <Gui/UI/Widgets/DrawUtils.h>
 #include <Gui/UI/Widgets/DropDownList.h>
-#include <Gui/UI/Widgets/DropDownList.h>
 #include <Gui/UI/Widgets/Label.h>
 #include <Gui/UI/Widgets/MessageBox.h>
 #include <Gui/UI/Widgets/TextPromptScreen.h>
@@ -61,8 +60,6 @@ DEFINE_SPADES_SETTING(cg_serverlistSort, "16385");
 // For tests: start Training the first time the main menu shows, as a headset
 // with no command line has no other way to be put straight into a game.
 DEFINE_SPADES_SETTING(cg_debugStartTraining, "0");
-// For tests: start Tower Defense the first time the main menu shows.
-DEFINE_SPADES_SETTING(cg_debugStartTowerDefense, "0");
 // Aim training's gun (0 rifle, 1 SMG, 2 shotgun) and whether its targets are
 // outlined, as last picked on Training's page.
 DEFINE_SPADES_SETTING(cg_aimWeapon, "0");
@@ -73,7 +70,7 @@ DEFINE_SPADES_SETTING(cg_aimScenario, "0");
 DEFINE_SPADES_SETTING(cg_singleplayerMode, "");
 // For tests: -1, or an aim scenario to start the first time the menu shows.
 DEFINE_SPADES_SETTING(cg_debugStartAim, "-1");
-// For tests: a singleplayer mode (tutorial, aim...) whose page to open the first
+// For tests: a singleplayer mode (tutorial, aim, towerdefense) whose page to open the first
 // time the menu shows.
 DEFINE_SPADES_SETTING(cg_debugSingleplayerPage, "");
 // For tests: a demo (as the demo list names it, Demos/...) to play the first
@@ -2022,11 +2019,6 @@ namespace spades {
 					enable = false;
 					GetParent()->AddChild(vrSetup);
 				}
-			}
-			static bool debugTowerDefenseStarted = false;
-			if ((int)cg_debugStartTowerDefense && !debugTowerDefenseStarted) {
-				debugTowerDefenseStarted = true;
-				StartTowerDefense();
 			}
 			// Whichever page is up: the course started from the home screen is
 			// waited for and joined from here.
