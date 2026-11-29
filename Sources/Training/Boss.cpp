@@ -272,10 +272,11 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
                 }
                 if (now >= b.next_heal_smoke) {
                     b.next_heal_smoke = now + kHealSmokeEvery;
-                    host.boss_smoke(proto::SmokeStyle::Ground,
-                                    Vec3{b.pos.x, b.pos.y,
-                                         b.pos.z + kRadius - 0.35F},
-                                    2, 0xA8, 0xC8, 0xFF, 0xE8, 1, 2);
+                    // the healer's own word, told from the ball's own
+                    // middle as a hanging cloud, wide enough to read
+                    host.boss_smoke(proto::SmokeStyle::Cloud,
+                                    Vec3{b.pos.x, b.pos.y, b.pos.z},
+                                    4, 0xA8, 0xC8, 0xFF, 0xE8, 1, 2);
                 }
             }
         }
@@ -294,10 +295,9 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
             }
             if (now >= b.next_smoke) {
                 b.next_smoke = now + kHealSmokeEvery;
-                host.boss_smoke(proto::SmokeStyle::Ground,
-                                Vec3{b.pos.x, b.pos.y,
-                                     b.pos.z + kRadius - 0.35F},
-                                2, 0xA8, 0xC8, 0xFF, 0xE8, 1, 2);
+                host.boss_smoke(proto::SmokeStyle::Cloud,
+                                Vec3{b.pos.x, b.pos.y, b.pos.z},
+                                4, 0xA8, 0xC8, 0xFF, 0xE8, 1, 2);
             }
             if (b.hp >= b.hp_max) {
                 // whole again: the war takes its own course again

@@ -701,6 +701,11 @@ namespace spades {
 				spitFlight = true;
 			}
 
+			// The head's own tint: the engine recolors a model's
+			// black voxels, the same word the boomer's own head
+			// wears - bright red on the beat, dim between beats.
+			Vector3 headTint = MakeVector3(1.0F, 1.0F, 1.0F);
+
 			// The fury's own throw: a boomer's head the size the
 			// players wear, riding the arc the ball's hand threw it
 			// on. The wire names no player's face for it (the id is
@@ -723,6 +728,9 @@ namespace spades {
 				  t - std::floor(t / period) * period;
 				const bool on = phase < period * 0.55F;
 				scale = 0.1F * (1.0F + (on ? amp : 0.0F));
+				headTint =
+				  on ? MakeVector3(1.0F, 0.125F, 0.125F)
+				     : MakeVector3(0.56F, 0.063F, 0.063F);
 				skinSaid = "the boomer's own head, its wick lit";
 				// the beat's own word: a small red puff at each turn
 				// of the wick, the pulse the boomers themselves wear
@@ -754,6 +762,8 @@ namespace spades {
 			param.matrix = Matrix4::Translate(position);
 			param.matrix = param.matrix * g.GetOrientation().ToRotationMatrix();
 			param.matrix = param.matrix * Matrix4::Scale(scale);
+			if (throwerId == 255)
+				param.customColor = headTint;
 			renderer->RenderModel(*model, param);
 
 			// The spit paints its ride in green: a puff of smoke about the

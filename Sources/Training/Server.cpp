@@ -3239,7 +3239,8 @@ struct Server::Impl : public boss::Host {
         // The head sits its own wick at the landing: a second of the
         // boomer's own pulse - the client's show - before the burst.
         Grenade g{-1, kTargets, at_pos,
-                  world_time + static_cast<double>(rode) + kHeadArmTime};
+                  world_time + static_cast<double>(rode) +
+                      boss::kHeadArmTime};
         g.boss = true;
         g.head = true;
         grenades.push_back(g);
