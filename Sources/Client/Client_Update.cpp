@@ -59,6 +59,7 @@
 
 SPADES_SETTING(cg_bodyBurstGore);
 SPADES_SETTING(cg_headshotGore);
+SPADES_SETTING(cg_gore);
 
 DEFINE_SPADES_SETTING(cg_ragdoll, "1");
 SPADES_SETTING(cg_blood);
@@ -1368,7 +1369,7 @@ namespace spades {
 
 				// play death sound
 				// headshot gore: the skull burst sound plays instead
-				if (!(kt == KillTypeHeadshot && cg_headshotGore)) {
+				if (!(kt == KillTypeHeadshot && cg_gore && cg_headshotGore)) {
 					Handle<IAudioChunk> c = audioDevice->RegisterSound("Sounds/Player/Death.opus");
 					AudioParam param;
 					param.volume = cg_deathSoundGain;
@@ -1402,7 +1403,7 @@ namespace spades {
 
 				// play death sound for non local player
 				// headshot gore: the skull burst sound plays instead
-				if (!IsMuted() && !(kt == KillTypeHeadshot && cg_headshotGore)) {
+				if (!IsMuted() && !(kt == KillTypeHeadshot && cg_gore && cg_headshotGore)) {
 					Handle<IAudioChunk> c = audioDevice->RegisterSound("Sounds/Player/Death.opus");
 
 					AudioParam param;
@@ -1595,7 +1596,8 @@ namespace spades {
 
 			// headshot gore: burst the skull into flying chunks, on one headshot
 			// in twenty (testers: every time, its sound put them off the game)
-			if (kt == KillTypeHeadshot && cg_headshotGore && SampleRandomFloat() < 0.05F) {
+			if (kt == KillTypeHeadshot && cg_gore && cg_headshotGore &&
+			    SampleRandomFloat() < 0.05F) {
 				Vector3 dir;
 				if (killerId != victimId) {
 					dir = (victim.GetPosition() - killer.GetPosition()).Normalize();
@@ -1610,7 +1612,7 @@ namespace spades {
 			// four limbs fly with fat chunks of the rest, and no ragdoll
 			// stands in for the torso and the head it blew away.
 			const bool bodyBurst = kt == KillTypeGrenade &&
-			                       GetStoreState().received &&
+			                       GetStoreState().received && (bool)cg_gore &&
 			                       (bool)cg_bodyBurstGore;
 			if (bodyBurst) {
 				Vector3 dir;
@@ -1630,7 +1632,7 @@ namespace spades {
 				auto corp = stmp::make_unique<Corpse>(*renderer, *map, victim, isChristmasOn, &playerOutfits);
 
 				// skull burst: hide the ragdoll's head
-				if (kt == KillTypeHeadshot && cg_headshotGore)
+				if (kt == KillTypeHeadshot && cg_gore && cg_headshotGore)
 					corp->SetHeadless();
 
 				if (kt == KillTypeGrenade) {
@@ -1685,7 +1687,7 @@ namespace spades {
 				VRPulse(VRToolHand(), isMeleeHit ? 0.6F : 0.3F, isMeleeHit ? 0.05F : 0.025F);
 
 			// spatter blood
-			if ((int)cg_blood >= 2) {
+			if ((bool)cg_gore && (int)cg_blood >= 2) {
 				Vector3 dir = by.GetEye() - hitPos;
 				float distSqr = dir.GetSquaredLength();
 				dir = dir.Normalize();

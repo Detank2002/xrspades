@@ -52,6 +52,9 @@ DEFINE_SPADES_SETTING(cg_blood, "1");
 #else
 DEFINE_SPADES_SETTING(cg_blood, "2");
 #endif
+// Master switch for the gore: the headshot burst (cg_headshotGore), blood
+// (cg_blood) and the body burst (cg_bodyBurstGore) each run only while this is on.
+DEFINE_SPADES_SETTING(cg_gore, "1");
 DEFINE_SPADES_SETTING(cg_particles, "2");
 DEFINE_SPADES_SETTING(cg_particlesBloodNum, "4");
 DEFINE_SPADES_SETTING(cg_particlesGrenadeNum, "64");
@@ -179,7 +182,7 @@ namespace spades {
 		void Client::Bleed(spades::Vector3 pos, bool bounce) {
 			SPADES_MARK_FUNCTION();
 
-			if (!cg_blood)
+			if (!cg_gore || !cg_blood)
 				return;
 
 			int particleLevel = cg_particles;
@@ -511,7 +514,8 @@ namespace spades {
 			// burst for it: the burst of its own death, its limbs and
 			// its chunks and its blood, says the same over the boom,
 			// louder.
-			if (!(GetStoreState().received && (bool)cg_bodyBurstGore))
+			if ((bool)cg_gore &&
+			    !(GetStoreState().received && (bool)cg_bodyBurstGore))
 				localEntities.emplace_back(stmp::make_unique<HeadBurstEntity>(
 				  *this, pos, MakeVector3(0.0F, 0.0F, -1.0F)));
 		}

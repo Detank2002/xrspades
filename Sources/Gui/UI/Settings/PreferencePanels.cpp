@@ -165,6 +165,10 @@ namespace spades {
 
 			l.Simple();
 			l.AddHeading(_Tr("Preferences", "Effects"));
+			l.AddToggleField(_Tr("Preferences", "Gore"), "cg_gore");
+			l.AddHelp(_Tr("Preferences",
+				"Off turns off the headshot burst, blood and body bursts together. "
+				"The options below fine-tune each."));
 			l.AddToggleField(_Tr("Preferences", "Headshot Gore"), "cg_headshotGore");
 			l.AddHelp(_Tr("Preferences",
 				"Gore, blood marks and block holes cost frame rate on Quest, so they start off there."));
