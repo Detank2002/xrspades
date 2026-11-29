@@ -30,6 +30,7 @@ namespace spades {
 
 	namespace client {
 		class Client;
+		class GameMap;
 		class IModel;
 
 		/** One torn-off part of the boss ball as the Smoke wire says it,
@@ -123,6 +124,10 @@ namespace spades {
 			// wobble keys its swing on it, each piece its own phase
 			float age = 0.0F;
 
+			// the blood trail's own change counter: whole drops out
+			// of a fractional rate, so the pour never stutters
+			float bloodCarry = 0.0F;
+
 			bool chase = false;
 			std::uint16_t hp = 0, hp_max = 0;
 			std::vector<ServerBossPiece> pieces;
@@ -163,6 +168,10 @@ namespace spades {
 			/** The game's own zombie outfits, guarded one by one: a
 			 * missing file leaves the piece undrawn. */
 			void LoadModels();
+			/** One drop of the trail: blood out of the ball's own
+			 * centre, a jitted dark red sprite flung a random way,
+			 * the game's own gore particle look. */
+			void SpawnBlood(GameMap& map);
 			/** The whole of one ball: the pieces it hangs on, its
 			 * health, and - the first word it ever gets - its seat. */
 			void ApplyFull(const ServerBoss &b);

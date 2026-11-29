@@ -16,15 +16,30 @@ namespace boss {
 
 namespace {
 
-// The top face of the column under a bottom at world z: the first solid
-// voxel whose top face is at or below the bottom (the ball resting), or
-// whose body the bottom sits inside (the ball sunk into a step, which the
-// caller lifts it onto). Scanning from the bottom's own layer means a ball
-// on a tunnel's roof keeps the roof, never the floor the legs below it
-// would want. The void answers 64, the bedrock plane the sea rests on.
+// The stand plane of the column under a bottom at world z. Z counts down:
+// the sky sits at the low z, a run's surface is its own top voxel (the
+// smallest z of the run, the plane the dead stand on, the same value the
+// horde's own field walks), so the ball's bottom resting is exactly that
+// index. Two cases: the bottom's own layer is solid - sunk into a step, or
+// resting on its plane - and the answer is the run's own top, however deep
+// the bottom sank into it (a stair one block up answers the stair's face,
+// never the voxel under it; that was the bug that kept the ball at one z
+// while the stairs rose under it); or the layer is air - a ledge under it -
+// and the answer is the first solid below, the plane it pours onto. A run
+// the bottom is inside is the ball's ground even when another surface lies
+// under it (a ball inside a tunnel keeps the tunnel's floor), and a run
+// that opens above the bottom never counts (a ball on a tunnel's roof
+// keeps the roof, never the floor under it). The void answers 64, the
+// bedrock plane the sea rests on.
 int ground_z(const SolidMap& map, int x, int y, float bottom) {
     int z = static_cast<int>(std::floor(bottom));
     if (z < 0) z = 0;
+    if (z < 64 && map.solid(x, y, z)) {
+        // inside a run: climb to the run's own top face
+        while (z > 0 && map.solid(x, y, z - 1))
+            --z;
+        return z;
+    }
     for (; z < 64; ++z)
         if (map.solid(x, y, z)) return z;
     return 64;

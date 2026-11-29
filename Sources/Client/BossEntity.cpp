@@ -30,8 +30,12 @@
 #include <vector>
 
 #include "Client.h"
+#include "GameConstants.h"
+#include "GameMap.h"
 #include "IModel.h"
 #include "IRenderer.h"
+#include "ParticleSpriteEntity.h"
+#include "World.h"
 #include <Core/Debug.h>
 #include <Core/Math.h>
 #include <Core/Settings.h>
@@ -45,6 +49,9 @@ DEFINE_SPADES_SETTING(cg_bossServer, "1"); // 1 = draw the server's balls
 DEFINE_SPADES_SETTING(cg_bossRagdoll, "1"); // 1 = the limbs wobble like rags
 DEFINE_SPADES_SETTING(cg_bossRagAmp, "0.3"); // the wobble's swing, radians
 DEFINE_SPADES_SETTING(cg_bossRagFreq, "2.0"); // the wobble's pace, rad/s
+DEFINE_SPADES_SETTING(cg_bossBlood, "1"); // 1 = blood pours out as it rolls
+DEFINE_SPADES_SETTING(cg_bossBloodRate, "18"); // drops per second it rolls
+SPADES_SETTING(cg_particles); // the game's own particle gate, shared
 // ==========================================================================
 
 namespace spades {
@@ -232,7 +239,60 @@ namespace spades {
 				axis = axis.Normalize();
 				orientation = Matrix4::Rotate(axis, omega * dt) * orientation;
 			}
+
+			// the trail it leaves behind: while it rolls, blood pours
+			// out of the ball's own centre, every way at once - the
+			// same dark red the game's own gore sprays, at the pace
+			// the setting names, fogged out with the rest of the far
+			// world. A carry keeps whole drops out of the fractional
+			// rate, so the pour never stutters
+			if ((float)cg_bossBlood && (float)cg_particles && omega > 0.05F) {
+				World *world = client.GetWorld();
+				if (world) {
+					const Handle<GameMap>& map = world->GetMap();
+					if (map && (client.GetLastSceneDef().viewOrigin -
+					            position).GetSquaredLength2D() <=
+					             FOG_DISTANCE_SQ) {
+						bloodCarry += (float)cg_bossBloodRate * dt;
+						while (bloodCarry >= 1.0F) {
+							bloodCarry -= 1.0F;
+							SpawnBlood(*map);
+						}
+					}
+				}
+			} else {
+				bloodCarry = 0.0F;
+			}
 			return true;
+		}
+
+		void BossEntity::SpawnBlood(GameMap& map) {
+			// the game's own gore colour, jitted the same way the
+			// corpse's own spatter is
+			Handle<IImage> img =
+			  client.GetRenderer().RegisterWhiteImage();
+			uint32_t col = IntVectorToColor(MakeIntVector3(127, 0, 0));
+			col = map.GetColorJit(col);
+			const Vector4 color =
+			  ConvertColorRGBA(IntVectorFromColor(col));
+
+			// a random way, every way: out of the ball's own middle,
+			// a fling's speed, the earth's own pull on it after
+			Vector3 dir = RandomVector();
+			const float len = dir.GetLength();
+			if (len < 0.001F)
+				return; // the draw gave a nil way: skip this drop
+			dir = dir / len;
+
+			auto ent =
+			  stmp::make_unique<ParticleSpriteEntity>(client, img, color);
+			ent->SetTrajectory(position,
+			                   dir * (2.0F + 3.0F * SampleRandomFloat()));
+			ent->SetRadius(0.09F + 0.06F * SampleRandomFloat());
+			ent->SetLifeTime(0.8F + 1.2F * SampleRandomFloat(), 0.0F,
+			                 0.3F);
+			ent->SetBlockHitAction(BlockHitAction::BounceWeak);
+			client.AddLocalEntity(std::move(ent));
 		}
 
 		void BossEntity::Render3D() {
