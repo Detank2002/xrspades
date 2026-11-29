@@ -31,8 +31,6 @@ int ground_z(const SolidMap& map, int x, int y, float bottom) {
 }
 
 constexpr double kTwoPi = 6.28318530717958647692;
-// the golden angle: the spiral's own turn, no two pieces on one bearing
-constexpr double kGoldenAngle = 2.39996322972865332;
 
 } // namespace
 
@@ -59,21 +57,34 @@ void BossWorld::spawn(const SolidMap& map, const Vec3& at, int hp_max) {
     b.pos.z = static_cast<float>(gz) - kRadius;
 
     // The composition: every outfit in one exemplar of its six pieces,
-    // 54 in all. The spiral spreads them even over the sphere, the golden
-    // angle turning each off its neighbours' bearings so the limbs stick
-    // out every way, irregular, as an agglomerate that rolled itself
-    // together would.
+    // 54 in all, THROWN at the sphere rather than laid on it. A tiny LCG,
+    // seeded by the ball's own id, picks each piece a place by area (asin
+    // over the whole latitude, theta over the whole circle - no band, no
+    // spiral, limbs over the entire sphere and not one ring of them) and
+    // its own tilt round the outward axis, so the parts lie on the ball
+    // at every angle and the client sinks them to mixed depths: pieces
+    // that clip through their neighbours, packed into an agglomerate the
+    // way a ball that rolled itself together would look. The seed is
+    // deterministic: every ball composes differently, and the same ball
+    // composes the same every time it is asked.
+    std::uint32_t s = 0x5eed123u ^
+                     (static_cast<std::uint32_t>(id) * 2654435761u);
+    auto unit = [&s]() {
+        s = s * 1664525u + 1013904223u;
+        return static_cast<double>(s >> 8) * (1.0 / 16777216.0);
+    };
     b.pieces.resize(54);
     for (int i = 0; i < 54; ++i) {
         Piece& p = b.pieces[static_cast<size_t>(i)];
         p.variant = static_cast<std::uint8_t>(i / 6);
         p.part = static_cast<std::uint8_t>(i % 6);
         p.alive = true;
-        const double t = (static_cast<double>(i) + 0.5) / 54.0;
-        p.phi = static_cast<float>(std::asin(2.0 * t - 1.0));
-        double th = std::fmod(static_cast<double>(i) * kGoldenAngle, kTwoPi);
-        if (th < 0.0) th += kTwoPi;
-        p.theta = static_cast<float>(th);
+        const double u = unit();
+        const double v = unit();
+        const double w = unit();
+        p.phi = static_cast<float>(std::asin(2.0 * u - 1.0));
+        p.theta = static_cast<float>(std::fmod(kTwoPi * v, kTwoPi));
+        p.orient = static_cast<float>(kTwoPi * w);
     }
     bosses.push_back(b);
 }
@@ -219,7 +230,8 @@ std::vector<proto::BossState> BossWorld::wire_state() const {
                                   : (b.hp_max < 0 ? 0
                                                   : static_cast<uint16_t>(b.hp_max));
         // the pieces: the angles carried as the wire's own bytes, theta in
-        // 256ths of the circle and phi in 255ths of the pole-to-pole span
+        // 256ths of the circle, phi in 255ths of the pole-to-pole span,
+        // and the piece's own tilt in 256ths of its own circle
         s.pieces.reserve(b.pieces.size());
         for (const Piece& p : b.pieces) {
             proto::BossPieceState w;
@@ -237,6 +249,11 @@ std::vector<proto::BossState> BossWorld::wire_state() const {
             if (qp < 0) qp = 0;
             if (qp > 255) qp = 255;
             w.phi_pack = static_cast<uint8_t>(qp);
+            double ori = std::fmod(static_cast<double>(p.orient),
+                                   6.28318530717958647692);
+            if (ori < 0.0) ori += 6.28318530717958647692;
+            long qo = std::lround(ori * 256.0 / 6.28318530717958647692);
+            w.orient_pack = static_cast<uint8_t>(qo & 255);
             s.pieces.push_back(w);
         }
         list.push_back(s);

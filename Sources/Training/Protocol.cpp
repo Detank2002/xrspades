@@ -358,6 +358,7 @@ void write_boss_full(ByteWriter& bw, const std::vector<BossState>& bosses) {
                                              (p.alive ? 1 : 0)));
             bw.write_u8(p.theta_pack);
             bw.write_u8(p.phi_pack);
+            bw.write_u8(p.orient_pack);
         }
     }
 }

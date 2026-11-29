@@ -393,11 +393,12 @@ namespace spades {
 				case SmokeRegistry::kSubBoss: {
 					// count then each ball as its own whole: id x y z
 					// yaw roll chase hp hp_max, a piece count, and
-					// every piece as 3 bytes - the variant, part and
-					// life packed in one, then the two angles of its
-					// place on the ball. The whole set of the server's
-					// balls, replacing everything sent before: count 0
-					// is a whole truth too - none stand.
+					// every piece as 4 bytes - the variant, part and
+					// life packed in one, then the three angles of
+					// its place and tilt on the ball. The whole set
+					// of the server's balls, replacing everything
+					// sent before: count 0 is a whole truth too -
+					// none stand.
 					if (r.GetNumRemainingBytes() < 1) {
 						SPLog("Dropped a Boss of the wrong size");
 						return;
@@ -429,7 +430,7 @@ namespace spades {
 						b.hp = static_cast<std::uint16_t>(r.ReadShort());
 						b.hp_max = static_cast<std::uint16_t>(r.ReadShort());
 						const int pcount = r.ReadByte();
-						if (r.GetNumRemainingBytes() < 3 * pcount) {
+						if (r.GetNumRemainingBytes() < 4 * pcount) {
 							SPLog("Dropped a Boss truncated in the middle of its parts");
 							return;
 						}
@@ -444,11 +445,15 @@ namespace spades {
 							  static_cast<std::uint8_t>(r.ReadByte());
 							const std::uint8_t phi_pack =
 							  static_cast<std::uint8_t>(r.ReadByte());
+							const std::uint8_t orient_pack =
+							  static_cast<std::uint8_t>(r.ReadByte());
 							p.theta = static_cast<float>(theta_pack) *
 							            ((float)kTwoPi / 256.0F);
 							p.phi = ((static_cast<float>(phi_pack) *
 							            (180.0F / 255.0F)) -
 							         90.0F) * ((float)kPi / 180.0F);
+							p.orient = static_cast<float>(orient_pack) *
+							             ((float)kTwoPi / 256.0F);
 							b.pieces.push_back(p);
 						}
 						list.push_back(b);

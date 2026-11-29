@@ -258,10 +258,18 @@ namespace spades {
 					continue;
 				outward = outward / len;
 
-				// torsos and heads sit sunk into the ball; the limbs
-				// stick out past them, every way the spiral hung them
-				const float embed =
-				  (p.part == 0 || p.part == 1) ? kEmbedBody : kEmbedLimb;
+				// how deep the part sits into the ball, as a share of
+				// the radius: bodies sink toward the core of it and
+				// limbs ride past them to poke out, the whole jumbled
+				// by each piece's own bearing so no shell forms - the
+				// parts clip through their neighbours, packed into an
+				// agglomerate the way a ball that rolled itself
+				// together would look
+				const float bearing01 =
+				  p.theta * (1.0F / (float)kTwoPi);  // [0, 1), stable
+				const float embed = (p.part == 0 || p.part == 1)
+				                       ? (0.30F + 0.20F * bearing01)
+				                       : (0.55F + 0.20F * bearing01);
 				const Vector4 seat = orientation *
 				                     MakeVector4(local.x * kBossRadius * embed,
 				                                 local.y * kBossRadius * embed,
@@ -282,11 +290,15 @@ namespace spades {
 				const Vector3 fwd = Vector3::Cross(outward, right).Normalize();
 
 				// pivoted on the model's own centre, so every part hangs
-				// by its middle rather than by its feet
+				// by its middle rather than by its feet, and tilted by
+				// its own wire-said orient round its outward axis, so
+				// the parts lie on the ball at every angle
 				const AABB3 bb = model->GetBoundingBox();
 				const Vector3 centre = (bb.min + bb.max) * 0.5F;
 
 				Matrix4 mat = Matrix4::FromAxis(right, fwd, outward, at) *
+				              Matrix4::Rotate(MakeVector3(0.0F, 0.0F, 1.0F),
+				                              p.orient) *
 				              Matrix4::Scale(scale) *
 				              Matrix4::Translate(-centre);
 				ModelRenderParam param;

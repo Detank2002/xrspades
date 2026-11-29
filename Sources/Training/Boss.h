@@ -49,13 +49,16 @@ constexpr double kPathAskEvery = 0.25; // s between asks of the way in
 // 1 Head, 2 Arm, 3 ArmRight, 4 Leg, 5 LegRight - the client reads both the
 // same order, so a piece is one draw. The place on the ball is two angles:
 // theta round the vertical from +Y toward +X, phi the latitude, negative
-// the south (z down, so phi > 0 hangs on the upper hemisphere).
+// the south (z down, so phi > 0 hangs on the upper hemisphere). Orient is
+// the piece's own tilt round its outward axis, so the parts lie on the
+// ball at every angle: an agglomerate, not a shell.
 struct Piece {
     std::uint8_t variant = 0;
     std::uint8_t part = 0;
     bool alive = true;
     float theta = 0.0F;
     float phi = 0.0F;
+    float orient = 0.0F;
 };
 
 struct Boss {
@@ -78,8 +81,11 @@ struct Boss {
 class BossWorld {
 public:
     // One ball of parts: every zombie outfit in one exemplar of its six
-    // pieces, 54 in all, hung on a golden spiral so no two share a bearing.
-    // The ball is grounded on the column under it before it stands.
+    // pieces, 54 in all, thrown at the whole sphere by area - no band, no
+    // spiral, no two sharing a bearing - and each given its own tilt, so
+    // the parts pack together into an agglomerate rather than spread out
+    // over a shell. The ball is grounded on the column under it before it
+    // stands.
     void spawn(const SolidMap& map, const Vec3& at, int hp_max);
 
     // Every ball down at once; the wire is owed the empty whole by the host.

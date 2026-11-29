@@ -360,10 +360,13 @@ void write_turret_shot(ByteWriter& bw, uint8_t turret_id);
 // --- The boss ball (Smoke subs 7 and 8) ------------------------------------
 // One torn-off part hanging on the ball: which zombie outfit it was torn
 // from (variant), which of the six parts it is, whether it still hangs on,
-// and its place on the ball as two angles - theta_pack counts 256 steps
+// and its place on the ball as three angles - theta_pack counts 256 steps
 // round the vertical from +Y toward +X, phi_pack counts 255 steps from the
 // -90 of the south pole to the +90 of the north (smaller z the higher, as
-// everywhere here). A client needs no other word to draw the piece.
+// everywhere here), and orient_pack counts 256 steps of the piece's own
+// tilt round its outward axis, so the parts lie on the ball at every
+// angle: an agglomerate, not a shell. A client needs no other word to
+// draw the piece.
 struct BossPieceState {
     uint8_t variant = 0;   // 0..8: Grunt1 Grunt2 Grunt3 Boomer Leaper
                            // Purple Spitter Tank Yellow
@@ -371,6 +374,7 @@ struct BossPieceState {
     uint8_t alive = 1;
     uint8_t theta_pack = 0;
     uint8_t phi_pack = 0;
+    uint8_t orient_pack = 0;
 };
 // One ball as the wire says it: its own id, the centre (x and y in eighths
 // of a block, z in quarters), the bearing it rolls on quantized as the

@@ -39,16 +39,18 @@ namespace spades {
 		 * 5 ZombiePurple, 6 ZombieSpitter, 7 ZombieTank, 8
 		 * ZombieYellow), which of the six parts it is (0 Torso, 1 Head,
 		 * 2 Arm, 3 ArmRight, 4 Leg, 5 LegRight), whether it still hangs
-		 * on, and its place on the ball as theta (round the vertical
-		 * from +Y toward +X) and phi (the latitude, positive up). Parsed
-		 * by Smoke.cpp's Boss case, applied whole by
-		 * Client::ApplyBoss. */
+		 * on, its place on the ball as theta (round the vertical from
+		 * +Y toward +X) and phi (the latitude, positive up), and its own
+		 * tilt orient (round its outward axis), so the parts lie on
+		 * the ball at every angle. Parsed by Smoke.cpp's Boss case,
+		 * applied whole by Client::ApplyBoss. */
 		struct ServerBossPiece {
 			std::uint8_t variant = 0;
 			std::uint8_t part = 0;
 			bool alive = true;
-			float theta = 0.0F;  // radians
-			float phi = 0.0F;    // radians, positive up
+			float theta = 0.0F;   // radians
+			float phi = 0.0F;     // radians, positive up
+			float orient = 0.0F;  // radians, round the outward axis
 		};
 
 		/** One boss ball whole: the centre, the bearing it rolls on, the
@@ -133,9 +135,6 @@ namespace spades {
 			static constexpr float kBossRadius = 3.75F;
 			// how fast the centre eases toward the wire's word, per second
 			static constexpr float kFollow = 12.0F;
-			// torsos and heads sit sunk into the ball, the limbs stick out
-			static constexpr float kEmbedBody = 0.45F;
-			static constexpr float kEmbedLimb = 0.80F;
 
 			public:
 			BossEntity(Client &client, std::uint8_t wireId);
