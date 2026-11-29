@@ -94,6 +94,7 @@ namespace spades {
 		private array<Vector3> puffPositions;
 		private array<float> puffAges;
 		private array<float> puffFade;
+		private array<float> puffRotation;
 
 		Matrix4 AdjustToReload(Matrix4 mat) {
 			if (reloadProgress < 0.6) {
@@ -156,7 +157,7 @@ namespace spades {
 		}
 
 		Vector3 GetMagazineOffset() {
-			Vector3 magazineDetachedOffset = Vector3(0, 0, 30.0F);
+			Vector3 magazineDetachedOffset = Vector3(0, -15.0F, 30.0F);
 			Vector3 magazinePulledOffset = magazineAttachment
 				+ Vector3(0, 3.0F, 3.0F);
 
@@ -330,14 +331,19 @@ namespace spades {
 				Vector3 dir = trailDirs[i];
 				Vector3 origin = trailOrigins[i];
 				float dist = trailDistances[i] + 500 * dt;
-				// spawn a puff every 0.5 units travelled, smaller
+				// spawn a puff every 0.05 units travelled (dense,
+				// tracer bullet feel), smaller
 				// as the trail nears its draw limit
 				float next = trailNexts[i];
 				while (next <= dist and next <= 20) {
 					puffPositions.insertLast(origin + dir * next);
 					puffAges.insertLast(0.0F);
 					puffFade.insertLast(1.0F - next / 20);
-					next += 0.5F;
+					// random base angle so repeated shots do not
+					// show the same sprite orientation (kept for
+					// the whole life of the puff, no mid-flight pop)
+					puffRotation.insertLast(GetRandom() * PiF * 2.0F);
+					next += 0.05F;
 				}
 				trailNexts[i] = next;
 				trailDistances[i] = dist;
@@ -356,6 +362,7 @@ namespace spades {
 					puffAges.removeAt(i);
 					puffPositions.removeAt(i);
 					puffFade.removeAt(i);
+					puffRotation.removeAt(i);
 				}
 			}
 
@@ -517,7 +524,7 @@ namespace spades {
 			// the aim (world units, view space; hip stance untouched).
 			// Hand anchors and the muzzle point follow the weapon
 			// automatically
-			Vector3 adsOff = Vector3(0.0F, -0.8F, 0.0F);
+			Vector3 adsOff = Vector3(0.0F, -0.55F, 0.0F);
 			trans += adsOff * AimDownSightStateSmooth;
 
 			// manual adjustment
@@ -690,7 +697,9 @@ namespace spades {
 
 			param.matrix = weapMatrix * gunDelta
 				* CreateTranslateMatrix(frontSightAttachment
-					+ Vector3(0.4F, 18, -7))
+					+ Vector3(0.4F, 18, -7)
+					// frozen lateral trim of the pin (+X = left)
+					+ Vector3(0.125F, 0.0F, 0.0F))
 				* CreateScaleMatrix(0.15F);
 			renderer.AddModel(frontSightModel, param); // front pin (emissive)
 
@@ -795,23 +804,32 @@ namespace spades {
 			// fake fade by radius: each puff grows during the first
 			// 70% of its life, then collapses to zero radius,
 			// shrinking further with the distance fade captured at
-			// spawn
+			// spawn. AddSprite draws with the color the renderer
+			// holds: each puff sets its own, vivid orange-yellow at
+			// the muzzle dissolving into white toward the draw
+			// limit (puffFade = 1 at the muzzle, 0 at the limit).
+			// Radius frozen at 0.05 (tracer bullet feel), spacing
+			// frozen at 0.05 world units between puffs (dense)
 			if (not (smokeImage is null)) {
-				// AddSprite draws with the color the renderer holds:
-				// plain white here, whatever color the scene set last
-				renderer.ColorOpaque = Vector3(1.0F, 1.0F, 1.0F);
 				for (uint i = 0; i < puffAges.length(); i++) {
 					float t = puffAges[i]
 						/ 0.2F;
 					float radius;
 					if (t < 0.7F)
-						radius = 0.5F * (t / 0.7F);
+						radius = 0.05F * (t / 0.7F);
 					else
-						radius = 0.5F
+						radius = 0.05F
 							* (1.0F - (t - 0.7F) / 0.3F);
 					radius *= puffFade[i];
+					Vector3 hot = Vector3(1.0F, 0.7F, 0.05F);
+					Vector3 tint = hot
+						+ (Vector3(1.0F, 1.0F, 1.0F) - hot)
+						* (1.0F - puffFade[i]);
+					renderer.ColorOpaque = tint;
+					// random base angle per puff plus a slow spin,
+					// the trail never repeats its orientation
 					renderer.AddSprite(smokeImage, puffPositions[i],
-						radius, puffAges[i] * 0.6F);
+						radius, puffRotation[i] + puffAges[i] * 0.6F);
 				}
 				// back to an untinted color for whatever follows
 				renderer.ColorOpaque = Vector3(1.0F, 1.0F, 1.0F);
