@@ -184,17 +184,17 @@ namespace spades {
 			static void PrepareSharedPipelines(VulkanRenderer& renderer);
 
 			void Prerender(VkCommandBuffer commandBuffer,
-			               std::vector<client::ModelRenderParam> params,
+			               const std::vector<client::ModelRenderParam>& params,
 			               bool ghostPass) override;
 			void RenderShadowMapPass(VkCommandBuffer commandBuffer,
-			                         std::vector<client::ModelRenderParam> params,
+			                         const std::vector<client::ModelRenderParam>& params,
 			                         const Matrix4& lightMatrix,
 			                         VkRenderPass shadowRenderPass) override;
 			void RenderSunlightPass(VkCommandBuffer commandBuffer,
-			                        std::vector<client::ModelRenderParam> params,
+			                        const std::vector<client::ModelRenderParam>& params,
 			                        bool ghostPass) override;
 			void RenderXRayPass(VkCommandBuffer commandBuffer,
-			                    std::vector<client::ModelRenderParam> params) override;
+			                    const std::vector<client::ModelRenderParam>& params) override;
 
 			IntVector3 GetDimensions() override { return dimensions; }
 			AABB3 GetBoundingBox() override { return boundingBox; }

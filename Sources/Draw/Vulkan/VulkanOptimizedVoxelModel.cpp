@@ -45,6 +45,10 @@
 #include <cstddef>
 #include <map>
 
+// Models that cannot reach a shadow cascade are left out of it (1), or every
+// model is drawn into all three (0), as it was.
+DEFINE_SPADES_SETTING(r_modelShadowCull, "1");
+
 namespace spades {
 	namespace draw {
 		namespace {
@@ -396,7 +400,7 @@ namespace spades {
 		}
 
 		void VulkanOptimizedVoxelModel::Prerender(VkCommandBuffer commandBuffer,
-		                                          std::vector<client::ModelRenderParam> params,
+		                                          const std::vector<client::ModelRenderParam>& params,
 		                                          bool ghostPass) {
 			SPADES_MARK_FUNCTION();
 
@@ -411,7 +415,7 @@ namespace spades {
 		}
 
 		void VulkanOptimizedVoxelModel::RenderShadowMapPass(VkCommandBuffer commandBuffer,
-		                                                    std::vector<client::ModelRenderParam> params,
+		                                                    const std::vector<client::ModelRenderParam>& params,
 		                                                    const Matrix4& lightMatrix,
 		                                                    VkRenderPass shadowRenderPass) {
 			SPADES_MARK_FUNCTION();
@@ -447,9 +451,27 @@ namespace spades {
 			// the matrix here rather than into the shader. mvp maps model-space ->
 			// light clip space.
 			Matrix4 originMatrix = Matrix4::Translate(origin);
+
+			// The slice is an orthographic box: a model whose bounding sphere is
+			// wholly outside its sides in x or y puts no pixel in the map, and the
+			// farther slices fit the whole view, so each of a crowd's models only
+			// goes to the slices it is in. How far a world unit reaches in clip
+			// space along each of the box's axes is the length of that row.
+			const bool cull = (int)r_modelShadowCull != 0;
+			const float scaleX = Vector3(lightMatrix.m[0], lightMatrix.m[4], lightMatrix.m[8]).GetLength();
+			const float scaleY = Vector3(lightMatrix.m[1], lightMatrix.m[5], lightMatrix.m[9]).GetLength();
 			for (const auto& param : params) {
 				if (param.depthHack || !param.castShadow || param.ghost)
 					continue;
+				if (cull) {
+					const Vector3 c = param.matrix.GetOrigin();
+					const float rad = radius * std::max({param.matrix.GetAxis(0).GetLength(),
+					                                     param.matrix.GetAxis(1).GetLength(),
+					                                     param.matrix.GetAxis(2).GetLength()});
+					const Vector4 clip = lightMatrix * MakeVector4(c.x, c.y, c.z, 1.0F);
+					if (fabsf(clip.x) > 1.0F + rad * scaleX || fabsf(clip.y) > 1.0F + rad * scaleY)
+						continue;
+				}
 				Matrix4 mvp = lightMatrix * param.matrix * originMatrix;
 				vkCmdPushConstants(commandBuffer, sharedPipeline.shadowMapPipelineLayout,
 				                   VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(Matrix4), &mvp);
@@ -652,7 +674,7 @@ namespace spades {
 		}
 
 		void VulkanOptimizedVoxelModel::RenderSunlightPass(VkCommandBuffer commandBuffer,
-		                                                   std::vector<client::ModelRenderParam> params,
+		                                                   const std::vector<client::ModelRenderParam>& params,
 		                                                   bool ghostPass) {
 			SPADES_MARK_FUNCTION();
 
@@ -813,7 +835,7 @@ namespace spades {
 		}
 
 		void VulkanOptimizedVoxelModel::RenderXRayPass(VkCommandBuffer commandBuffer,
-		                                              std::vector<client::ModelRenderParam> params) {
+		                                              const std::vector<client::ModelRenderParam>& params) {
 			SPADES_MARK_FUNCTION();
 
 			if (numIndices == 0 || !vertexBuffer || !indexBuffer)

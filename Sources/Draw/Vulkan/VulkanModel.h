@@ -39,25 +39,25 @@ namespace spades {
 			 * projection-view matrix; shadowRenderPass is the shadow map render pass
 			 * the caller has begun (used for lazy pipeline creation). */
 			virtual void RenderShadowMapPass(VkCommandBuffer commandBuffer,
-			                                 std::vector<client::ModelRenderParam> params,
+			                                 const std::vector<client::ModelRenderParam>& params,
 			                                 const Matrix4& lightMatrix,
 			                                 VkRenderPass shadowRenderPass) = 0;
 
 			/** Renders only in depth buffer (optional) */
 			virtual void Prerender(VkCommandBuffer commandBuffer,
-			                       std::vector<client::ModelRenderParam> params,
+			                       const std::vector<client::ModelRenderParam>& params,
 			                       bool ghostPass) = 0;
 
 			/** Renders sunlighted solid geometry */
 			virtual void RenderSunlightPass(VkCommandBuffer commandBuffer,
-			                                std::vector<client::ModelRenderParam> params,
+			                                const std::vector<client::ModelRenderParam>& params,
 			                                bool ghostPass) = 0;
 
 			/** Renders the instances flagged `xray` again in their x-ray colour. The
 			 * pipeline keeps only the fragments the world hides; see
 			 * VulkanSceneStencil.h. */
 			virtual void RenderXRayPass(VkCommandBuffer commandBuffer,
-			                            std::vector<client::ModelRenderParam> params) = 0;
+			                            const std::vector<client::ModelRenderParam>& params) = 0;
 
 		private:
 			// members used when rendering by VulkanModelRenderer
