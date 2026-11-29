@@ -594,6 +594,11 @@ private:
     int hunt_x_ = -1, hunt_y_ = -1;
     double hunt_at_ = -1e9;
     static constexpr double kHuntRefresh = 1.0;
+    // The hunt flood runs at most every kHuntGap seconds, and only
+    // inside kHuntRadius cells of the person (hunt_box_: x0, y0, x1, y1).
+    static constexpr double kHuntGap = 0.25;
+    static constexpr int kHuntRadius = 96;
+    int hunt_box_[4] = {0, 0, -1, -1};
     std::vector<int16_t> surf_z_;
     // The column each cached scan was read from: a recompute rescans only
     // the columns that differ.

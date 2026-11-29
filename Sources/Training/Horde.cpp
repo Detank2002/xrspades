@@ -745,6 +745,10 @@ bool Horde::hunt_step(int x, int y, int& tx, int& ty) {
     if (hunt_x_ < 0 || hunt_y_ < 0) return false;
     if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return false;
     if (surf_count(x, y) <= 0) return false;  // nowhere to stand
+    // Beyond the hunt's box the hunter walks with the pack.
+    if (x < hunt_box_[0] || x > hunt_box_[2] ||
+        y < hunt_box_[1] || y > hunt_box_[3])
+        return next_step(x, y, tx, ty);
     const int bk = best_hunt_state(x, y);
     const int here = bk < 0 ? kUnreachable
                             : hunt_dist_[cell_index(x, y) * kSurfMax + bk];
@@ -825,13 +829,24 @@ void Horde::hunt_follow(int px, int py, double now) {
         hunt_y_ = -1;
         return;
     }
+    // At most kHuntGap between two floods, even for a person on the run;
+    // the first flood after a stand-down (or after the field was
+    // recomputed) is never held back.
+    if (hunt_x_ >= 0 && now - hunt_at_ < kHuntGap) return;
     if (px == hunt_x_ && py == hunt_y_ &&
         now - hunt_at_ < kHuntRefresh) return;
     hunt_x_ = px;
     hunt_y_ = py;
     hunt_at_ = now;
     ScopedTimer timer(&TimingState::hunt);
-    flood(hunt_dist_, -1, -1, false, px, py);
+    // The hunt walks only the person's own neighbourhood: a box of
+    // kHuntRadius cells round them. A hunter beyond it reads the core
+    // field, as the pack does, until the person is near enough.
+    hunt_box_[0] = std::max(0, px - kHuntRadius);
+    hunt_box_[1] = std::max(0, py - kHuntRadius);
+    hunt_box_[2] = std::min(kMapW - 1, px + kHuntRadius);
+    hunt_box_[3] = std::min(kMapH - 1, py + kHuntRadius);
+    flood(hunt_dist_, -1, -1, false, px, py, nullptr, hunt_box_);
 }
 
 // The best the hunt field says about the column underfoot, asked by

@@ -1144,6 +1144,28 @@ void test_flood_matches_reference() {
     }
 }
 
+void test_hunt_bounded() {
+    std::printf("[hunt] the flood is rate-limited and boxed round the person\n");
+    SolidMap map;
+    plain(map);
+    horde::Horde h(map, horde_cfg(256, 256));
+    h.hunt_follow(100, 300, 1000.0);
+    check(h.hunt_reach(100, 300) == 0, "the person's own cell is zero");
+    check(h.hunt_reach(150, 300) > 0 && h.hunt_reach(150, 300) < 100,
+          "inside the box the hunt reads");
+    check(h.hunt_reach(250, 300) < 0, "beyond the box the hunt is silent");
+    h.hunt_follow(250, 300, 1000.1);   // a new cell, but inside the gap
+    check(h.hunt_reach(250, 300) < 0, "no second flood within a quarter second");
+    h.hunt_follow(250, 300, 1000.3);
+    check(h.hunt_reach(250, 300) == 0, "a flood once the gap has passed");
+    // A hunter outside the box walks with the pack: the core's step.
+    int hx = 0, hy = 0, cx = 0, cy = 0;
+    check(h.hunt_step(100, 100, hx, hy) && h.next_step(100, 100, cx, cy) &&
+              hx == cx && hy == cy,
+          "outside the box the hunter takes the core field's step");
+    check(h.hunt_step(240, 300, hx, hy), "inside the box the hunt steps");
+}
+
 void test_bench() {
     std::printf("[bench] flood cost on a full 512x512 map\n");
     SolidMap map;
@@ -1196,6 +1218,7 @@ int main() {
     test_dig();
     test_roam();
     test_flood_matches_reference();
+    test_hunt_bounded();
     test_bench();
     if (g_failures == 0) {
         std::printf("horde: all checks passed\n");
