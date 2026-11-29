@@ -50,6 +50,8 @@ namespace spades {
 		g_dress_tier[gun] = tier;
 	}
 
+	void LoadWeaponDressScripts() { ScriptManager::GetInstance()->EnableDresses(); }
+
 	bool PakFileExists(const std::string& path) {
 		try {
 			auto stream = FileManager::OpenForReading(path.c_str());

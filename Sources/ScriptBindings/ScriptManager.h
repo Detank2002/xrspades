@@ -54,6 +54,10 @@ namespace spades {
 
 		asIScriptEngine* engine;
 		std::uint64_t generation = 1;
+		/** Whether the module is built with the Tower Defense weapon dresses
+		 * (the word DRESSES), which only a Tower Defense game needs. */
+		bool dresses = false;
+		bool dressesFailed = false;
 
 		ScriptManager();
 		~ScriptManager();
@@ -80,6 +84,14 @@ namespace spades {
 		 * success. What the old module made keeps working until it is released.
 		 */
 		std::string ReloadScripts();
+
+		/**
+		 * Builds the scripts again with the Tower Defense weapon dresses
+		 * (once; the next builds keep them). The dresses cost startup time
+		 * and only a Tower Defense game uses them, so the first start-up
+		 * leaves them out. A failed build leaves the stock skins alone.
+		 */
+		void EnableDresses();
 
 		/** Changes each time `ReloadScripts` replaces the module. */
 		std::uint64_t GetGeneration() const { return generation; }

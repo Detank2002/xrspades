@@ -19,6 +19,7 @@
  */
  
 #include "BasicViewWeapon.as"
+#if DRESSES
 // The Tower Defense dresses' own view skins, one class a dress: the
 // factories in the stock View.as files pick the class by the tier the
 // store's word says, and each class spells the dress's pak folder in
@@ -35,6 +36,7 @@
 #include "Shotgun/Remington.as"
 #include "Spade/BastardSword.as"
 #include "Spade/Lightsaber.as"
+#endif
 #include "BasicViewTool.as"
 #include "Spade/ThirdPerson.as"
 #include "Spade/View.as"

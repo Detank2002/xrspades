@@ -176,10 +176,12 @@ namespace spades {
 	// skin when one is worn (the mod's whole View skin, its models
 	// and their transforms together), the stock gun's otherwise.
 	ISpadeSkin@ CreateViewSpadeSkin(Renderer@ r, AudioDevice@ dev) {
+#if DRESSES
 		switch(WeaponDressTier(3)) {
 		case 2: return ViewSpadeSwordSkin(r, dev);
 		case 3: return ViewSpadeSaberSkin(r, dev);
 		}
+#endif
 		return ViewSpadeSkin(r, dev);
 	}
 }

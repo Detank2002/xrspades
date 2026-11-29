@@ -517,12 +517,14 @@ namespace spades {
 	// skin when one is worn (the mod's whole View skin, its models
 	// and their transforms together), the stock gun's otherwise.
 	IWeaponSkin@ CreateViewSMGSkin(Renderer@ r, AudioDevice@ dev) {
+#if DRESSES
 		switch(WeaponDressTier(1)) {
 		case 1: return ViewSMGMP5KSkin(r, dev);
 		case 2: return ViewSMGAKSkin(r, dev);
 		case 3: return ViewSMGM4Skin(r, dev);
 		case 4: return ViewMinigunSkin(r, dev);
 		}
+#endif
 		return ViewSMGSkin(r, dev);
 	}
 }

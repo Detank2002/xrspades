@@ -37,6 +37,10 @@ namespace spades {
 	 * dress is worn, `stock` when it is not. */
 	std::string WeaponCharmPath(int gun, const std::string& stock);
 
+	/** Builds the scripts of the dresses, once, the first time a game
+	 * needs them (the start-up build leaves them out). */
+	void LoadWeaponDressScripts();
+
 	/** Whether the paks hold this file. */
 	bool PakFileExists(const std::string& path);
 

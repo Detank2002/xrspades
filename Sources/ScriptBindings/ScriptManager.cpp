@@ -24,6 +24,7 @@
 #include <Core/FileManager.h>
 #include <Core/IStream.h>
 #include <Core/Strings.h>
+#include <chrono>
 #include <sstream>
 #include <vector>
 
@@ -193,9 +194,17 @@ namespace spades {
 		if (builder.AddSectionFromMemory("/Main.as", mainScript.c_str(), (unsigned int)(mainScript.length()), 0) < 0)
 			SPRaise("Failed to load '/Main.as'.");
 
+		if (dresses)
+			builder.DefineWord("DRESSES");
+
 		SPLog("Building");
+		const auto buildStart = std::chrono::steady_clock::now();
 		if (builder.BuildModule() < 0)
 			SPRaise("Failed to build at least one of the scripts.");
+		SPLog("Built module '%s' in %d ms%s", name,
+		      (int)std::chrono::duration_cast<std::chrono::milliseconds>(
+		        std::chrono::steady_clock::now() - buildStart).count(),
+		      dresses ? " (with weapon dresses)" : "");
 	}
 
 	std::string ScriptManager::TryBuildModule(const char* name) {
@@ -238,6 +247,21 @@ namespace spades {
 		generation++;
 		SPLog("Scripts reloaded");
 		return error;
+	}
+
+	void ScriptManager::EnableDresses() {
+		SPADES_MARK_FUNCTION();
+		if (dresses)
+			return;
+		dresses = true;
+		SPLog("Building the weapon dress scripts");
+		const std::string error = ReloadScripts();
+		if (!error.empty()) {
+			// The stock skins go on; the dresses stay unavailable.
+			SPLog("The weapon dress scripts don't build: %s", error.c_str());
+			dresses = false;
+			dressesFailed = true;
+		}
 	}
 
 	static std::string ASErrorToString(int ret) {

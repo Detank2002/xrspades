@@ -125,8 +125,10 @@ namespace spades {
 	// models and their transforms together), the stock grenade's
 	// otherwise.
 	IGrenadeSkin@ CreateViewGrenadeSkin(Renderer@ r, AudioDevice@ dev) {
+#if DRESSES
 		if (WeaponDressTier(4) >= 1)
 			return ViewRPGSkin(r, dev);
+#endif
 		return ViewGrenadeSkin(r, dev);
 	}
 }

@@ -48,6 +48,7 @@
 #include "PlayerOutfit.h"
 #include "Smoke.h"
 #include "StoreState.h"
+#include <ScriptBindings/WeaponDress.h>
 #include "Trail.h"
 #include "VRNetProtocol.h"
 #include "VRState.h"
@@ -1402,6 +1403,10 @@ namespace spades {
 			 * spade take their ladder rungs from it. */
 			void ApplyStoreState(const StoreState& state) {
 				storeState = state;
+				// The first word of a store is a Tower Defense game: the
+				// dress scripts, left out of the start-up build, load now.
+				if (state.received)
+					LoadWeaponDressScripts();
 				ApplyWeaponTiers();
 			}
 			const StoreState& GetStoreState() const { return storeState; }
