@@ -47,8 +47,8 @@
 DEFINE_SPADES_SETTING(cg_bossScale, "0.1"); // the pieces' model render scale
 DEFINE_SPADES_SETTING(cg_bossServer, "1"); // 1 = draw the server's balls
 DEFINE_SPADES_SETTING(cg_bossRagdoll, "1"); // 1 = the limbs wobble like rags
-DEFINE_SPADES_SETTING(cg_bossRagAmp, "0.3"); // the wobble's swing, radians
-DEFINE_SPADES_SETTING(cg_bossRagFreq, "2.0"); // the wobble's pace, rad/s
+DEFINE_SPADES_SETTING(cg_bossRagAmp, "0.55"); // the wobble's swing, radians
+DEFINE_SPADES_SETTING(cg_bossRagFreq, "2.6"); // the wobble's pace, rad/s
 DEFINE_SPADES_SETTING(cg_bossBlood, "1"); // 1 = blood pours out as it rolls
 DEFINE_SPADES_SETTING(cg_bossBloodRate, "18"); // drops per second it rolls
 SPADES_SETTING(cg_particles); // the game's own particle gate, shared
@@ -351,15 +351,17 @@ namespace spades {
 				// uncorrelated with the place on the ball, so the
 				// depths scatter; and the classes' own bands overlap
 				// (torsos 0.05-0.35, heads 0.30-0.55, limbs
-				// 0.45-0.85), so no class rides its own shell: one
-				// shapeless connected mass, torsos and heads and
-				// limbs all through one another
+				// 0.30-0.60), so no class rides its own shell:
+				// one shapeless connected mass, torsos and heads
+				// and limbs all through one another - the limbs
+				// pulled in deep, their roots buried in the
+				// middle of it, no free-floating ends
 				const float depth01 =
 				  p.orient * (1.0F / (float)kTwoPi); // random, stable
 				const float embed =
 				  (p.part == 0) ? (0.05F + 0.30F * depth01)
 				  : (p.part == 1) ? (0.30F + 0.25F * depth01)
-				                  : (0.45F + 0.40F * depth01);
+				                  : (0.30F + 0.30F * depth01);
 				const Vector4 seat = orientation *
 				                     MakeVector4(local.x * kBossRadius * embed,
 				                                 local.y * kBossRadius * embed,
@@ -414,21 +416,32 @@ namespace spades {
 					      Matrix4::Translate(-centre);
 
 					if (p.part >= 2 && (float)cg_bossRagdoll) {
-						// a limb: rooted in the mass, its free end
-						// swinging like a ragdoll's - a slow wobble
-						// round the tangent through its root, each
-						// piece on its own phase, left and right on
-						// their own axes
+						// a limb: rooted deep in the mass, its free
+						// end swinging like a ragdoll's - TWO swings
+						// on the two tangents through its root, each
+						// on its own pace and phase (a slower one on
+						// the other axis), so the free end draws a
+						// ragged loop rather than a metronome's
+						// tick; each piece on its own phase, left
+						// and right on their own axes
 						const float halfLen =
 						  (bb.max.z - bb.min.z) * 0.5F * scale;
 						const Vector3 root = at - outward * halfLen;
 						const float phase = p.theta * 7.0F + p.orient;
+						const float amp = (float)cg_bossRagAmp;
+						const float pace = (float)cg_bossRagFreq;
 						const float sway =
-						  std::sin(age * (float)cg_bossRagFreq +
-						           phase) * (float)cg_bossRagAmp;
+						  std::sin(age * pace + phase) * amp;
+						const float sway2 =
+						  std::sin(age * (pace * 0.83F) +
+						           phase * 1.7F + 2.1F) *
+						  amp * 0.6F;
 						const Vector3 &ragAxis =
 						  (p.part & 1) ? fwd : right;
+						const Vector3 &ragAxis2 =
+						  (p.part & 1) ? right : fwd;
 						mat = Matrix4::Translate(root) *
+						      Matrix4::Rotate(ragAxis2, sway2) *
 						      Matrix4::Rotate(ragAxis, sway) *
 						      Matrix4::Translate(-root) * mat;
 					}
