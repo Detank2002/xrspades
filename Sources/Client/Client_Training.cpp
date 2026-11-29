@@ -24,6 +24,7 @@
 
 #include <cstdio>
 #include <sstream>
+#include <vector>
 
 #include "Client.h"
 #include "World.h"
@@ -38,6 +39,11 @@
 #include <Training/TrainingModes.h>
 
 SPADES_SETTING(cg_keyJump);
+// For tests, in Tower Defense: chat lines (";" between them) said one every 1.5 s once the
+// local player is alive, then /clearwave every 4 s, cg_debugTdClearWaves times, to reach a
+// late wave without a keyboard in hand.
+DEFINE_SPADES_SETTING(cg_debugTdScript, "");
+DEFINE_SPADES_SETTING(cg_debugTdClearWaves, "0");
 
 namespace spades {
 	namespace client {
@@ -133,6 +139,36 @@ namespace spades {
 				return;
 			}
 			stmp::optional<Player&> p = world->GetLocalPlayer();
+
+			if (!host.IsAim() && net && p && p->IsAlive() &&
+			    (!std::string(cg_debugTdScript).empty() || (int)cg_debugTdClearWaves > 0)) {
+				static std::vector<std::string> lines;
+				static bool parsed = false;
+				static size_t next = 0;
+				static float wait = 3.0F;
+				static int cleared = 0;
+				if (!parsed) {
+					parsed = true;
+					std::stringstream ss{std::string(cg_debugTdScript)};
+					std::string line;
+					while (std::getline(ss, line, ';'))
+						if (!line.empty())
+							lines.push_back(line);
+				}
+				wait -= dt;
+				if (wait <= 0.0F) {
+					if (next < lines.size()) {
+						net->SendChatUTF8(lines[next++], true);
+						wait = 1.5F;
+					} else if (cleared < (int)cg_debugTdClearWaves) {
+						net->SendChatUTF8("/clearwave", true);
+						++cleared;
+						wait = 4.0F;
+						if (cleared % 10 == 0)
+							SPLog("cg_debugTdClearWaves: %d sent", cleared);
+					}
+				}
+			}
 
 			if (host.IsAim()) {
 				const training::AimStatus st = host.GetAimStatus();
