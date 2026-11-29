@@ -57,6 +57,8 @@
 #include <Core/TMPUtils.h>
 #include "ServerExtensionLog.h"
 #include "Smoke.h"
+#include <Core/TdTiming.h>
+#include <chrono>
 
 DEFINE_SPADES_SETTING(cg_unicode, "1");
 
@@ -544,7 +546,18 @@ namespace spades {
 						auto& reader = readerOrNone.value();
 
 						try {
+							const bool timed = tdtiming::GetState().on;
+							const auto t0 = timed ? std::chrono::steady_clock::now()
+							                      : std::chrono::steady_clock::time_point();
+							const int type = timed ? (int)reader.GetType() : 0;
 							HandleGamePacket(reader);
+							if (timed) {
+								const double ms = std::chrono::duration<double, std::milli>(
+								                    std::chrono::steady_clock::now() - t0)
+								                    .count();
+								if (ms > 4.0)
+									SPLog("[TdTiming] packet 0x%02x took %.1f ms", type, ms);
+							}
 						} catch (const std::exception& ex) {
 							int type = reader.GetType();
 							reader.DumpDebug();
