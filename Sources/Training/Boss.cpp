@@ -105,30 +105,201 @@ void BossWorld::spawn(const SolidMap& map, const Vec3& at, int hp_max) {
 }
 
 void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
-                     const std::vector<Vec3>& people, double now, double dt) {
+                     const std::vector<Vec3>& people, Host& host,
+                     double now, double dt) {
+    // the phases' own doors, each setting its own clocks
+    auto enter_seek = [&](Boss& b) {
+        b.phase = Boss::Phase::Seek;
+        b.phase_at = now;
+        b.leaping = false;
+    };
+    auto enter_melee = [&](Boss& b) {
+        b.phase = Boss::Phase::Melee;
+        b.phase_at = now;
+        b.melee_taken = 0;
+    };
+    auto enter_ranged = [&](Boss& b) {
+        b.phase = Boss::Phase::Ranged;
+        b.phase_at = now;
+        b.shots_left = kRangedShots;
+        b.next_shot = now + kTellTime;
+        // the green tell, the spitter's own word: lit once, it covers
+        // the whole of the window the burst waits out
+        host.boss_smoke(proto::SmokeStyle::Spray,
+                        Vec3{b.pos.x, b.pos.y, b.pos.z}, 2,
+                        0x00, 0xFF, 0x00, 0xFF, 1, 1);
+    };
+
     for (Boss& b : bosses) {
+        if (!b.alive) continue;  // the fallen owe the world nothing more
+        // --- the person the war names: nearest of the living ---
+        const Vec3* at = nullptr;
+        float bestd = -1.0F;
+        for (const Vec3& q : people) {
+            const float dx = q.x - b.pos.x, dy = q.y - b.pos.y;
+            const float d2 = dx * dx + dy * dy;
+            if (at == nullptr || d2 < bestd) { bestd = d2; at = &q; }
+        }
+        const float hunt_d = at != nullptr ? std::sqrt(bestd) : 0.0F;
+        const bool in_reach =
+            at != nullptr && hunt_d <= kChaseRange &&
+            hunt_d > 0.001F;   // on the very spot: the reach says it
+
+        // --- the phases pick: the hurt's own thresholds first ---
+        // The flee is owed its whole mend: no threshold drags it out
+        // halfway, and the fury never asks the flee's own door.
+        const float share = static_cast<float>(b.hp) /
+                            static_cast<float>(b.hp_max > 0 ? b.hp_max : 1);
+        if (b.phase != Boss::Phase::Flee && share > 0.0F &&
+            share <= kFleeHpShare) {
+            b.phase = Boss::Phase::Flee;
+            b.phase_at = now;
+            b.next_leap = now;
+            b.next_smoke = now;
+            b.leaping = false;
+            b.heal_acc = 0.0;
+        } else if (b.phase != Boss::Phase::Flee &&
+                   b.phase != Boss::Phase::Fury && share > 0.0F &&
+                   share <= kFuryHpShare) {
+            b.phase = Boss::Phase::Fury;
+            b.phase_at = now;
+            b.next_spit = now;
+            b.next_smoke = now;
+            b.next_dig = now;
+        }
+
         // --- the way it wants to roll ---
         float dirx = 0.0F, diry = 0.0F, speed = 0.0F;
         b.chase = false;
-        if (!people.empty()) {
-            const Vec3* at = nullptr;
-            float best = 0.0F;
-            for (const Vec3& q : people) {
-                const float dx = q.x - b.pos.x, dy = q.y - b.pos.y;
-                const float d2 = dx * dx + dy * dy;
-                if (at == nullptr || d2 < best) { best = d2; at = &q; }
-            }
-            if (at != nullptr && best <= kChaseRange * kChaseRange) {
-                const float l = std::sqrt(best);
-                if (l > 0.001F) {
-                    dirx = (at->x - b.pos.x) / l;
-                    diry = (at->y - b.pos.y) / l;
-                    speed = kChaseSpeed;
-                    b.chase = true;
+        if (b.phase == Boss::Phase::Seek) {
+            if (in_reach) enter_melee(b);
+        }
+        if (b.phase == Boss::Phase::Melee) {
+            if (!in_reach) {
+                enter_seek(b);
+            } else {
+                b.chase = true;
+                dirx = (at->x - b.pos.x) / hunt_d;
+                diry = (at->y - b.pos.y) / hunt_d;
+                speed = kChaseSpeed;
+                // the reach: the crush is served and the melee is done,
+                // the war stands off - or the hurt taken, or the clock,
+                // each its own way to the same door
+                const float dz = std::fabs(at->z - b.pos.z);
+                if (hunt_d <= kCrushRange && dz <= 5.0F) {
+                    if (now >= b.next_crush) {
+                        b.next_crush = now + kCrushEvery;
+                        host.boss_crush(b.pos, kCrushRange + 1.0F);
+                    }
+                    enter_ranged(b);
+                } else if (now - b.phase_at >= kMeleeTimeout ||
+                           static_cast<float>(b.melee_taken) >=
+                               kMeleeGiveUp) {
+                    enter_ranged(b);
                 }
             }
         }
-        if (!b.chase) {
+        if (b.phase == Boss::Phase::Ranged) {
+            if (!in_reach) {
+                enter_seek(b);
+            } else {
+                b.chase = true;
+                // hold the band: in to it, off it, standing in the middle
+                if (hunt_d > kRangedBand + 3.0F) {
+                    dirx = (at->x - b.pos.x) / hunt_d;
+                    diry = (at->y - b.pos.y) / hunt_d;
+                    speed = kChaseSpeed;
+                } else if (hunt_d < kRangedBand - 3.0F) {
+                    dirx = (b.pos.x - at->x) / hunt_d;
+                    diry = (b.pos.y - at->y) / hunt_d;
+                    speed = kChaseSpeed * 0.7F;
+                }
+                // the burst's own bolts, the tell's window spent
+                if (now >= b.next_shot) {
+                    host.boss_spit(Vec3{b.pos.x, b.pos.y, b.pos.z}, *at);
+                    --b.shots_left;
+                    b.next_shot = now + kRangedGap;
+                    if (b.shots_left <= 0) enter_melee(b);
+                }
+                // someone under it still pays the crush
+                const float dz = std::fabs(at->z - b.pos.z);
+                if (hunt_d <= kCrushRange && dz <= 5.0F &&
+                    now >= b.next_crush) {
+                    b.next_crush = now + kCrushEvery;
+                    host.boss_crush(b.pos, kCrushRange + 1.0F);
+                }
+            }
+        }
+        if (b.phase == Boss::Phase::Fury) {
+            if (in_reach) {
+                b.chase = true;
+                dirx = (at->x - b.pos.x) / hunt_d;
+                diry = (at->y - b.pos.y) / hunt_d;
+                speed = kChaseSpeed;
+                // a bolt a second beside the crush
+                if (now >= b.next_spit) {
+                    b.next_spit = now + kFurySpitEvery;
+                    host.boss_spit(Vec3{b.pos.x, b.pos.y, b.pos.z}, *at);
+                }
+                const float dz = std::fabs(at->z - b.pos.z);
+                if (hunt_d <= kCrushRange && dz <= 5.0F &&
+                    now >= b.next_crush) {
+                    b.next_crush = now + kCrushEvery;
+                    host.boss_crush(b.pos, kCrushRange + 1.0F);
+                }
+            }
+            // the red word, said at its own beat all the while
+            if (now >= b.next_smoke) {
+                b.next_smoke = now + kFurySmokeEvery;
+                host.boss_smoke(proto::SmokeStyle::Cloud,
+                                Vec3{b.pos.x, b.pos.y,
+                                     b.pos.z - kRadius},
+                                3, 0xFF, 0x20, 0x20, 0xE8, 1, 2);
+            }
+        }
+        if (b.phase == Boss::Phase::Flee) {
+            // the mend, whole from where it stands over its own half a
+            // minute, the healer's own work at the ball's own middle
+            if (b.hp < b.hp_max) {
+                b.heal_acc += static_cast<double>(b.hp_max) /
+                              kHealSeconds * dt;
+                const int whole = static_cast<int>(b.heal_acc);
+                if (whole > 0) {
+                    b.heal_acc -= whole;
+                    b.hp = b.hp < b.hp_max - whole ? b.hp + whole
+                                                   : b.hp_max;
+                }
+            }
+            if (now >= b.next_smoke) {
+                b.next_smoke = now + kHealSmokeEvery;
+                host.boss_smoke(proto::SmokeStyle::Ground,
+                                Vec3{b.pos.x, b.pos.y,
+                                     b.pos.z + kRadius - 0.35F},
+                                2, 0xA8, 0xC8, 0xFF, 0xE8, 1, 2);
+            }
+            if (b.hp >= b.hp_max) {
+                // whole again: the war takes its own course again
+                enter_seek(b);
+            } else if (at != nullptr && hunt_d > 0.001F && !b.leaping) {
+                // away from the nearest person, on its own bounds
+                dirx = (b.pos.x - at->x) / hunt_d;
+                diry = (b.pos.y - at->y) / hunt_d;
+                speed = kPathSpeed;
+                if (now >= b.next_leap && b.vel.z == 0.0F) {
+                    b.next_leap = now + kFleeLeapEvery;
+                    b.leaping = true;
+                    b.vel.x = dirx * kLeapSpeed;
+                    b.vel.y = diry * kLeapSpeed;
+                    b.vel.z = -kLeapUp;  // z down: the climb is negative
+                }
+            }
+        }
+
+        // --- the way in, when no person holds the war ---
+        // Asked only where the phases stand down: the seek's own road,
+        // and the fury's while nobody shows.
+        if (speed == 0.0F && !b.leaping &&
+            (b.phase == Boss::Phase::Seek || b.phase == Boss::Phase::Fury)) {
             // the way in's own advice, asked on its own cadence: the same
             // field the pack walks, so the ball rolls the same road around
             // whatever has been built since
@@ -160,10 +331,21 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
 
         // --- the step itself, the wall's own veto ---
         // A face taller than kMaxClimb at the cell it would roll onto is
-        // refused; the ball stands and tries again, for the walls are the
-        // dig's own errand and the dig is not stood up yet.
+        // refused - save in the fury, where the breaker's own stroke
+        // takes the band of it between its top and a climb under the
+        // feet, no stair ever cut below, and the ball rolls through the
+        // breach on the next beat.
         float moved = 0.0F;
-        if (speed > 0.0F) {
+        if (b.leaping) {
+            // the bound's free arc: the dead fear no landing, and the
+            // ground itself says where it comes down
+            b.pos.x += b.vel.x * dt;
+            b.pos.y += b.vel.y * dt;
+            const float hop = std::sqrt(b.vel.x * b.vel.x +
+                                        b.vel.y * b.vel.y) * dt;
+            moved = hop;
+            if (hop > 0.0F) b.yaw = std::atan2(b.vel.x, b.vel.y);
+        } else if (speed > 0.0F) {
             const float nx = b.pos.x + dirx * speed * dt;
             const float ny = b.pos.y + diry * speed * dt;
             const float bottom = b.pos.z + kRadius;
@@ -173,6 +355,17 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
                 b.pos.x = nx;
                 b.pos.y = ny;
                 moved = speed * dt;
+            } else if (b.phase == Boss::Phase::Fury &&
+                       now >= b.next_dig) {
+                // the breaker's stroke, the ball's own breadth of it
+                b.next_dig = now + kFuryDigEvery;
+                const int cx = static_cast<int>(std::floor(nx));
+                const int cy = static_cast<int>(std::floor(ny));
+                const int z_to =
+                    static_cast<int>(std::floor(bottom - kMaxClimb));
+                for (int dx = -1; dx <= 1; ++dx)
+                    for (int dy = -1; dy <= 1; ++dy)
+                        host.boss_dig(cx + dx, cy + dy, gz, z_to);
             }
         }
 
@@ -183,15 +376,33 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
         const float surface = static_cast<float>(gz);
         const float bottom = b.pos.z + kRadius;
         if (surface < bottom) {
-            // a step under it, or sunk into one: roll up onto the surface
-            b.pos.z = surface - kRadius;
-            b.vel.z = 0.0F;
+            // a step under it, or sunk into one: roll up onto the
+            // surface - save mid-bound, whose arc the ground answers
+            // for when it comes down
+            if (!b.leaping) {
+                b.pos.z = surface - kRadius;
+                b.vel.z = 0.0F;
+            }
         } else if (surface > bottom + 1e-4F) {
             // a ledge under it: pour off, the dead fear no landing
             b.vel.z += kGravity * dt;
             b.pos.z += b.vel.z * dt;
             if (b.pos.z + kRadius >= surface) {
                 b.pos.z = surface - kRadius;
+                b.vel.z = 0.0F;
+                if (b.leaping) {
+                    b.leaping = false;
+                    b.vel.x = 0.0F;
+                    b.vel.y = 0.0F;
+                }
+            }
+        } else if (b.leaping) {
+            // flat ground under a bound: the arc spent ends it, the
+            // climb still owing keeps it
+            if (b.vel.z >= 0.0F) {
+                b.leaping = false;
+                b.vel.x = 0.0F;
+                b.vel.y = 0.0F;
                 b.vel.z = 0.0F;
             }
         } else {
@@ -203,13 +414,29 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
         // and the bearing is the direction it rolled in. The client turns
         // the same two numbers into the tumble its eye follows.
         b.omega = moved > 0.0F ? moved / (kRadius * dt) : 0.0F;
-        if (moved > 0.0F) b.yaw = std::atan2(dirx, diry);
+        if (moved > 0.0F && !b.leaping) b.yaw = std::atan2(dirx, diry);
     }
 
     // sweep the fallen out of the world (a ball the void took whole)
     bosses.erase(std::remove_if(bosses.begin(), bosses.end(),
                                 [](const Boss& b) { return !b.alive; }),
                  bosses.end());
+}
+
+void BossWorld::hurt(int id, int amount) {
+    if (amount <= 0) return;
+    for (Boss& b : bosses) {
+        if (b.id != static_cast<std::uint8_t>(id) || !b.alive)
+            continue;
+        b.hp -= amount;
+        if (b.phase == Boss::Phase::Melee)
+            b.melee_taken += amount;
+        if (b.hp <= 0) {
+            b.hp = 0;
+            b.alive = false;  // the wire owes the empty whole on its own
+        }
+        break;
+    }
 }
 
 std::vector<proto::BossState> BossWorld::wire_state() const {

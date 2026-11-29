@@ -617,6 +617,10 @@ struct Player {
     double last_restock = -1e9;
     double last_hit_at = -1e9;
     bool head_this_shot = false;
+    // The boss's own shot clock: the eye's ray last paid the ball's
+    // hide at this time, held to the gun's own cadence - the server
+    // owes the crush run its reads, and the crosshair says nothing.
+    double boss_hit_at = -1e9;
     // Tutorial: the steps done (bits of training::Step) and the one pinged.
     int steps_done = 0;
     int pinged_step = -1;
@@ -856,6 +860,7 @@ struct Grenade {
     double explode_at;
     bool acid = false;   // the breath of a Spitter: a pool, not a crater
     bool rocket = false;   // the RPG's round: a burst 1.5x the grenade's
+    bool boss = false;   // the ball's own bolt: acid, and the ball owes it
 };
 
 // One price the store's host changed from the default, by the item's
@@ -865,7 +870,11 @@ struct StorePrice {
     int price = 0;
 };
 
-struct Server::Impl {
+// The boss brain's own hands live here: Server::Impl speaks the four
+// words Boss.cpp asks of its host - the spitter's bolt, the crush of
+// the melee, the breaker's stroke and every tell's smoke - for the wire
+// and the kitchen belong to this file alone, and the brain owns neither.
+struct Server::Impl : public boss::Host {
     HostConfig cfg;
     ENetHost* host = nullptr;
     bool enet_up = false;
@@ -3108,6 +3117,142 @@ struct Server::Impl {
                 o->playing()) send(*o, bw);
     }
 
+    // ---- the boss brain's four words, spoken by the host's own hands ----
+
+    // The face the wire knows a bolt by: a walker's own id, for the
+    // client draws the boss's bolt the same as the spitter's breath.
+    // Any living walker serves; a world with none of them stands on 0.
+    uint8_t boss_bolt_id() const {
+        for (auto& q : players)
+            if (q && q->zombie && q->alive)
+                return static_cast<uint8_t>(q->id);
+        return 0;
+    }
+
+    // The spitter's arc whole: the aim walked down to the ground under
+    // the feet, the ride solved onto it, the landing the sim flies it
+    // to - the same word for word the spitter's own breath rides, for
+    // the client owes every bolt one picture. No hand owns it: the
+    // ledger says the fall alone.
+    void boss_spit(const Vec3& from, const Vec3& aim) override {
+        Vec3 land = aim;
+        const int stand_z = static_cast<int>(std::floor(aim.z + 2.25f));
+        land.z = static_cast<float>(stand_z + 1.5f);
+        const float dx = land.x - from.x, dy = land.y - from.y;
+        const float d = std::sqrt(dx * dx + dy * dy);
+        const float flight = std::min(kSpitMaxFlight,
+                                      std::max(kSpitMinFlight, d / 10.0f));
+        Vec3 vel;
+        vel.x = (land.x - from.x) / (flight * nade::kBlocksPerUnit);
+        vel.y = (land.y - from.y) / (flight * nade::kBlocksPerUnit);
+        vel.z = (land.z - from.z) / (flight * nade::kBlocksPerUnit) -
+                0.5f * flight;
+        Vec3 at_pos = from;
+        Vec3 at_vel = vel;
+        float rode = flight;
+        bool touched = false;
+        for (int tick = 1; tick <= 240; ++tick) {
+            const float left =
+                flight - static_cast<float>(tick - 1) * nade::kTickDt;
+            if (left <= 0.0f) break;
+            const Vec3 last = at_pos;
+            at_vel.z += nade::kTickDt;
+            at_pos.x += at_vel.x * nade::kTickDt * nade::kBlocksPerUnit;
+            at_pos.y += at_vel.y * nade::kTickDt * nade::kBlocksPerUnit;
+            at_pos.z += at_vel.z * nade::kTickDt * nade::kBlocksPerUnit;
+            const int lx = static_cast<int>(std::floor(at_pos.x));
+            const int ly = static_cast<int>(std::floor(at_pos.y));
+            const int lz = static_cast<int>(std::floor(at_pos.z));
+            if (phys_map.solid(lx, ly, lz)) {
+                at_pos = last;
+                rode = static_cast<float>(tick) * nade::kTickDt;
+                touched = true;
+                break;
+            }
+        }
+        // A ride that never met the world was aimed at a body mid
+        // leap, and no puddle holds in the open sky: the column under
+        // it answers, and the top of its solid takes the landing the
+        // arc missed. Sky to the bottom of the world keeps no bolt.
+        if (!touched) {
+            const int gx = static_cast<int>(std::floor(at_pos.x));
+            const int gy = static_cast<int>(std::floor(at_pos.y));
+            int gz = static_cast<int>(std::floor(at_pos.z)) + 1;
+            while (gz < 64 && !phys_map.solid(gx, gy, gz))
+                ++gz;
+            if (gz >= 64) return;
+            at_pos.z = static_cast<float>(gz);
+        }
+        Grenade g{-1, kTargets, at_pos,
+                  world_time + static_cast<double>(rode)};
+        g.acid = true;
+        g.boss = true;
+        grenades.push_back(g);
+        ByteWriter bw;
+        bw.write_u8(static_cast<uint8_t>(PacketId::GrenadePacket));
+        bw.write_u8(boss_bolt_id());
+        bw.write_f32(rode);
+        bw.write_vec(from);
+        bw.write_vec(vel);
+        broadcast(bw, false);
+    }
+
+    // The crush of the melee reach: every living person within the
+    // radius pays the bite's own hurt, no one's hand on the ledger -
+    // a body the ball takes leaves only the ragdoll's own fall.
+    void boss_crush(const Vec3& at, float radius) override {
+        const float r2 = radius * radius;
+        for (auto& pp : players) {
+            if (!pp || !pp->alive || pp->zombie || pp->spectator() ||
+                pp->team != kPeople)
+                continue;
+            const float dx = pp->body.pos.x - at.x;
+            const float dy = pp->body.pos.y - at.y;
+            const float dz = pp->body.pos.z + 2.25f - at.z;
+            if (dx * dx + dy * dy + dz * dz > r2) continue;
+            hit(*pp, 34, nullptr, kMeleeKill);
+        }
+    }
+
+    // The breaker's stroke on one column: the band of voxels named,
+    // every one its own word to the wire, the core's column, its zone
+    // and the bedrock held the stroke's own way. The ball's brain
+    // never names a stair below the band, and this holds the world's
+    // own floors regardless.
+    void boss_dig(int x, int y, int z_from, int z_to) override {
+        if (z_to < 0) z_to = 0;
+        std::vector<Cell> removed;
+        for (int z = z_from; z >= z_to; --z) {
+            if (!map.solid(x, y, z)) continue;
+            if (core_column_cell(x, y, z)) continue;
+            if (core_zone_cell(x, y, z)) continue;
+            if (z >= 62) continue;
+            if (map.destroy_point(x, y, z, &removed) <= 0)
+                continue;
+            ByteWriter bw;
+            bw.write_u8(static_cast<uint8_t>(PacketId::BlockAction));
+            bw.write_u8(boss_bolt_id());
+            bw.write_u8(static_cast<uint8_t>(kDestroyBlock));
+            bw.write_i32(x);
+            bw.write_i32(y);
+            bw.write_i32(z);
+            broadcast(bw, true);
+        }
+        if (!removed.empty()) touched(removed, false);
+    }
+
+    // A smoke word in any colour: the green tell, the red fury and
+    // the blue bed all speak it, said by the ball's own hand (id 0,
+    // the world's own mouth the smoke reader takes at face value).
+    void boss_smoke(proto::SmokeStyle style, const Vec3& at,
+                    std::uint8_t radius, std::uint8_t red,
+                    std::uint8_t green, std::uint8_t blue,
+                    std::uint8_t opacity, std::uint16_t stay,
+                    std::uint8_t fade) override {
+        vapour(0, style, at, radius, red, green, blue, opacity, stay,
+               fade);
+    }
+
     // One step of the balls: the hunt the host names among its living, the
     // way in the horde walks, and the wire the client draws it all by. The
     // light state rides at a tenth of a second a word; the whole keeps the
@@ -3119,7 +3264,61 @@ struct Server::Impl {
             if (q && q->alive && !q->zombie && q->playing() &&
                 q->team == kPeople)
                 people.push_back(q->body.pos);
-        bosses.tick(*horde, phys_map, people, world_time, kTick);
+        bosses.tick(*horde, phys_map, people, *this, world_time, kTick);
+        // The guns' own word on the ball: the eye's ray pays the ball's
+        // hide at the gun's own cadence - one read a shot, the line of
+        // it walked by the solid map the sim itself keeps. The crosshair
+        // says nothing of it: the ball owns no hit feed, and the hurt
+        // reads on its own ledger alone.
+        for (auto& q : players) {
+            if (!q || !q->alive || q->zombie || q->spectator() ||
+                q->team != kPeople)
+                continue;
+            if (q->tool != kToolWeapon || !q->gun.shoot ||
+                q->gun.is_empty(world_time))
+                continue;
+            if (world_time < q->boss_hit_at + q->gun.spec().delay)
+                continue;
+            const Vec3 eye = q->body.pos;
+            const Vec3 dir = q->body.ori;
+            for (const boss::Boss& b : bosses.bosses) {
+                if (!b.alive) continue;
+                // the ray against the ball's own sphere: the foot of
+                // the centre on the ray says how far, the shortfall
+                // of the square says whether the hide is met
+                const float ox = b.pos.x - eye.x;
+                const float oy = b.pos.y - eye.y;
+                const float oz = b.pos.z - eye.z;
+                const float proj = ox * dir.x + oy * dir.y + oz * dir.z;
+                if (proj <= 0.0F) continue;
+                const float miss2 =
+                    ox * ox + oy * oy + oz * oz - proj * proj;
+                if (miss2 > boss::kRadius * boss::kRadius) continue;
+                // the line of it: a wall between stands the shot
+                bool clear = true;
+                const int steps =
+                    static_cast<int>(proj / 0.2f);
+                for (int s = 1; s < steps; ++s) {
+                    const float t = static_cast<float>(s) * 0.2f;
+                    if (phys_map.solid(
+                            static_cast<int>(std::floor(
+                                eye.x + dir.x * t)),
+                            static_cast<int>(std::floor(
+                                eye.y + dir.y * t)),
+                            static_cast<int>(std::floor(
+                                eye.z + dir.z * t)))) {
+                        clear = false;
+                        break;
+                    }
+                }
+                if (!clear) continue;
+                q->boss_hit_at = world_time;
+                bosses.hurt(b.id,
+                            q->gun.spec().damage[0] +
+                                q->gun_damage_bonus[q->gun.type]);
+                break;
+            }
+        }
         if (world_time >= boss_full_next) {
             boss_full_next = world_time + kTrailResend;
             boss_full_send();
@@ -3381,6 +3580,61 @@ struct Server::Impl {
                     for (auto& o : players)
                         if (o && o->peer && !o->loading && o->ext_turrets && o->playing())
                             send(*o, bw);
+                }
+            } else if (!bosses.empty()) {
+                // No walker in range: the ball is a target the works
+                // turn to all the same. The scan's clock stands down
+                // (it owns the walkers alone), the fire keeps its own
+                // cadence, and the shot says itself the same word the
+                // walker's does.
+                const Vec3 muzzle = turret_muzzle(t);
+                for (const boss::Boss& b : bosses.bosses) {
+                    if (!b.alive) continue;
+                    const float dx = b.pos.x - muzzle.x;
+                    const float dy = b.pos.y - muzzle.y;
+                    const float dz = b.pos.z - muzzle.z;
+                    const float d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 > turret_cfg.range * turret_cfg.range)
+                        continue;
+                    if (world_time < t.next_fire) break;
+                    // the line of it: a wall between stands the shot
+                    bool clear = true;
+                    const float dist = std::sqrt(d2);
+                    const int steps =
+                        std::max(2, static_cast<int>(dist / 0.25f));
+                    for (int s = 6; s < steps; ++s) {
+                        const float u =
+                            static_cast<float>(s) /
+                            static_cast<float>(steps);
+                        if (map.solid(
+                                static_cast<int>(std::floor(
+                                    muzzle.x + dx * u)),
+                                static_cast<int>(std::floor(
+                                    muzzle.y + dy * u)),
+                                static_cast<int>(std::floor(
+                                    muzzle.z + dz * u)))) {
+                            clear = false;
+                            break;
+                        }
+                    }
+                    if (!clear) continue;
+                    // the works turn to it, and the state's own word
+                    // carries the aim out
+                    t.yaw_pack = turret_yaw_pack(dx, dy);
+                    t.pitch_pack = turret_pitch_pack(dx, dy, dz);
+                    t.next_fire =
+                        world_time + turret_cfg.interval[
+                            static_cast<size_t>(t.level) - 1];
+                    bosses.hurt(b.id,
+                                turret_cfg.damage[
+                                    static_cast<size_t>(t.level) - 1]);
+                    ByteWriter bw;
+                    proto::write_turret_shot(bw, t.id);
+                    for (auto& o : players)
+                        if (o && o->peer && !o->loading && o->ext_turrets &&
+                            o->playing())
+                            send(*o, bw);
+                    break;
                 }
             }
             ++i;
@@ -7053,6 +7307,16 @@ struct Server::Impl {
             if (static_cast<int>(dmg) <= 0) continue;
             set_hp(*pp, pp->hp - static_cast<int>(dmg), owner, kGrenadeKill, &pos);
         }
+        // The ball pays its share of the burst like any walker: the
+        // same blast the bodies read, no hand on its ledger. Its own
+        // bolts are acid and never come this far.
+        for (const boss::Boss& b : bosses.bosses) {
+            if (!b.alive) continue;
+            const float dmg =
+                nade::blast_damage(&phys_map, pos, b.pos, scale);
+            if (static_cast<int>(dmg) <= 0) continue;
+            bosses.hurt(b.id, static_cast<int>(dmg));
+        }
         const int x = static_cast<int>(std::floor(pos.x));
         const int y = static_cast<int>(std::floor(pos.y));
         const int z = static_cast<int>(std::floor(pos.z));
@@ -7121,8 +7385,16 @@ struct Server::Impl {
     // feet or their stand, and a step out of the paint walks the
     // peril off. The core column it does not touch.
     void acid_explode(const Grenade& g) {
-        Player* owner = players[static_cast<size_t>(g.owner)].get();
-        if (!owner || !owner->named || owner->team != g.team) return;
+        // The ball's own bolt: no hand owns it, and the pool speaks the
+        // same words the spitter's does - the paint, the melt and the
+        // hurt all say the fall alone.
+        Player* owner = nullptr;
+        if (g.boss) {
+            // nothing: the ledger stays empty
+        } else {
+            owner = players[static_cast<size_t>(g.owner)].get();
+            if (!owner || !owner->named || owner->team != g.team) return;
+        }
         const Vec3& pos = g.pos;
         if (pos.x < 0 || pos.x > 512 || pos.y < 0 || pos.y > 512 ||
             pos.z < 0 || pos.z > 63) return;
