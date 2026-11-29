@@ -152,7 +152,7 @@ namespace spades {
 			float barrelsSpinVel = 0.f; // current roll speed, rad/s
 			float spinTickTimer = 0.f;  // countdown to the next spin tick
 
-			// cg_sentryDebug log throttle, per instance
+			// kSentryDebug log throttle, per instance
 			float nextDebugLog = 0.f;
 
 			// ---- tunables (see SentryEntity.cpp) -----------------
@@ -184,7 +184,7 @@ namespace spades {
 			 * says it: replaces everything - what the list does not
 			 * name is not standing. Spawns the models, steers the
 			 * aims, takes down the guns that died. Gated by
-			 * cg_sentryServer. */
+			 * kSentryServer. */
 			static void ApplyServerTurrets(Client &client,
 			                                std::vector<ServerTurret> list);
 			/** One real server-side shot: the show of it (tracer,
@@ -235,7 +235,7 @@ namespace spades {
 			 * and visible from the head. */
 			Player *FindTarget();
 			/** Per-tier fire interval from the one console-tunable
-			 * base (cg_sentryFireInterval). */
+			 * base (kSentryFireInterval). */
 			float FireIntervalSeconds() const;
 			/** True when no solid block stands between the two points. */
 			bool HasLineOfSight(Vector3 from, Vector3 to) const;

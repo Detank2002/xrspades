@@ -34,16 +34,16 @@
 // frame in Render3D, i.e. constant corrections valid for every flight
 // direction. Adjust in the in-game console without recompiling, then
 // freeze the winning values here.
-//   cg_rocketPitchFix : tilt the nose around local X
-//   cg_rocketYawFix   : spin in the model plane (around local Z)
-//   cg_rocketRollFix  : roll around the flight axis (local Y)
+//   kRocketPitchFix : tilt the nose around local X
+//   kRocketYawFix   : spin in the model plane (around local Z)
+//   kRocketRollFix  : roll around the flight axis (local Y)
 // Rocket.kv6 warhead is along -Y (community model; confirmed in game:
-// cg_rocketPitchFix 180 makes the rocket fly nose-first).
+// kRocketPitchFix 180 makes the rocket fly nose-first).
 // Frozen as the default below. If the fins look upside-down in flight,
 // add roll 180 (pitch 180 flips the local Z axis).
-DEFINE_SPADES_SETTING(cg_rocketYawFix, "0");
-DEFINE_SPADES_SETTING(cg_rocketPitchFix, "180");
-DEFINE_SPADES_SETTING(cg_rocketRollFix, "0");
+static constexpr float kRocketYawFix = 0.0F;
+static constexpr float kRocketPitchFix = 180.0F;
+static constexpr float kRocketRollFix = 0.0F;
 
 // Flight "woosh" loop volume. DEFINE lives ONLY here (RocketEntity.cpp
 // is the only file that reads this CVar; a duplicate DEFINE anywhere
@@ -284,10 +284,10 @@ namespace spades {
 			// The two Fix CVars below are applied in the MODEL's local
 			// frame (before the basis), so they are constant corrections
 			// valid for every flight direction:
-			//   cg_rocketPitchFix : tilt nose around local X (180 = fly
+			//   kRocketPitchFix : tilt nose around local X (180 = fly
 			//                       tail-first if the kv6 nose is -Y)
-			//   cg_rocketYawFix   : spin around local Z (model plane)
-			//   cg_rocketRollFix  : roll around the flight axis (local Y)
+			//   kRocketYawFix   : spin around local Z (model plane)
+			//   kRocketRollFix  : roll around the flight axis (local Y)
 			Vector3 fwd = direction; // model +Y is mapped onto this
 			Vector3 ref = MakeVector3(0.f, 0.f, 1.f); // world up
 			if (fabsf(fwd.z) > 0.999f)
@@ -303,11 +303,11 @@ namespace spades {
 			// against the world it struck.
 			Matrix4 mat = Matrix4::FromAxis(right, fwd, up, position) *
 			              Matrix4::Rotate(MakeVector3(1, 0, 0),
-			                              (float)cg_rocketPitchFix * d2r) *
+			                              (float)kRocketPitchFix * d2r) *
 			              Matrix4::Rotate(MakeVector3(0, 0, 1),
-			                              (float)cg_rocketYawFix * d2r) *
+			                              (float)kRocketYawFix * d2r) *
 			              Matrix4::Rotate(MakeVector3(0, 1, 0),
-			                              (float)cg_rocketRollFix * d2r) *
+			                              (float)kRocketRollFix * d2r) *
 			              Matrix4::Scale(0.0425f);
 			ModelRenderParam p;
 			p.matrix = mat;

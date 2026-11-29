@@ -56,42 +56,42 @@
 //
 // --- Primary stats (the LOCAL mode's toy gun scales from these; the
 //     the stats of the live server sit in towerdefense.toml) ---
-DEFINE_SPADES_SETTING(cg_sentryRange, "48");          // local scan range, blocks
-DEFINE_SPADES_SETTING(cg_sentryFireInterval, "0.50"); // local fire interval base, s
-DEFINE_SPADES_SETTING(cg_sentryAimPitch, "1");        // local mode: 0 = level gun
-DEFINE_SPADES_SETTING(cg_sentryAimBody, "0.5");       // local aim below the eye, blocks
-DEFINE_SPADES_SETTING(cg_sentryVolume, "1");          // shot volume multiplier
-DEFINE_SPADES_SETTING(cg_sentryDebug, "0");           // 1 = log scan verdicts
-DEFINE_SPADES_SETTING(cg_sentryServer, "1");          // 1 = draw the server's guns
+static constexpr float kSentryRange = 48.0F;          // local scan range, blocks
+static constexpr float kSentryFireInterval = 0.50F; // local fire interval base, s
+static constexpr float kSentryAimPitch = 1.0F;        // local mode: 0 = level gun
+static constexpr float kSentryAimBody = 0.5F;       // local aim below the eye, blocks
+static constexpr float kSentryVolume = 1.0F;          // shot volume multiplier
+static constexpr float kSentryDebug = 0.0F;           // 1 = log scan verdicts
+static constexpr float kSentryServer = 1.0F;          // 1 = draw the server's guns
 //
 // --- Placement / visuals ---
-DEFINE_SPADES_SETTING(cg_sentryScale, "0.1");  // model render scale
-DEFINE_SPADES_SETTING(cg_sentryHeadZ, "-0.1");  // manual head seat, world blocks
+static constexpr float kSentryScale = 0.1F;  // model render scale
+static constexpr float kSentryHeadZ = -0.1F;  // manual head seat, world blocks
 // the per-tier muzzle seats now stand frozen in the code
 // itself: see SentryMuzzleDistance, SentryMuzzleSeat and
 // MuzzlePoint further down. The numbered cg_sentry muzzle
 // knobs of the November calibration rounds are RETIRED; the
 // values that landed right on 22 Nov are now literals.
 DEFINE_SPADES_SETTING(cg_sentryFlash, "1");       // muzzle flash dynamic light
-DEFINE_SPADES_SETTING(cg_sentryYawFix, "0");   // constant orientation fixes,
-DEFINE_SPADES_SETTING(cg_sentryPitchFix, "0"); // in the MODEL's local frame,
-DEFINE_SPADES_SETTING(cg_sentryRollFix, "0");  // degrees, both models
+static constexpr float kSentryYawFix = 0.0F;   // constant orientation fixes,
+static constexpr float kSentryPitchFix = 0.0F; // in the MODEL's local frame,
+static constexpr float kSentryRollFix = 0.0F;  // degrees, both models
 //
 // --- Level-3 minigun barrels ---
-DEFINE_SPADES_SETTING(cg_sentryBarrelPivotX, "-0.5"); // kv6 pivot to true axis, x
-DEFINE_SPADES_SETTING(cg_sentryBarrelPivotZ, "-0.5"); // ... z (y cancels: spin is Y)
+static constexpr float kSentryBarrelPivotX = -0.5F; // kv6 pivot to true axis, x
+static constexpr float kSentryBarrelPivotZ = -0.5F; // ... z (y cancels: spin is Y)
 // the level-3 body and barrel seats stand frozen as literals
 // in Render3D; their numbered cg_sentry knobs are retired.
 //
 // --- casings & muzzle puff ---
-DEFINE_SPADES_SETTING(cg_sentryCasingFwd, "-0.5"); // casing throw, levels 1-2
+static constexpr float kSentryCasingFwd = -0.5F; // casing throw, levels 1-2
 // the per-tier casing scales and the level-3 ejection seat
 // stand frozen as literals in FireVisual; their cg_sentry
 // knobs are retired.
-DEFINE_SPADES_SETTING(cg_sentryFlashRadius, "14"); // muzzle light radius
-DEFINE_SPADES_SETTING(cg_sentryPuffRadius, "0.3"); // levels 1-2 muzzle puff
-DEFINE_SPADES_SETTING(cg_sentryPuffGrowth, "6");   // ... growth, blocks/s
-DEFINE_SPADES_SETTING(cg_sentryPuffLife, "0.15");  // ... lifetime, s
+static constexpr float kSentryFlashRadius = 14.0F; // muzzle light radius
+static constexpr float kSentryPuffRadius = 0.3F; // levels 1-2 muzzle puff
+static constexpr float kSentryPuffGrowth = 6.0F;   // ... growth, blocks/s
+static constexpr float kSentryPuffLife = 0.15F;  // ... lifetime, s
 // ========================================================================
 
 SPADES_SETTING(cg_particles); // DEFINE'd in Client_LocalEnts.cpp
@@ -117,7 +117,7 @@ namespace spades {
 		// stretches the reach past the distance, Z raises the
 		// muzzle in the world's own down-pointing z. The values
 		// the 22 Nov calibration landed on now stand frozen
-		// here; the cg_sentryN* knobs are retired.
+		// here; the kSentryN* knobs are retired.
 		static Vector3 SentryMuzzleSeat(int level) {
 			switch (level) {
 				case 1:
@@ -433,7 +433,7 @@ namespace spades {
 			// ground once the blocks are invisible.)
 			Vector3 deployPos((float)lowerBlock.x + 0.5f, (float)lowerBlock.y + 0.5f,
 			                  (float)lowerBlock.z + 1.0f);
-			if ((float)cg_sentryDebug != 0.f)
+			if ((float)kSentryDebug != 0.f)
 				SPLog("server turret %d tier %d spawned @ (%d, %d, %d)",
 				      (int)wireId, level, lowerBlock.x, lowerBlock.y, lowerBlock.z);
 			cli.AddLocalEntity(stmp::make_unique<SentryEntity>(
@@ -448,7 +448,7 @@ namespace spades {
 			if (!cli.GetWorld())
 				return;
 
-			if (!(float)cg_sentryServer) {
+			if (!(float)kSentryServer) {
 				// the player asked for the bare pillars: every model
 				// comes down and every block is uncovered, for good
 				std::vector<SentryEntity *> live(s_serverTurrets);
@@ -718,7 +718,7 @@ namespace spades {
 		}
 
 		float SentryEntity::FireIntervalSeconds() const {
-			float base = (float)cg_sentryFireInterval;
+			float base = (float)kSentryFireInterval;
 			switch (level) {
 				case 2: return base * (2.f / 3.f);
 				case 3: return base * 0.5f;
@@ -729,7 +729,7 @@ namespace spades {
 		Vector3 SentryEntity::HeadOrigin() const {
 			// The head rests on TOP of the base: the auto height is the
 			// base model's canvas box times the render scale, and
-			// cg_sentryHeadZ is the one-time manual seat that puts it
+			// kSentryHeadZ is the one-time manual seat that puts it
 			// on the actual mount (world blocks, negative = lower). Map
 			// z is down, so the height is SUBTRACTED to move UP. The
 			// fallback (base model missing) keeps the head near the
@@ -737,9 +737,9 @@ namespace spades {
 			float headZ = 0.5f;
 			if (baseModel) {
 				AABB3 bb = baseModel->GetBoundingBox();
-				headZ = (bb.max.z - bb.min.z) * (float)cg_sentryScale;
+				headZ = (bb.max.z - bb.min.z) * (float)kSentryScale;
 			}
-			headZ += (float)cg_sentryHeadZ;
+			headZ += (float)kSentryHeadZ;
 			return position - MakeVector3(0.f, 0.f, headZ);
 		}
 
@@ -788,7 +788,7 @@ namespace spades {
 			if (lp)
 				myTeamId = lp->GetTeamId();
 
-			float range = (float)cg_sentryRange;
+			float range = (float)kSentryRange;
 			float best = range * range;
 			Player *bestPlayer = nullptr;
 			Vector3 origin = HeadOrigin();
@@ -820,7 +820,7 @@ namespace spades {
 					continue;
 				Player &p = *maybe;
 
-				if ((float)cg_sentryDebug != 0.f) {
+				if ((float)kSentryDebug != 0.f) {
 					float now = world->GetTime();
 					if (now >= nextDebugLog) {
 						nextDebugLog = now + 1.f;
@@ -872,7 +872,7 @@ namespace spades {
 
 			Vector3 muzzle = MuzzlePoint();
 			Vector3 aimPoint =
-			  target.GetEye() + MakeVector3(0.f, 0.f, (float)cg_sentryAimBody);
+			  target.GetEye() + MakeVector3(0.f, 0.f, (float)kSentryAimBody);
 			Vector3 aim = aimPoint - muzzle;
 			if (aim.GetSquaredLength() < 0.0001f)
 				return; // the target stands inside the gun: nothing to draw
@@ -885,7 +885,7 @@ namespace spades {
 			// the endpoint: the first thing on the sight line (a wall, a
 			// player - the local player never blocks their own gun); no
 			// hit = the tracer flies out to the range limit
-			Vector3 hitPos = muzzle + aimDir * (float)cg_sentryRange;
+			Vector3 hitPos = muzzle + aimDir * (float)kSentryRange;
 			if (client.GetWorld()) {
 				stmp::optional<int> excludePlayer{};
 				auto lp = client.GetWorld()->GetLocalPlayer();
@@ -912,7 +912,7 @@ namespace spades {
 			if (audioDevice) {
 				AudioParam param;
 				param.referenceDistance = 5.f;
-				param.volume = (float)cg_sentryVolume;
+				param.volume = (float)kSentryVolume;
 				Handle<IAudioChunk> &chunk =
 				  fireChunks[SampleRandomInt(0, FireSampleCount - 1)];
 				if (chunk) {
@@ -934,7 +934,7 @@ namespace spades {
 					casingScale = 2.f;  // frozen 22 Nov
 					casingOrigin += AimForward() * -0.5f; // frozen 14 Nov
 				} else {
-					flyDir = aimDir * (float)cg_sentryCasingFwd + left + up * 0.2f;
+					flyDir = aimDir * (float)kSentryCasingFwd + left + up * 0.2f;
 					if (level == 2)
 						casingScale = 1.5f; // frozen 22 Nov
 				}
@@ -967,9 +967,9 @@ namespace spades {
 						// a random side, so successive shots never show
 						// the same face of the sprite
 						puff->SetRotation(SampleRandomFloat() * (float)kTwoPi, 1.6f);
-						puff->SetRadius((float)cg_sentryPuffRadius,
-						                (float)cg_sentryPuffGrowth);
-						float puffLife = (float)cg_sentryPuffLife;
+						puff->SetRadius((float)kSentryPuffRadius,
+						                (float)kSentryPuffGrowth);
+						float puffLife = (float)kSentryPuffLife;
 						puff->SetLifeTime(puffLife, 0.02f, puffLife * 0.5f);
 						client.AddLocalEntity(std::move(puff));
 					}
@@ -1029,7 +1029,7 @@ namespace spades {
 				                                               serverBlock.z) ||
 				    !world->GetMap()->IsSolidWrapped(serverBlock.x, serverBlock.y,
 				                                               serverBlock.z - 1)) {
-					if ((float)cg_sentryDebug != 0.f)
+					if ((float)kSentryDebug != 0.f)
 						SPLog("server turret %d @ (%d, %d, %d): pillar blocks gone",
 						      (int)wireId, serverBlock.x, serverBlock.y, serverBlock.z);
 					if (keepHiddenOnDeath)
@@ -1083,7 +1083,7 @@ namespace spades {
 			hasTarget = target != nullptr;
 
 			float desiredPitch = 0.f;
-			if (target && (float)cg_sentryAimPitch != 0.f) {
+			if (target && (float)kSentryAimPitch != 0.f) {
 				Vector3 dv = target->GetEye() - HeadOrigin();
 				float hDist = sqrtf(dv.x * dv.x + dv.y * dv.y);
 				if (hDist > 0.001f)
@@ -1148,7 +1148,7 @@ namespace spades {
 					if (audioDevice && spinTickSound && !client.IsMuted()) {
 						AudioParam param;
 						param.referenceDistance = 1.f; // a close mechanical click
-						param.volume = (float)cg_sentryVolume * SpinTickVolume;
+						param.volume = (float)kSentryVolume * SpinTickVolume;
 						audioDevice->Play(spinTickSound.GetPointerOrNull(),
 						                  HeadOrigin(), param);
 					}
@@ -1167,7 +1167,7 @@ namespace spades {
 			auto *r = &client.GetRenderer();
 
 			float d2r = (float)kPi / 180.f;
-			float scale = (float)cg_sentryScale;
+			float scale = (float)kSentryScale;
 
 			// map space and kv6 model space share the z-down axis (the
 			// loader keeps the file's axis), so +Z maps upright models
@@ -1175,9 +1175,9 @@ namespace spades {
 
 			// constant orientation corrections, both models
 			Matrix4 fix =
-			  Matrix4::Rotate(MakeVector3(0.f, 0.f, 1.f), (float)cg_sentryYawFix * d2r) *
-			  Matrix4::Rotate(MakeVector3(1.f, 0.f, 0.f), (float)cg_sentryPitchFix * d2r) *
-			  Matrix4::Rotate(MakeVector3(0.f, 1.f, 0.f), (float)cg_sentryRollFix * d2r);
+			  Matrix4::Rotate(MakeVector3(0.f, 0.f, 1.f), (float)kSentryYawFix * d2r) *
+			  Matrix4::Rotate(MakeVector3(1.f, 0.f, 0.f), (float)kSentryPitchFix * d2r) *
+			  Matrix4::Rotate(MakeVector3(0.f, 1.f, 0.f), (float)kSentryRollFix * d2r);
 
 			// --- base: the tripod, fixed at the deployment point ---
 			if (baseModel) {
@@ -1235,8 +1235,8 @@ namespace spades {
 				// R * T(-offset), the offset from the kv6 pivot to the
 				// axis; y cancels on a Y-axis spin)
 				if (barrelsModel) {
-					Vector3 pivot = MakeVector3((float)cg_sentryBarrelPivotX, 0.f,
-					                             (float)cg_sentryBarrelPivotZ);
+					Vector3 pivot = MakeVector3((float)kSentryBarrelPivotX, 0.f,
+					                             (float)kSentryBarrelPivotZ);
 					Matrix4 barrelMat =
 					  Matrix4::FromAxis(right, fwd, upv, HeadOrigin()) * fix *
 					  Matrix4::Translate(bodyOff) *
@@ -1255,7 +1255,7 @@ namespace spades {
 				DynamicLightParam light;
 				light.type = DynamicLightTypePoint;
 				light.origin = MuzzlePoint();
-				light.radius = (float)cg_sentryFlashRadius * (flashTimer / FlashTime);
+				light.radius = (float)kSentryFlashRadius * (flashTimer / FlashTime);
 				light.color = MakeVector3(1.0f, 0.8f, 0.5f);
 				r->AddLight(light);
 			}
