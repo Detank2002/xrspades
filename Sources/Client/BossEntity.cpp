@@ -42,6 +42,9 @@
 // the winning value here. Defined ONLY in this file.
 DEFINE_SPADES_SETTING(cg_bossScale, "0.1"); // the pieces' model render scale
 DEFINE_SPADES_SETTING(cg_bossServer, "1"); // 1 = draw the server's balls
+DEFINE_SPADES_SETTING(cg_bossRagdoll, "1"); // 1 = the limbs wobble like rags
+DEFINE_SPADES_SETTING(cg_bossRagAmp, "0.3"); // the wobble's swing, radians
+DEFINE_SPADES_SETTING(cg_bossRagFreq, "2.0"); // the wobble's pace, rad/s
 // ==========================================================================
 
 namespace spades {
@@ -203,6 +206,9 @@ namespace spades {
 			if (dead)
 				return false;
 
+			// the clock the limbs' ragdoll wobble swings on
+			age += dt;
+
 			// the centre eases toward the wire's last word, close enough
 			// to smooth the tenth-of-a-second gaps and quick enough to
 			// never drag behind a rolling ball
@@ -259,17 +265,19 @@ namespace spades {
 				outward = outward / len;
 
 				// how deep the part sits into the ball, as a share of
-				// the radius: bodies sink toward the core of it and
-				// limbs ride past them to poke out, the whole jumbled
-				// by each piece's own bearing so no shell forms - the
-				// parts clip through their neighbours, packed into an
-				// agglomerate the way a ball that rolled itself
-				// together would look
+				// the radius: the torsos sink to the very core, every
+				// one of them sharing the same middle, so they overlap
+				// into one shapeless connected mass; the heads sit
+				// half-buried in that mass, their faces out; the limbs
+				// root inside it and reach past its surface - the
+				// parts clip through their neighbours, packed the way a
+				// ball that rolled itself together would look
 				const float bearing01 =
 				  p.theta * (1.0F / (float)kTwoPi);  // [0, 1), stable
-				const float embed = (p.part == 0 || p.part == 1)
-				                       ? (0.30F + 0.20F * bearing01)
-				                       : (0.55F + 0.20F * bearing01);
+				const float embed =
+				  (p.part == 0) ? (0.05F + 0.20F * bearing01)
+				  : (p.part == 1) ? (0.42F + 0.18F * bearing01)
+				                  : (0.60F + 0.25F * bearing01);
 				const Vector4 seat = orientation *
 				                     MakeVector4(local.x * kBossRadius * embed,
 				                                 local.y * kBossRadius * embed,
@@ -290,17 +298,59 @@ namespace spades {
 				const Vector3 fwd = Vector3::Cross(outward, right).Normalize();
 
 				// pivoted on the model's own centre, so every part hangs
-				// by its middle rather than by its feet, and tilted by
-				// its own wire-said orient round its outward axis, so
-				// the parts lie on the ball at every angle
+				// by its middle rather than by its feet
 				const AABB3 bb = model->GetBoundingBox();
 				const Vector3 centre = (bb.min + bb.max) * 0.5F;
 
-				Matrix4 mat = Matrix4::FromAxis(right, fwd, outward, at) *
-				              Matrix4::Rotate(MakeVector3(0.0F, 0.0F, 1.0F),
-				                              p.orient) *
-				              Matrix4::Scale(scale) *
-				              Matrix4::Translate(-centre);
+				Matrix4 mat;
+				if (p.part == 1) {
+					// a head: sunk in the mass, its FACE turned out.
+					// The face is the kv6's own +Y side (the eyes sit
+					// at y = max, the mouth below them), the crown its
+					// -Z, so the frame maps local Y -> outward and
+					// local Z -> the tangent that runs down the ball,
+					// the same handedness as every other piece's
+					// frame. No own tilt: the face stays turned out.
+					Vector3 up = MakeVector3(0.0F, 0.0F, -1.0F) +
+					             outward * outward.z; // z down: project
+					if (up.GetSquaredLength() < 0.001F)
+						up = MakeVector3(0.0F, 1.0F, 0.0F); // a pole:
+					up = up.Normalize();                  // any serves
+					const Vector3 down = -up;
+					mat = Matrix4::FromAxis(Vector3::Cross(outward, down),
+					                        outward, down, at) *
+					      Matrix4::Scale(scale) *
+					      Matrix4::Translate(-centre);
+				} else {
+					// every other piece: tilted by its own wire-said
+					// orient round its outward axis, so the parts lie
+					// on the ball at every angle
+					mat = Matrix4::FromAxis(right, fwd, outward, at) *
+					      Matrix4::Rotate(MakeVector3(0.0F, 0.0F, 1.0F),
+					                      p.orient) *
+					      Matrix4::Scale(scale) *
+					      Matrix4::Translate(-centre);
+
+					if (p.part >= 2 && (float)cg_bossRagdoll) {
+						// a limb: rooted in the mass, its free end
+						// swinging like a ragdoll's - a slow wobble
+						// round the tangent through its root, each
+						// piece on its own phase, left and right on
+						// their own axes
+						const float halfLen =
+						  (bb.max.z - bb.min.z) * 0.5F * scale;
+						const Vector3 root = at - outward * halfLen;
+						const float phase = p.theta * 7.0F + p.orient;
+						const float sway =
+						  std::sin(age * (float)cg_bossRagFreq +
+						           phase) * (float)cg_bossRagAmp;
+						const Vector3 &ragAxis =
+						  (p.part & 1) ? fwd : right;
+						mat = Matrix4::Translate(root) *
+						      Matrix4::Rotate(ragAxis, sway) *
+						      Matrix4::Translate(-root) * mat;
+					}
+				}
 				ModelRenderParam param;
 				param.matrix = mat;
 				r->RenderModel(*model, param);

@@ -33,7 +33,7 @@ namespace boss {
 // The radius is shared with the client's BossEntity, which draws its pieces
 // by it: the two must be told the same number or the ball the eye sees and
 // the ground the server keeps are two different balls.
-constexpr float kRadius = 3.75F;     // the ball's own radius, blocks
+constexpr float kRadius = 2.8F;      // the ball's own radius, blocks
 constexpr float kPathSpeed = 3.2F;   // blocks/s on the way in
 constexpr float kChaseSpeed = 4.6F;  // blocks/s on the hunt
 constexpr float kChaseRange = 80.0F; // blocks: nearer than this, it hunts

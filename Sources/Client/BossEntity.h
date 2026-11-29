@@ -119,6 +119,10 @@ namespace spades {
 			float omega = 0.0F;
 			Matrix4 orientation;
 
+			// the seconds the ball has lived: the limbs' ragdoll
+			// wobble keys its swing on it, each piece its own phase
+			float age = 0.0F;
+
 			bool chase = false;
 			std::uint16_t hp = 0, hp_max = 0;
 			std::vector<ServerBossPiece> pieces;
@@ -132,7 +136,7 @@ namespace spades {
 			// MUST match boss::kRadius on the server (Sources/Training/
 			// Boss.h): the pieces are hung by it, and the roll speed the
 			// wire carries is a speed over THIS radius.
-			static constexpr float kBossRadius = 3.75F;
+			static constexpr float kBossRadius = 2.8F;
 			// how fast the centre eases toward the wire's word, per second
 			static constexpr float kFollow = 12.0F;
 
