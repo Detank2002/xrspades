@@ -397,9 +397,9 @@ struct StoreState {
             core_ground_z != o.core_ground_z) return false;
         return true;
     }
-    uint16_t zedcred = 0;      // the player's Zedcred purse (capped 65535)
-    uint8_t wave = 0;          // the wave the horde stands at
-    uint8_t phase = 0;         // horde::Phase as an integer
+    uint16_t zedcred = 0;      // the player's Zedcred purse (the server clamps to 0..65535)
+    uint8_t wave = 0;          // the wave the horde stands at (clamped to 0..255)
+    uint8_t phase = 0;         // horde::Phase as an integer (clamped to 0..255)
     uint16_t core_hp = 0;      // the core's health, for the status line
     uint16_t core_max_hp = 0;
     uint8_t weapon = 0;        // the current gun, 0 rifle 1 SMG 2 shotgun

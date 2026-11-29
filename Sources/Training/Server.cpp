@@ -203,6 +203,10 @@ constexpr double kRouteBlink = 0.8;
 // client that finished loading mid-wave and otherwise stared at a map
 // its ways in were drawn on somewhere else.
 constexpr double kTrailResend = 5.0;
+// The purse and the store's word: the purse stops at what the wire's u16
+// holds, and the word goes out again at least this often, change or not.
+constexpr int kZedcredCap = 65535;
+constexpr double kStoreResend = 1.0;
 // A colour a spawn point: one fixed colour held solid along its whole
 // way in - the trail of it and its ping alike - so a wave of many
 // fronts is read as many ways in, each named by its own colour; the
@@ -1577,6 +1581,7 @@ struct Server::Impl {
     // said each player's purse was, so a change is the only thing sent.
     std::vector<StorePrice> store_prices;
     std::vector<proto::StoreState> store_sent;
+    std::vector<proto::StoreState> store_now;   // built again each call, kept so no call allocates
     bool store_sent_any = false;
     double store_resend_next = 0.0;
     // The specials the wave rides: one takes the tread of the grunt it
@@ -1816,6 +1821,14 @@ struct Server::Impl {
     // The war's own pouch: three grenades a wave, five once the rocket
     // launcher is bought, for its rounds come out of the same pouch. The
     // range keeps the three it always handed out.
+    // Zedcreds earned or granted: the purse stops at the cap, so no sum of
+    // bounties, bonuses and /dosh can grow it past what the wire holds.
+    static void earn_zc(Player& p, long amount) {
+        const long sum = static_cast<long>(p.zc) + amount;
+        p.zc = static_cast<int>(
+            (std::max)(0L, (std::min)(sum, static_cast<long>(kZedcredCap))));
+    }
+
     int grenade_allowance(Player& p) {
         const int rpg = store::find_item("rpg");
         return tower_defense_mode() && rpg >= 0 &&
@@ -1891,7 +1904,7 @@ struct Server::Impl {
         // the economy lands.
         if (tower_defense_mode() && p.playing() && !p.zombie && !p.zc_staked) {
             p.zc_staked = true;
-            p.zc = economy.start;
+            p.zc = (std::min)((std::max)(economy.start, 0), kZedcredCap);
             system_chat(std::to_string(p.zc) + " Zedcreds in hand.", p.id);
         }
         // The ladder's first rungs are free to every defender: a dress
@@ -2017,7 +2030,7 @@ struct Server::Impl {
             // the round - and nothing to a fall of its own.
             const int pay = p.bounty > 0 ? p.bounty : economy.per_kill;
             if (by && by != &p && !by->zombie && !by->aim_bot)
-                by->zc += pay;
+                earn_zc(*by, pay);
             // The pack does not lose its way with a fallen mate: whoever
             // followed it follows whoever it followed.
             const int fallen_ahead = p.ahead_id;
@@ -2527,7 +2540,7 @@ struct Server::Impl {
             system_chat("The dosh reads nothing: /dosh 50", p.id);
             return;
         }
-        p.zc += static_cast<int>(give);
+        earn_zc(p, give);
         char said[96];
         std::snprintf(said, sizeof said, "%ld more Zedcreds in hand.",
                       give);
@@ -3073,25 +3086,34 @@ struct Server::Impl {
     // The store's own word, the smoke's sixth: one player's purse, the wave
     // and core the world stands at, and what they have bought. Sent to
     // EACH player on their own - a purse differs between two hands - and
-    // only on change, with the same five seconds the guns keep, so a
-    // client that finishes loading mid game is owed it too.
+    // only on change, with a full word every second besides, so a
+    // client that finishes loading mid game is owed it too. Every number
+    // is clamped to its wire field, never wrapped.
     void store_state_send() {
         if (!tower_defense_mode()) return;
-        std::vector<proto::StoreState> states(players.size());
+        auto clamp_to = [](long v, long hi) {
+            return (std::max)(0L, (std::min)(v, hi));
+        };
+        // The states are built into a member kept from call to call (the
+        // one sent last swaps in below), so a steady world allocates nothing.
+        std::vector<proto::StoreState>& states = store_now;
+        states.resize(players.size());
         for (size_t i = 0; i < players.size(); ++i) {
+            states[i] = proto::StoreState{};
             // The slots are taken as they are filled, and this runs for every
             // one: an empty one has no purse to say.
             if (!players[i]) continue;
             Player& o = *players[i];
             proto::StoreState& s = states[i];
-            s.zedcred = static_cast<uint16_t>((std::max)(0, o.zc));
-            s.wave = static_cast<uint8_t>(horde ? horde->wave() : 0);
-            s.phase = static_cast<uint8_t>(
-                horde ? static_cast<int>(horde->phase()) : 0);
+            s.zedcred = static_cast<uint16_t>(clamp_to(o.zc, 65535));
+            s.wave = static_cast<uint8_t>(
+                clamp_to(horde ? horde->wave() : 0, 255));
+            s.phase = static_cast<uint8_t>(clamp_to(
+                horde ? static_cast<int>(horde->phase()) : 0, 255));
             s.core_hp = static_cast<uint16_t>(
-                horde ? (std::max)(0, horde->core_hp()) : 0);
+                clamp_to(horde ? horde->core_hp() : 0, 65535));
             s.core_max_hp = static_cast<uint16_t>(
-                horde ? horde->config().core_hp : 0);
+                clamp_to(horde ? horde->config().core_hp : 0, 65535));
             s.weapon = static_cast<uint8_t>(o.weapon);
             s.grenades = static_cast<uint8_t>(o.grenades);
             s.blocks = static_cast<uint8_t>(o.blocks);
@@ -3125,14 +3147,15 @@ struct Server::Impl {
             s.core_ground_z = static_cast<uint8_t>(core_ground_z);
         }
         const bool again = world_time >= store_resend_next;
-        if (again) store_resend_next = world_time + kTrailResend;
+        if (again) store_resend_next = world_time + kStoreResend;
         for (size_t i = 0; i < players.size(); ++i) {
             if (!players[i]) continue;
             Player& o = *players[i];
             if (!o.peer || o.loading || !o.ext_turrets || !o.playing())
                 continue;
             const proto::StoreState& s = states[i];
-            if (!again && store_sent_any && s == store_sent[i]) continue;
+            if (!again && store_sent_any && i < store_sent.size() &&
+                s == store_sent[i]) continue;
             ByteWriter bw;
             proto::write_store(bw, s);
             if (o.loading)
@@ -3140,7 +3163,7 @@ struct Server::Impl {
             else
                 send(o, bw);
         }
-        store_sent = std::move(states);
+        store_sent.swap(store_now);
         store_sent_any = true;
     }
 
@@ -3439,7 +3462,7 @@ struct Server::Impl {
             ++down;
         }
         if (down > 0)
-            p.zc += back;
+            earn_zc(p, back);
         return down;
     }
 
@@ -6550,7 +6573,7 @@ struct Server::Impl {
                     for (auto& o : players) {
                         if (!o || o->zombie || o->aim_bot || !o->playing())
                             continue;
-                        o->zc += bonus;
+                        earn_zc(*o, bonus);
                         // The next wave's pouch rides the same word: topped
                         // up to the war's allowance, never taken away from,
                         // and said to the client by the store's own state.
