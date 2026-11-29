@@ -101,15 +101,14 @@
 		// Cf. Jedi Academy Force Saber Throw: arm windup, the saber
 		// launches FLAT and spins around the vertical axis out to its
 		// range, hangs there spinning, then flies back into the hand.
-		private float throwWindupTime = 0.15F;   // quick windup, the saber leaves
-		                                          // as the engine's first block breaks
+		private float throwWindupTime = 0.45F;   // arm pulls back; saber leaves as
+		                                          // the engine's first block breaks
 		private float throwOutTime = 0.45F;      // flight out
 		private float throwHoverTime = 0.35F;    // spinning at range
 		private float throwBackTime = 0.45F;     // flight back
 		private float throwCatchTime = 0.30F;    // settle into the grip
 		private float throwWindupAngle = 0.7F;   // rad, blade tips back
-		private float throwRange = 6.0F;         // Jedi arc: full range in front
-		private float throwRise = 0.35F;          // arc apex height above the hand
+		private float throwRange = 0.7F;         // right in the spade's dig reach
 		private float throwFlatAngle = 1.5708F;   // blade horizontal in flight
 		private float throwSpinSpeed = 14.0F;    // rad/s rotor spin
 
@@ -416,15 +415,15 @@
 				// rotation acts in the saber's own frame, around the grip;
 				// then T(pivot+offset) places the grip in flight. The
 				// offset cancels pivot.x, so at q=1 the wheel spins dead
-				// ahead on the view axis, and z rides the Jedi arc: the
-				// saber rises throwRise at apex. No depth hack while away, so walls
+				// ahead on the view axis, and z is untouched: the saber
+				// flies at HAND HEIGHT. No depth hack while away, so walls
 				// can hide the flying saber; the hands stay on the arm pose.
 				param.depthHack = false;
 				Vector3 pivot = trans;
 				if (leftHanded)
 					pivot = Vector3(-trans.x, trans.y, trans.z);
 				Vector3 offset = Vector3(-pivot.x * throwFlightQ,
-					throwRange * throwFlightQ, -throwRise * throwFlightQ);
+					throwRange * throwFlightQ, 0.0F);
 				drawMat = eyeMatrix
 					* CreateTranslateMatrix(pivot + offset)
 					* CreateRotateMatrix(Vector3(1.0F, 0.0F, 0.0F), throwWheelAngle)
