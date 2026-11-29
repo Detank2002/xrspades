@@ -1,7 +1,7 @@
 # The store's own words: one line a card,
 # "sku | name | description | price".
-# The price here is the one the server charges: it reads this file
-# beside the exe, the client reads it in the pak, and the [store] of
+# The price here is the one the server charges: the server and the
+# client both read this file from the pak, and the [store] of
 # towerdefense.toml can still override a card by its price_<sku>.
 # A line whose sku the catalogue does not know is passed over,
 # and what a line leaves out falls back to the catalogue's words.

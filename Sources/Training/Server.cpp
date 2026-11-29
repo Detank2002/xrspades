@@ -2383,8 +2383,8 @@ struct Server::Impl {
     }
 
     // The record book of the tower defense: the best wave each map
-    // has stood, one line a map in towerdefense_scores.txt, kept beside
-    // the server where the tuning file stands and read whole again at
+    // has stood, one line a map, kept by the game in the user's folder
+    // (cfg.read_scores / cfg.write_scores) and read whole again at
     // every start of a world. A map owns its line by the name the map
     // menu knows - the file sans folder and suffix - a map played
     // straight off the disk names itself the same way, the course the
@@ -2426,32 +2426,11 @@ struct Server::Impl {
         score_told = false;
         score_fouled = false;
         score_own = score_name_of();
-        std::ifstream in("towerdefense_scores.txt", std::ios::binary);
-        if (!in) return;
-        const std::string text((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        size_t from = 0;
-        while (from < text.size()) {
-            const size_t nl = text.find('\n', from);
-            std::string line = nl == std::string::npos
-                ? text.substr(from) : text.substr(from, nl - from);
-            from = nl == std::string::npos ? text.size() : nl + 1;
-            for (const char mark : {'#', ';'}) {
-                const size_t at = line.find(mark);
-                if (at != std::string::npos) line.resize(at);
-            }
-            const size_t name_at = line.find_first_not_of(" \t\r");
-            if (name_at == std::string::npos) continue;
-            const size_t name_till = line.find_first_of(" \t\r", name_at);
-            if (name_till == std::string::npos) continue;
-            const std::string name =
-                line.substr(name_at, name_till - name_at);
-            const size_t wave_at =
-                line.find_first_not_of(" \t\r", name_till);
-            if (wave_at == std::string::npos) continue;
-            const long wave =
-                std::strtol(line.c_str() + wave_at, nullptr, 10);
-            if (wave <= 0) continue;
+        if (!cfg.read_scores) return;
+        for (const auto& line : cfg.read_scores()) {
+            const std::string& name = line.first;
+            const long wave = line.second;
+            if (name.empty() || wave <= 0) continue;
             bool placed = false;
             for (auto& slot : score_book)
                 if (slot.first == name) {
@@ -2474,18 +2453,8 @@ struct Server::Impl {
     // else: the run keeps its word in mind either way, and the next
     // world reads whatever the last one left standing.
     void save_score_book() {
-        std::ofstream out("towerdefense_scores.txt",
-                          std::ios::binary | std::ios::trunc);
-        if (!out) {
-            log("the record book cannot be written");
-            return;
-        }
-        out << "# The tower defense record book: one line a map, its\n";
-        out << "# best wave, kept beside the server, the same place as\n";
-        out << "# the tuning file. A line here the game does not say may\n";
-        out << "# live here as well.\n";
-        for (const auto& slot : score_book)
-            out << slot.first << ' ' << slot.second << '\n';
+        if (!cfg.write_scores) return;
+        cfg.write_scores(score_book);
     }
 
     // A wave the run stands past the book is a record the moment it
@@ -2573,14 +2542,12 @@ struct Server::Impl {
     // skipped, a malformed line is skipped, and no file at all changes
     // nothing: the defaults are the game as the fork always played it.
     void load_turrets_tuning() {
-        std::ifstream in("towerdefense.toml", std::ios::binary);
-        if (!in) {
-            log("no towerdefense.toml beside the server: the guns stand "
+        if (cfg.tuning_toml.empty()) {
+            log("no towerdefense.toml found: the guns stand "
                 "on their own defaults");
             return;
         }
-        const std::string text((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
+        const std::string& text = cfg.tuning_toml;
         auto number = [](const std::string& s) {
             return std::strtod(s.c_str(), nullptr);
         };
@@ -2849,14 +2816,12 @@ struct Server::Impl {
     // wrote. The TOML's own word for a card still wins when it wrote
     // one, and a card the file does not name keeps its default.
     void load_store_items_txt() {
-        std::ifstream in("store_items.txt", std::ios::binary);
-        if (!in) {
-            log("no store_items.txt beside the server: the cards stand "
+        if (cfg.store_items.empty()) {
+            log("no Store/items.txt found: the cards stand "
                 "on their own prices");
             return;
         }
-        const std::string text((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
+        const std::string& text = cfg.store_items;
         auto trimmed = [](const std::string& s) {
             size_t a = 0, b = s.size();
             while (a < b && std::isspace(static_cast<unsigned char>(s[a])))

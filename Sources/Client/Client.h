@@ -1202,6 +1202,12 @@ namespace spades {
 			 * <weapon>" to the score, "tutorial <vr>" to the seconds. */
 			static std::map<std::string, float> ReadTrainingBests();
 			static void WriteTrainingBests(const std::map<std::string, float>& bests);
+			/** Tower Defense's best wave of each map, kept in the same file as
+			 * "td <map>" to the wave. Writing keeps the bigger of what is there
+			 * and what is given. Safe from the Tower Defense server's thread. */
+			static std::vector<std::pair<std::string, int>> ReadTowerDefenseBests();
+			static void
+			WriteTowerDefenseBests(const std::vector<std::pair<std::string, int>>& book);
 			/** A VR step of the tutorial done (training::VRStep). */
 			void MarkTrainingVRStep(int step);
 			/** A scenario's name, as the menu and the HUD show it. */

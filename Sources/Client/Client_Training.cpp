@@ -23,6 +23,9 @@
 // course's tips themselves are in Client_Draw.cpp (TrainingTip).
 
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <mutex>
 #include <sstream>
 #include <vector>
 
@@ -39,6 +42,7 @@
 #include <Training/TrainingModes.h>
 
 SPADES_SETTING(cg_keyJump);
+SPADES_SETTING(core_executablePath);
 // For tests, in Tower Defense: chat lines (";" between them) said one every 1.5 s once the
 // local player is alive, then /clearwave every 4 s, cg_debugTdClearWaves times, to reach a
 // late wave without a keyboard in hand.
@@ -49,6 +53,60 @@ namespace spades {
 	namespace client {
 		namespace {
 			constexpr const char* kBestsFile = "TrainingBests.txt";
+
+			// The bests file is read and written from the menu, the game and the
+			// Tower Defense server's thread: a read-modify-write holds this.
+			std::recursive_mutex bestsMutex;
+
+			/** The record book the Tower Defense kept beside the exe before its
+			 *  bests moved here: "map wave" lines, # or ; to the end a comment. */
+			void ImportOldTowerDefenseScores(std::map<std::string, float>& bests) {
+				static bool tried = false; // once a launch
+				if (tried || bests.count("import tdscores"))
+					return;
+				tried = true;
+				std::vector<std::string> places;
+				places.push_back("towerdefense_scores.txt");
+				try {
+					const std::string exe = (std::string)core_executablePath;
+					if (!exe.empty()) {
+						std::filesystem::path dir =
+						  std::filesystem::u8path(exe).parent_path();
+						if (!dir.empty())
+							places.push_back(
+							  (dir / "towerdefense_scores.txt").u8string());
+					}
+				} catch (const std::exception&) {
+				}
+				bool found = false;
+				for (const std::string& place : places) {
+					std::ifstream in(place);
+					if (!in)
+						continue;
+					found = true;
+					std::string line;
+					while (std::getline(in, line)) {
+						for (const char mark : {'#', ';'}) {
+							const size_t at = line.find(mark);
+							if (at != std::string::npos)
+								line.resize(at);
+						}
+						std::istringstream words(line);
+						std::string name;
+						int wave = 0;
+						if (!(words >> name >> wave) || wave <= 0)
+							continue;
+						float& slot = bests["td " + name];
+						if (static_cast<float>(wave) > slot)
+							slot = static_cast<float>(wave);
+					}
+				}
+				if (found) {
+					bests["import tdscores"] = 1.0F;
+					SPLog("Tower Defense: imported the old towerdefense_scores.txt");
+					Client::WriteTrainingBests(bests);
+				}
+			}
 
 			std::string Clock(float seconds) {
 				const int s = static_cast<int>(seconds + 0.999F);
@@ -84,10 +142,13 @@ namespace spades {
 		//    "tutorial <seconds> <vr>" lines --
 
 		std::map<std::string, float> Client::ReadTrainingBests() {
+			std::lock_guard<std::recursive_mutex> lock(bestsMutex);
 			std::map<std::string, float> bests;
 			try {
-				if (!FileManager::FileExists(kBestsFile))
+				if (!FileManager::FileExists(kBestsFile)) {
+					ImportOldTowerDefenseScores(bests);
 					return bests;
+				}
 				std::istringstream in(FileManager::ReadAllBytes(kBestsFile));
 				std::string kind;
 				while (in >> kind) {
@@ -101,6 +162,13 @@ namespace spades {
 						int vr;
 						if (in >> sec >> vr)
 							bests["tutorial " + std::to_string(vr)] = sec;
+					} else if (kind == "td" || kind == "import") {
+						// "td <map> <best wave>", and the marker of the
+						// old record book taken in
+						std::string name;
+						float value;
+						if (in >> name >> value)
+							bests[kind + " " + name] = value;
 					} else {
 						std::string rest;
 						std::getline(in, rest);
@@ -109,10 +177,38 @@ namespace spades {
 			} catch (const std::exception& ex) {
 				SPLog("[!] Cannot read %s: %s", kBestsFile, ex.what());
 			}
+			ImportOldTowerDefenseScores(bests);
 			return bests;
 		}
 
+		std::vector<std::pair<std::string, int>> Client::ReadTowerDefenseBests() {
+			std::vector<std::pair<std::string, int>> book;
+			for (const auto& b : ReadTrainingBests())
+				if (b.first.compare(0, 3, "td ") == 0 && b.second >= 1.0F)
+					book.push_back({b.first.substr(3), static_cast<int>(b.second)});
+			return book;
+		}
+
+		void Client::WriteTowerDefenseBests(
+		  const std::vector<std::pair<std::string, int>>& book) {
+			std::lock_guard<std::recursive_mutex> lock(bestsMutex);
+			auto bests = ReadTrainingBests();
+			bool changed = false;
+			for (const auto& slot : book) {
+				if (slot.first.empty() || slot.second <= 0)
+					continue;
+				float& best = bests["td " + slot.first];
+				if (static_cast<float>(slot.second) > best) {
+					best = static_cast<float>(slot.second);
+					changed = true;
+				}
+			}
+			if (changed)
+				WriteTrainingBests(bests);
+		}
+
 		void Client::WriteTrainingBests(const std::map<std::string, float>& bests) {
+			std::lock_guard<std::recursive_mutex> lock(bestsMutex);
 			try {
 				std::string text = "# Training's best scores, written by XRSpades\n";
 				for (const auto& b : bests) {

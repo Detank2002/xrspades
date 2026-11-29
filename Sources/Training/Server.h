@@ -61,6 +61,17 @@ struct HostConfig {
     // Tower defense: /va arms the next map of the roster here; the menu
     // thread reads and clears it when the mode starts again.
     std::shared_ptr<training::TowerDefenseShared> tower_defense;
+    // Tower defense: the texts of towerdefense.toml and Store/items.txt, read
+    // by the game through its file manager (the paks, a copy in the user's
+    // folder winning), so the server touches no file of its own. Empty: the
+    // defaults stand.
+    std::string tuning_toml, store_items;
+    // Tower defense's record book: the best wave of each map, a map name to
+    // its wave. The game keeps it in the user's folder; the server asks for
+    // it as a world opens and hands the whole book back when it changes. Both
+    // may run on the server's thread. Unset: no book is kept.
+    std::function<std::vector<std::pair<std::string, int>>()> read_scores;
+    std::function<void(const std::vector<std::pair<std::string, int>>&)> write_scores;
     // For tests: a .vxl's bytes, played on instead of the course (an empty
     // string: the course)
     std::string map_vxl;

@@ -955,27 +955,20 @@ namespace spades {
 				base = base.substr(0, dot);
 			return base;
 		}
-		/** The best wave a map stood, read from the record book the
-		    server keeps beside itself: a map and a wave on a line each.
-		    Nothing found reads as none, a missing file the same. */
-		static std::string TowerDefenseBestWave(const std::string& map) {
-			std::ifstream in("towerdefense_scores.txt");
-			if (!in)
+		/** The best wave a map stood, from the bests the singleplayer page
+		    reads ("td <map>", where the server writes it). Nothing found
+		    reads as none. */
+		static std::string TowerDefenseBestWave(const std::map<std::string, float>& bests,
+		                                        const std::string& map) {
+			// the server names a map's line the same way
+			std::string key = map.empty() ? "Termina_FieldsTD" : TowerDefenseMapName(map);
+			for (char& c : key)
+				if (std::isalnum(static_cast<unsigned char>(c)) == 0 && c != '_' && c != '-')
+					c = '_';
+			auto it = bests.find("td " + key);
+			if (it == bests.end() || it->second < 1.0F)
 				return "none";
-			const std::string key = map.empty()
-			    ? "Termina_FieldsTD" : TowerDefenseMapName(map);
-			std::string line;
-			while (std::getline(in, line)) {
-				const size_t hash = line.find('#');
-				if (hash != std::string::npos)
-					line.resize(hash);
-				std::istringstream words(line);
-				std::string name;
-				int wave = -1;
-				if (words >> name >> wave && name == key)
-					return std::to_string(wave);
-			}
-			return "none";
+			return std::to_string(static_cast<int>(it->second));
 		}
 
 
@@ -1101,23 +1094,23 @@ namespace spades {
 					else if (v - 1 < (int)roster.size())
 						TrainingHost::SetTowerDefenseMap(roster[v - 1]);
 				};
-				m.variantBest = [roster](int v) -> std::string {
+				m.variantBest = [this, roster](int v) -> std::string {
 					if (v < 0 || v > (int)roster.size())
 						return std::string();
 					const std::string map = v == 0 ? std::string() : roster[v - 1];
-					const std::string wave = TowerDefenseBestWave(map);
+					const std::string wave = TowerDefenseBestWave(spBests, map);
 					return wave == "none" ? std::string()
 					                      : _Tr("MainScreen", "best wave ") + wave;
 				};
 				m.status = [roster] {
 					return _Tr("MainScreen", "{0} maps", (int)roster.size() + 1);
 				};
-				m.detail = [roster] {
+				m.detail = [this, roster] {
 					const std::string map = TrainingHost::GetTowerDefenseMap();
 					const std::string name =
 					  map.empty() ? _Tr("MainScreen", "Termina Fields")
 					              : TowerDefenseMapName(map);
-					const std::string wave = TowerDefenseBestWave(map);
+					const std::string wave = TowerDefenseBestWave(spBests, map);
 					return _Tr("MainScreen", "Current map : ") + name +
 					       (wave == "none"
 					          ? _Tr("MainScreen", " - no wave survived yet")

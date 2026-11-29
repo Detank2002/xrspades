@@ -26,8 +26,8 @@
 #include <mutex>
 #include <thread>
 
+#include <Client/Client.h>
 #include <Core/Debug.h>
-#include <Core/FileManager.h>
 #include <Core/FileManager.h>
 #include <Core/Settings.h>
 #include <Training/Server.h>
@@ -259,6 +259,29 @@ namespace spades {
 						SPLog("[Training] no shipped Termina Fields in the game's"
 						      " files: rebuild the paks (Resources/mkpak) or the"
 						      " generated course stands in");
+					}
+					if (run.mode == training::Mode::TowerDefense) {
+						// The mode's own tuning and store words come through the
+						// file manager: the paks carry them, and a copy in the
+						// user's resource folder wins as it does for any file.
+						auto text = [](const char* name) {
+							try {
+								if (spades::FileManager::FileExists(name))
+									return spades::FileManager::ReadAllBytes(name);
+							} catch (const std::exception& ex) {
+								SPLog("[Training] cannot read %s: %s", name, ex.what());
+							}
+							return std::string();
+						};
+						cfg.tuning_toml = text("towerdefense.toml");
+						cfg.store_items = text("Store/items.txt");
+						// The record book lives with the other bests, in the
+						// user's folder, where the singleplayer page reads it.
+						cfg.read_scores = [] { return client::Client::ReadTowerDefenseBests(); };
+						cfg.write_scores =
+						  [](const std::vector<std::pair<std::string, int>>& book) {
+							  client::Client::WriteTowerDefenseBests(book);
+						  };
 					}
 					cfg.aim = self->aim;
 					cfg.map_vxl = testMap;
