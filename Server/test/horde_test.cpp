@@ -28,8 +28,13 @@
 // way its reach holds.
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <queue>
+#include <utility>
 #include <vector>
 
 #include "SolidMap.h"
@@ -980,6 +985,60 @@ void test_roam() {
 
 }  // namespace
 
+// Pathfinding cost on a full 512x512 map: rolling hills (neighbouring
+// columns differ by at most 2, so they stay walkable), scattered wall
+// blocks and a few ponds. Prints only, never fails on time. Debug skips
+// the heavy loops.
+void test_bench() {
+    std::printf("[bench] flood cost on a full 512x512 map\n");
+    SolidMap map;
+    for (int y = 0; y < SolidMap::SIZE_Y; ++y)
+        for (int x = 0; x < SolidMap::SIZE_X; ++x) {
+            const double hgt = 32.0 + 3.0 * std::sin(x * 0.045) * std::cos(y * 0.037) +
+                               1.5 * std::sin((x + y) * 0.11);
+            int top = static_cast<int>(std::lround(hgt));
+            // Walls: a lattice of 3-high bars with gaps, and a few ponds.
+            if ((x % 48) < 2 && (y % 40) < 28) top -= 3;
+            if ((y % 64) < 2 && (x % 56) < 40) top -= 3;
+            const uint64_t col = ~0ull << top;
+            map.set_column(x, y, col);
+        }
+    horde::Horde h(map, horde_cfg(256, 256));
+    using clk = std::chrono::steady_clock;
+    auto ms = [](clk::time_point a, clk::time_point b) {
+        return std::chrono::duration<double, std::milli>(b - a).count();
+    };
+#ifdef NDEBUG
+    const int rec_n = 20, hunt_n = 200;
+#else
+    const int rec_n = 1, hunt_n = 3;
+#endif
+    double sum = 0, mx = 0;
+    for (int i = 0; i < rec_n; ++i) {
+        const auto t0 = clk::now();
+        h.restart(0.0);  // all of it is a recompute: both floods
+        const double d = ms(t0, clk::now());
+        sum += d;
+        mx = (std::max)(mx, d);
+    }
+    std::printf("  recompute (core + dig floods) n=%d avg=%.3f ms max=%.3f ms\n",
+                rec_n, sum / rec_n, mx);
+    sum = mx = 0;
+    int reached = 0;
+    for (int i = 0; i < hunt_n; ++i) {
+        // One cell a step, a fresh time so the refresh throttle never skips.
+        const auto t0 = clk::now();
+        h.hunt_follow(100 + i, 300, 1000.0 + i * 2.0);
+        const double d = ms(t0, clk::now());
+        sum += d;
+        mx = (std::max)(mx, d);
+        if (h.hunt_reach(100 + i, 300) >= 0) ++reached;
+    }
+    std::printf("  hunt flood n=%d avg=%.3f ms max=%.3f ms (target reached %d/%d)\n",
+                hunt_n, sum / hunt_n, mx, reached, hunt_n);
+    check(reached > 0, "the hunt flood reaches its own cell");
+}
+
 int main() {
     test_field();
     test_vault();
@@ -991,6 +1050,7 @@ int main() {
     test_growth();
     test_dig();
     test_roam();
+    test_bench();
     if (g_failures == 0) {
         std::printf("horde: all checks passed\n");
         return 0;

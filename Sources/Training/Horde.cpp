@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <functional>
 #include <queue>
@@ -33,6 +35,48 @@ constexpr int kWallShy = 2;
 size_t cell_index(int x, int y) {
     return static_cast<size_t>(y) * kMapW + x;
 }
+
+// Optional pathfinding timing: off unless ZS_TD_TIMING=1 is in the
+// environment (read once). Per kind: count, total and max milliseconds,
+// logged as one line every 10 s of game time and then reset.
+struct TimeStat {
+    long n = 0;
+    double total = 0, mx = 0;
+    void add(double ms) {
+        ++n;
+        total += ms;
+        if (ms > mx) mx = ms;
+    }
+    double avg() const { return n ? total / n : 0.0; }
+};
+struct TimingState {
+    bool on;
+    TimeStat recompute, hunt, tick;
+    double next_log = -1e18;
+    TimingState() {
+        const char* e = std::getenv("ZS_TD_TIMING");
+        on = e && e[0] == '1';
+    }
+};
+TimingState& timing() {
+    static TimingState t;
+    return t;
+}
+struct ScopedTimer {
+    TimeStat* stat;
+    std::chrono::steady_clock::time_point t0;
+    explicit ScopedTimer(TimeStat TimingState::* which) : stat(nullptr) {
+        TimingState& t = timing();
+        if (!t.on) return;
+        stat = &(t.*which);
+        t0 = std::chrono::steady_clock::now();
+    }
+    ~ScopedTimer() {
+        if (!stat) return;
+        stat->add(std::chrono::duration<double, std::milli>(
+                      std::chrono::steady_clock::now() - t0).count());
+    }
+};
 
 }  // namespace
 
@@ -536,6 +580,7 @@ bool Horde::reach_spawn(const std::vector<int32_t>& dist) const {
 }
 
 void Horde::recompute() {
+    ScopedTimer timer(&TimingState::recompute);
     const size_t cells = static_cast<size_t>(kMapW) * kMapH;
     surf_z_.assign(cells * kSurfMax, -1);
     surf_n_.assign(cells, -1);  // -1: not yet scanned
@@ -751,6 +796,7 @@ void Horde::hunt_follow(int px, int py, double now) {
     hunt_x_ = px;
     hunt_y_ = py;
     hunt_at_ = now;
+    ScopedTimer timer(&TimingState::hunt);
     flood(hunt_dist_, -1, -1, false, px, py);
 }
 
@@ -1711,6 +1757,22 @@ double Horde::phase_left(double now) const {
 }
 
 void Horde::tick(double now) {
+    ScopedTimer timer(&TimingState::tick);
+    if (timing().on) {
+        TimingState& t = timing();
+        if (t.next_log < -1e17) t.next_log = now + 10.0;
+        if (now >= t.next_log) {
+            std::fprintf(stderr,
+                         "Horde timing: recompute n=%ld avg=%.3fms max=%.3fms; "
+                         "hunt n=%ld avg=%.3f max=%.3f; tick avg=%.3f max=%.3f\n",
+                         t.recompute.n, t.recompute.avg(), t.recompute.mx,
+                         t.hunt.n, t.hunt.avg(), t.hunt.mx,
+                         t.tick.avg(), t.tick.mx);
+            std::fflush(stderr);
+            t.recompute = t.hunt = t.tick = TimeStat();
+            t.next_log = now + 10.0;
+        }
+    }
     if (field_dirty_ && now - field_at_ >= cfg_.field_period) {
         recompute();
         field_at_ = now;
