@@ -224,45 +224,45 @@ namespace spades {
 				// to map_file above, and a world with neither of them still
 				// stands the old road: the course, shipped in the paks, and
 				// behind it the generated one.
-				if (run.mode == training::Mode::TowerDefense &&
-				    !towerDefenseMap.empty() &&
-				    spades::FileManager::FileExists(towerDefenseMap.c_str())) {
-					cfg.map_data =
-					    spades::FileManager::ReadAllBytes(towerDefenseMap.c_str());
-					cfg.map_name = towerDefenseMap;
-					std::string side = towerDefenseMap;
-					const size_t slash = side.rfind('/');
-					const size_t dot = side.rfind('.');
-					if (dot != std::string::npos &&
-					    (slash == std::string::npos || dot > slash))
-						side = side.substr(0, dot) + ".txt";
-					if (spades::FileManager::FileExists(side.c_str()))
-						cfg.map_settings =
-						    spades::FileManager::ReadAllBytes(side.c_str());
-					SPLog("[Training] the named map %s rides the game files",
-					      towerDefenseMap.c_str());
-				} else if (run.mode == training::Mode::TowerDefense &&
-				    towerDefenseMap.empty() &&
-				    spades::FileManager::FileExists("Maps/Termina_FieldsTD.vxl")) {
-					cfg.map_data = spades::FileManager::ReadAllBytes("Maps/Termina_FieldsTD.vxl");
-					if (spades::FileManager::FileExists("Maps/Termina_FieldsTD.txt"))
-						cfg.map_settings =
-						    spades::FileManager::ReadAllBytes("Maps/Termina_FieldsTD.txt");
-					SPLog("[Training] the tower defense plays the shipped Termina Fields");
-				} else if (run.mode == training::Mode::TowerDefense &&
-				    towerDefenseMap.empty()) {
-					// The paks carry the course with the game (Resources/mkpak
-					// packs Maps into pak005); an install whose paks are stale
-					// says so here instead of quietly standing the generated
-					// course in for Termina Fields.
-					SPLog("[Training] no shipped Termina Fields in the game's"
-					      " files: rebuild the paks (Resources/mkpak) or the"
-					      " generated course stands in");
-				}
-				cfg.aim = self->aim;
-				cfg.map_vxl = testMap;
-				cfg.log = [](const std::string& line) { SPLog("[Training] %s", line.c_str()); };
 				try {
+					if (run.mode == training::Mode::TowerDefense &&
+					    !towerDefenseMap.empty() &&
+					    spades::FileManager::FileExists(towerDefenseMap.c_str())) {
+						cfg.map_data =
+						    spades::FileManager::ReadAllBytes(towerDefenseMap.c_str());
+						cfg.map_name = towerDefenseMap;
+						std::string side = towerDefenseMap;
+						const size_t slash = side.rfind('/');
+						const size_t dot = side.rfind('.');
+						if (dot != std::string::npos &&
+						    (slash == std::string::npos || dot > slash))
+							side = side.substr(0, dot) + ".txt";
+						if (spades::FileManager::FileExists(side.c_str()))
+							cfg.map_settings =
+							    spades::FileManager::ReadAllBytes(side.c_str());
+						SPLog("[Training] the named map %s rides the game files",
+						      towerDefenseMap.c_str());
+					} else if (run.mode == training::Mode::TowerDefense &&
+					    towerDefenseMap.empty() &&
+					    spades::FileManager::FileExists("Maps/Termina_FieldsTD.vxl")) {
+						cfg.map_data = spades::FileManager::ReadAllBytes("Maps/Termina_FieldsTD.vxl");
+						if (spades::FileManager::FileExists("Maps/Termina_FieldsTD.txt"))
+							cfg.map_settings =
+							    spades::FileManager::ReadAllBytes("Maps/Termina_FieldsTD.txt");
+						SPLog("[Training] the tower defense plays the shipped Termina Fields");
+					} else if (run.mode == training::Mode::TowerDefense &&
+					    towerDefenseMap.empty()) {
+						// The paks carry the course with the game (Resources/mkpak
+						// packs Maps into pak005); an install whose paks are stale
+						// says so here instead of quietly standing the generated
+						// course in for Termina Fields.
+						SPLog("[Training] no shipped Termina Fields in the game's"
+						      " files: rebuild the paks (Resources/mkpak) or the"
+						      " generated course stands in");
+					}
+					cfg.aim = self->aim;
+					cfg.map_vxl = testMap;
+					cfg.log = [](const std::string& line) { SPLog("[Training] %s", line.c_str()); };
 					host::Server server(cfg);
 					std::string err;
 					if (!server.start(err)) {
