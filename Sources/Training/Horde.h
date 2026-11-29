@@ -152,6 +152,11 @@ struct Config {
     // drawn one - while a breach the pack itself opens is still read
     // before the errand can be asked again.
     double field_period = 2.0;
+    // The recompute after an edit is walked this many states a tick (the
+    // field in use stands until the new one is whole, then swaps), so no
+    // tick pays the whole flood; about 55 ns a state. 0 walks it whole,
+    // in the tick that asks.
+    int field_budget = 30000;
     // How big a wave is: the waves open fronts as they number, one
     // spawn point more a wave until the points reach their cap - and
     // the dead a wave counts climb their own ramp: five the first
@@ -544,6 +549,28 @@ private:
     // has no voxels past its edges, so a border cell's missing side is sky.
     bool box_clear(int x, int y, int z) const;
     bool reach_spawn(const std::vector<uint16_t>& dist) const;
+    // A flood in flight: the ring of buckets and where the walk stands in
+    // it, so a walk can be spread over calls.
+    struct FloodRun {
+        std::vector<uint32_t> ring[512];
+        std::vector<uint16_t>* dist = nullptr;
+        int block_x = -1, block_y = -1;
+        bool dig = false;
+        const std::vector<int32_t>* held = nullptr;
+        const int* box = nullptr;
+        int pending = 0;   // entries in the ring
+        int d = 0;         // the distance being settled
+        size_t bi = 0;     // how far into its bucket
+    };
+    void flood_begin(FloodRun& r, std::vector<uint16_t>& dist, int block_x,
+                     int block_y, bool dig, int seed_x = -1, int seed_y = -1,
+                     const std::vector<int32_t>* held = nullptr,
+                     const int* box = nullptr);
+    bool flood_run(FloodRun& r, size_t budget);
+    void refresh_surfaces();
+    void field_job_begin();
+    void field_job_step();
+    void swap_tables();
     void flood(std::vector<uint16_t>& dist, int block_x, int block_y, bool dig,
                int seed_x = -1, int seed_y = -1,
                // further columns held out of the walk together, as
@@ -607,7 +634,16 @@ private:
     // (kRing a power of two above the dearest crossing).
     std::vector<uint16_t> veto_dist_;
     static constexpr int kRing = 512;
-    std::vector<uint32_t> ring_[kRing];
+    FloodRun run_;
+    // The incremental recompute: its own run, spare surface tables and
+    // spare distances, built beside the field in use.
+    FloodRun job_;
+    std::vector<int16_t> bz_;
+    std::vector<int8_t> bn_;
+    std::vector<uint64_t> bsnap_;
+    std::vector<uint16_t> bdist_core_, bdist_dig_;
+    bool job_active_ = false;
+    int job_stage_ = 0;
     std::vector<int8_t> surf_n_;
     bool field_dirty_ = false;
     double field_at_ = 0.0;

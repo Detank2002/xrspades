@@ -317,6 +317,23 @@ int Horde::stand_floor(int x, int y) const {
 void Horde::flood(std::vector<uint16_t>& dist, int block_x, int block_y,
                    bool dig, int seed_x, int seed_y,
                    const std::vector<int32_t>* held, const int* box) {
+    flood_begin(run_, dist, block_x, block_y, dig, seed_x, seed_y, held, box);
+    flood_run(run_, 0);
+}
+
+void Horde::flood_begin(FloodRun& r, std::vector<uint16_t>& dist, int block_x,
+                        int block_y, bool dig, int seed_x, int seed_y,
+                        const std::vector<int32_t>* held, const int* box) {
+    r.dist = &dist;
+    r.block_x = block_x;
+    r.block_y = block_y;
+    r.dig = dig;
+    r.held = held;
+    r.box = box;
+    r.pending = 0;
+    r.d = 0;
+    r.bi = 0;
+    for (auto& b : r.ring) b.clear();
     // The buffer is kept between runs: sized once, refilled in place.
     const size_t states = static_cast<size_t>(kMapW) * kMapH * kSurfMax;
     if (dist.size() != states) dist.resize(states);
@@ -338,10 +355,9 @@ void Horde::flood(std::vector<uint16_t>& dist, int block_x, int block_y,
     // crossing of a tall wall, stays under kRing), so the open states
     // wait in a ring of buckets, one a distance, and are read off in
     // order. Every bucket keeps its capacity between floods.
-    int pending = 0;
     const auto push = [&](int d, size_t s) {
-        ring_[d & (kRing - 1)].push_back(static_cast<uint32_t>(s));
-        ++pending;
+        r.ring[d & (kRing - 1)].push_back(static_cast<uint32_t>(s));
+        ++r.pending;
     };
     const auto state = [&](int x, int y, int k) -> size_t {
         return cell_index(x, y) * kSurfMax + k;
@@ -438,10 +454,39 @@ void Horde::flood(std::vector<uint16_t>& dist, int block_x, int block_y,
         }
     }
     }   // the hunt seeds closed; the core seeds close above
-    for (int d = 0; pending > 0; ++d) {
-      std::vector<uint32_t>& bucket = ring_[d & (kRing - 1)];
-      for (size_t bi = 0; bi < bucket.size(); ++bi) {
-        const size_t s = bucket[bi];
+}
+
+// The walk itself, resumable: at most budget states are settled per call
+// (0 for no limit), and the walk stands where it left off until the next
+// call. True once the ring runs dry. The surface tables it reads must be
+// the ones the walk began on.
+bool Horde::flood_run(FloodRun& r, size_t budget) {
+    std::vector<uint16_t>& dist = *r.dist;
+    const bool dig = r.dig;
+    const int* box = r.box;
+    const auto held_out = [&](int x, int y) {
+        if (x == r.block_x && y == r.block_y) return true;
+        if (!r.held) return false;
+        return std::binary_search(r.held->begin(), r.held->end(),
+                                  static_cast<int32_t>(cell_index(x, y)));
+    };
+    static const int kDx[4] = {1, -1, 0, 0};
+    static const int kDy[4] = {0, 0, 1, -1};
+    const auto state = [&](int x, int y, int k) -> size_t {
+        return cell_index(x, y) * kSurfMax + k;
+    };
+    const auto push = [&](int d, size_t s) {
+        r.ring[d & (kRing - 1)].push_back(static_cast<uint32_t>(s));
+        ++r.pending;
+    };
+    size_t spent = 0;
+    while (r.pending > 0) {
+      const int d = r.d;
+      std::vector<uint32_t>& bucket = r.ring[d & (kRing - 1)];
+      for (; r.bi < bucket.size(); ++r.bi) {
+        if (budget && spent >= budget) return false;
+        ++spent;
+        const size_t s = bucket[r.bi];
         if (d != dist[s]) continue;  // a cheaper way came later
         const size_t i = s / kSurfMax;
         const int k = static_cast<int>(s % kSurfMax);
@@ -563,9 +608,12 @@ void Horde::flood(std::vector<uint16_t>& dist, int block_x, int block_y,
             }
         }
       }
-      pending -= static_cast<int>(bucket.size());
+      r.pending -= static_cast<int>(bucket.size());
       bucket.clear();
+      r.bi = 0;
+      ++r.d;
     }
+    return true;
 }
 
 // Can a wave still walk in? The anchors are the far end of the walk within
@@ -601,12 +649,11 @@ bool Horde::reach_spawn(const std::vector<uint16_t>& dist) const {
     return false;
 }
 
-void Horde::recompute() {
-    ScopedTimer timer(&TimingState::recompute);
+// Drop the cached scan of every column that changed since it was read.
+// The first call sizes the tables; nothing is scanned eagerly (-1: not yet
+// scanned), every later one drops just the edited columns' scans.
+void Horde::refresh_surfaces() {
     const size_t cells = static_cast<size_t>(kMapW) * kMapH;
-    // The surfaces are rescanned only where the column changed since it
-    // was scanned: the first recompute scans nothing eagerly (-1: not yet
-    // scanned), every later one drops just the edited columns' scans.
     if (surf_n_.size() != cells) {
         surf_z_.assign(cells * kSurfMax, -1);
         surf_n_.assign(cells, -1);
@@ -618,6 +665,12 @@ void Horde::recompute() {
                                             static_cast<int>(i / kMapW)))
                 surf_n_[i] = -1;
     }
+}
+
+void Horde::recompute() {
+    ScopedTimer timer(&TimingState::recompute);
+    job_active_ = false;   // a walk half done is thrown away
+    refresh_surfaces();
     // The walk without the spade: what legs can cross, and stairs when they
     // cannot. And the spade's own field beside it: the same surfaces, the
     // crossings the legs refuse taken at their price, so the host has a
@@ -632,6 +685,52 @@ void Horde::recompute() {
     // The reading on the old field is stale now: the next waiting tick
     // (or the next wave) reads the anchors off this one again.
     scouted_ = false;
+}
+
+// The recompute spread over ticks. The new field is built on a copy of the
+// surface tables and into spare distance buffers while the old one stays
+// the one every read uses; the moment both walks are done the two sets
+// swap, so a reader never sees half a field.
+void Horde::field_job_begin() {
+    bz_ = surf_z_;
+    bn_ = surf_n_;
+    bsnap_ = col_snap_;
+    swap_tables();
+    refresh_surfaces();
+    flood_begin(job_, bdist_core_, -1, -1, false);
+    swap_tables();
+    job_stage_ = 0;
+    job_active_ = true;
+    field_dirty_ = false;   // an edit from here on asks for the next walk
+}
+
+void Horde::swap_tables() {
+    surf_z_.swap(bz_);
+    surf_n_.swap(bn_);
+    col_snap_.swap(bsnap_);
+}
+
+void Horde::field_job_step() {
+    if (!job_active_) return;
+    ScopedTimer timer(&TimingState::recompute);
+    const size_t budget = static_cast<size_t>(std::max(1, cfg_.field_budget));
+    swap_tables();
+    if (flood_run(job_, budget)) {
+        if (job_stage_ == 0) {
+            flood_begin(job_, bdist_dig_, -1, -1, true);
+            job_stage_ = 1;
+        } else {
+            // Both walks are done: the tables stay swapped in, the
+            // distances join them.
+            dist_.swap(bdist_core_);
+            dig_dist_.swap(bdist_dig_);
+            job_active_ = false;
+            hunt_at_ = -1e9;
+            scouted_ = false;
+            return;
+        }
+    }
+    swap_tables();
 }
 
 void Horde::on_map_edited() { field_dirty_ = true; }
@@ -1384,7 +1483,9 @@ void Horde::draw_lot() {
 }
 
 void Horde::scout() {
-    if (field_dirty_) recompute();
+    // With the walk spread over ticks the field stands as it is: the
+    // debounce is already walking the new one.
+    if (field_dirty_ && cfg_.field_budget <= 0) recompute();
     // The anchors, every spawn point: the far end of the walk, the frontier.
     // The scan sweeps the rings around each point's asked-for centre out
     // to kSpawnSearch and keeps the cell the field reaches LAST, the walk's
@@ -1820,10 +1921,12 @@ void Horde::tick(double now) {
             t.next_log = now + 10.0;
         }
     }
-    if (field_dirty_ && now - field_at_ >= cfg_.field_period) {
-        recompute();
+    if (!job_active_ && field_dirty_ && now - field_at_ >= cfg_.field_period) {
         field_at_ = now;
+        if (cfg_.field_budget <= 0) recompute();
+        else field_job_begin();
     }
+    if (job_active_) field_job_step();
     switch (phase_) {
         case Phase::Prep:
             if (!scouted_) scout();

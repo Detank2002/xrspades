@@ -111,6 +111,7 @@ horde::Config horde_cfg(int cx, int cy) {
     cfg.core_hp = 150;
     cfg.core_mend = 25;
     cfg.field_period = 0.5;
+    cfg.field_budget = 0;   // the tests walk the field whole, in the tick
     return cfg;
 }
 
@@ -1166,6 +1167,53 @@ void test_hunt_bounded() {
     check(h.hunt_step(240, 300, hx, hy), "inside the box the hunt steps");
 }
 
+void test_incremental() {
+    std::printf("[field] an edit's recompute is spread over ticks\n");
+    using clk = std::chrono::steady_clock;
+    SolidMap map;
+    bench_map(map);
+    horde::Config cfg = horde_cfg(256, 256);
+    cfg.field_budget = 30000;
+    horde::Horde h(map, cfg);
+    h.tick(0.1);
+    // Wall off the core's ring: every distance on the map changes.
+    const int before = h.distance(248, 256);
+    for (int d = -8; d <= 8; ++d)
+        for (int k = 0; k < 2; ++k) {
+            const int x = k ? 256 + d : 248, y = k ? 248 : 256 + d;
+            map.set_column(x, y, ~0ull << 24);
+        }
+    h.on_map_edited();
+    double worst = 0.0;
+    int ticks = 0;
+    bool swapped = false;
+    int first_change = -1;
+    double now = 10.0;
+    for (; ticks < 400; ++ticks) {
+        now += 1.0 / 60.0;
+        const auto t0 = clk::now();
+        h.tick(now);
+        const double ms = std::chrono::duration<double, std::milli>(clk::now() - t0).count();
+        worst = (std::max)(worst, ms);
+        if (!swapped && h.distance(248, 256) != before) {
+            swapped = true;
+            first_change = ticks;
+        }
+        if (swapped && ticks > first_change + 3) break;
+    }
+    std::printf("  field swapped after %d ticks, worst tick %.3f ms\n", first_change, worst);
+    check(swapped, "the new field arrives");
+    check(first_change >= 5, "it was spread over several ticks, not one");
+    // The same edit walked whole, on a fresh horde: the same field.
+    horde::Config whole_cfg = horde_cfg(256, 256);
+    horde::Horde whole(map, whole_cfg);
+    long bad = 0;
+    for (int y = 0; y < 512; y += 3)
+        for (int x = 0; x < 512; x += 3)
+            if (h.distance(x, y) != whole.distance(x, y)) ++bad;
+    check(bad == 0, "the spread recompute equals the whole one");
+}
+
 void test_bench() {
     std::printf("[bench] flood cost on a full 512x512 map\n");
     SolidMap map;
@@ -1219,6 +1267,7 @@ int main() {
     test_roam();
     test_flood_matches_reference();
     test_hunt_bounded();
+    test_incremental();
     test_bench();
     if (g_failures == 0) {
         std::printf("horde: all checks passed\n");
