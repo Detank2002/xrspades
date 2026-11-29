@@ -861,6 +861,8 @@ struct Grenade {
     bool acid = false;   // the breath of a Spitter: a pool, not a crater
     bool rocket = false;   // the RPG's round: a burst 1.5x the grenade's
     bool boss = false;   // the ball's own bolt: acid, and the ball owes it
+    bool head = false;   // the fury's own throw: a boomer's head, a burst
+                         // half a grenade's, on the people alone
 };
 
 // One price the store's host changed from the default, by the item's
@@ -3117,24 +3119,35 @@ struct Server::Impl : public boss::Host {
                 o->playing()) send(*o, bw);
     }
 
-    // ---- the boss brain's four words, spoken by the host's own hands ----
+    // ---- the boss brain's own words, spoken by the host's own hands ----
 
-    // The face the wire knows a bolt by: a walker's own id, for the
-    // client draws the boss's bolt the same as the spitter's breath.
-    // Any living walker serves; a world with none of them stands on 0.
+    // The face the wire knows an acid bolt by: a SPITTER's own id, for
+    // the client draws a throw of a spitter in the spitter's own skin -
+    // the spitball kv6 its set lays out, the green trail, the quiet
+    // landing. Any living walker serves when no spitter stands; a world
+    // with none of them draws the bolt the grenade's own way.
     uint8_t boss_bolt_id() const {
-        for (auto& q : players)
-            if (q && q->zombie && q->alive)
+        uint8_t any = 0;
+        for (auto& q : players) {
+            if (!q || !q->zombie || !q->alive) continue;
+            if (q->brute == kSpitter)
                 return static_cast<uint8_t>(q->id);
-        return 0;
+            if (any == 0) any = static_cast<uint8_t>(q->id);
+        }
+        return any;
     }
 
-    // The spitter's arc whole: the aim walked down to the ground under
-    // the feet, the ride solved onto it, the landing the sim flies it
-    // to - the same word for word the spitter's own breath rides, for
-    // the client owes every bolt one picture. No hand owns it: the
-    // ledger says the fall alone.
-    void boss_spit(const Vec3& from, const Vec3& aim) override {
+    // The face the wire knows the fury's throw by: an id no slot holds,
+    // for the head owns no outfit - the client draws the boomer's own
+    // head by it and lets the landing burst the way a grenade bursts.
+    static constexpr uint8_t kBossHeadThrower = 255;
+
+    // The arc the ball's own bolts ride, the spitter's word for word:
+    // the aim walked down to the ground under the feet, the ride
+    // solved onto it, the landing the sim flies it to. False says the
+    // world holds no place for the bolt to land, and none is thrown.
+    bool boss_arc(const Vec3& from, const Vec3& aim, Vec3& at_pos,
+                  Vec3& vel, float& rode) {
         Vec3 land = aim;
         const int stand_z = static_cast<int>(std::floor(aim.z + 2.25f));
         land.z = static_cast<float>(stand_z + 1.5f);
@@ -3142,14 +3155,13 @@ struct Server::Impl : public boss::Host {
         const float d = std::sqrt(dx * dx + dy * dy);
         const float flight = std::min(kSpitMaxFlight,
                                       std::max(kSpitMinFlight, d / 10.0f));
-        Vec3 vel;
         vel.x = (land.x - from.x) / (flight * nade::kBlocksPerUnit);
         vel.y = (land.y - from.y) / (flight * nade::kBlocksPerUnit);
         vel.z = (land.z - from.z) / (flight * nade::kBlocksPerUnit) -
                 0.5f * flight;
-        Vec3 at_pos = from;
+        at_pos = from;
         Vec3 at_vel = vel;
-        float rode = flight;
+        rode = flight;
         bool touched = false;
         for (int tick = 1; tick <= 240; ++tick) {
             const float left =
@@ -3180,9 +3192,23 @@ struct Server::Impl : public boss::Host {
             int gz = static_cast<int>(std::floor(at_pos.z)) + 1;
             while (gz < 64 && !phys_map.solid(gx, gy, gz))
                 ++gz;
-            if (gz >= 64) return;
+            if (gz >= 64) return false;
             at_pos.z = static_cast<float>(gz);
         }
+        if (at_pos.x < 0 || at_pos.x > 512 || at_pos.y < 0 ||
+            at_pos.y > 512 || at_pos.z < 0 || at_pos.z > 63)
+            return false;   // off the world: the bolt was never thrown
+        return true;
+    }
+
+    // One acid bolt on the spitter's own arc: no hand owns it, the
+    // ledger says the fall alone, and the client reads it the spitter's
+    // way by the face the wire names.
+    void boss_spit(const Vec3& from, const Vec3& aim) override {
+        Vec3 at_pos;
+        Vec3 vel;
+        float rode;
+        if (!boss_arc(from, aim, at_pos, vel, rode)) return;
         Grenade g{-1, kTargets, at_pos,
                   world_time + static_cast<double>(rode)};
         g.acid = true;
@@ -3191,6 +3217,29 @@ struct Server::Impl : public boss::Host {
         ByteWriter bw;
         bw.write_u8(static_cast<uint8_t>(PacketId::GrenadePacket));
         bw.write_u8(boss_bolt_id());
+        bw.write_f32(rode);
+        bw.write_vec(from);
+        bw.write_vec(vel);
+        broadcast(bw, false);
+    }
+
+    // The fury's own throw: a boomer's head on the same arc, thrown at
+    // a face the wire reads as no player's own - the client draws the
+    // head by it and lets the landing burst the way a grenade bursts,
+    // the whole show the head owes the world.
+    void boss_head(const Vec3& from, const Vec3& aim) override {
+        Vec3 at_pos;
+        Vec3 vel;
+        float rode;
+        if (!boss_arc(from, aim, at_pos, vel, rode)) return;
+        Grenade g{-1, kTargets, at_pos,
+                  world_time + static_cast<double>(rode)};
+        g.boss = true;
+        g.head = true;
+        grenades.push_back(g);
+        ByteWriter bw;
+        bw.write_u8(static_cast<uint8_t>(PacketId::GrenadePacket));
+        bw.write_u8(kBossHeadThrower);
         bw.write_f32(rode);
         bw.write_vec(from);
         bw.write_vec(vel);
@@ -7290,6 +7339,26 @@ struct Server::Impl : public boss::Host {
     void explode(const Grenade& g) {
         if (g.acid) {
             acid_explode(g);
+            return;
+        }
+        // The fury's own head spends itself at the landing: half the
+        // grenade's burst on the people, and not a block of the world
+        // bitten - the show is the client's alone, the hurt half a
+        // grenade's, and no hand owns it.
+        if (g.head) {
+            const Vec3& pos = g.pos;
+            if (pos.x < 0 || pos.x > 512 || pos.y < 0 || pos.y > 512 ||
+                pos.z < 0 || pos.z > 63) return;
+            for (auto& pp : players) {
+                if (!pp || !pp->alive || pp->zombie || pp->spectator() ||
+                    pp->team != kPeople)
+                    continue;
+                const float dmg = nade::blast_damage(&phys_map, pos,
+                                                     pp->body.pos, 0.5F);
+                if (static_cast<int>(dmg) <= 0) continue;
+                set_hp(*pp, pp->hp - static_cast<int>(dmg), nullptr,
+                       kFallKill, &pos);
+            }
             return;
         }
         Player* owner = players[g.owner].get();

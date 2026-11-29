@@ -181,7 +181,7 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
                 b.chase = true;
                 dirx = (at->x - b.pos.x) / hunt_d;
                 diry = (at->y - b.pos.y) / hunt_d;
-                speed = kChaseSpeed;
+                speed = kMeleeSpeed;  // the crush run rides at a person's sprint
                 // the reach: the crush is served and the melee is done,
                 // the war stands off - or the hurt taken, or the clock,
                 // each its own way to the same door
@@ -235,11 +235,12 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
                 b.chase = true;
                 dirx = (at->x - b.pos.x) / hunt_d;
                 diry = (at->y - b.pos.y) / hunt_d;
-                speed = kChaseSpeed;
-                // a bolt a second beside the crush
+                speed = kMeleeSpeed;  // the fury rides the crush run's own pace
+                // a head a second beside the crush: the fury's own throw,
+                // the boomer's head in place of the acid bolt
                 if (now >= b.next_spit) {
                     b.next_spit = now + kFurySpitEvery;
-                    host.boss_spit(Vec3{b.pos.x, b.pos.y, b.pos.z}, *at);
+                    host.boss_head(Vec3{b.pos.x, b.pos.y, b.pos.z}, *at);
                 }
                 const float dz = std::fabs(at->z - b.pos.z);
                 if (hunt_d <= kCrushRange && dz <= 5.0F &&

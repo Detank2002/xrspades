@@ -683,6 +683,20 @@ namespace spades {
 				}
 			}
 
+			// The fury's own throw: a boomer's head the size the
+			// players wear, riding the arc the ball's hand threw it
+			// on. The wire names no player's face for it (the id is
+			// one no slot holds), for the ball owns no outfit - the
+			// client knows the head by the id alone, and lets the
+			// landing burst the way a grenade bursts: the whole show
+			// the head owes the world.
+			if (throwerId == 255) {
+				model = renderer->RegisterModel(
+				  "Models/Player/Custom/ZombieBoomer/Head.kv6");
+				scale = 0.1F;
+				skinSaid = "the boomer's own head";
+			}
+
 			// Move the grenade slightly so that it doesn't look like sinking in the ground
 			Vector3 position = g.GetPosition();
 			position.z -= 0.03F * 3.0F;

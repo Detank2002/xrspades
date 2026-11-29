@@ -127,6 +127,8 @@ namespace spades {
 			// the blood trail's own change counter: whole drops out
 			// of a fractional rate, so the pour never stutters
 			float bloodCarry = 0.0F;
+			// the mist's own, at its own quarter of the drop pace
+			float mistCarry = 0.0F;
 
 			bool chase = false;
 			std::uint16_t hp = 0, hp_max = 0;
@@ -172,6 +174,7 @@ namespace spades {
 			 * centre, a jitted dark red sprite flung a random way,
 			 * the game's own gore particle look. */
 			void SpawnBlood(GameMap& map);
+			void SpawnBloodMist();
 			/** The whole of one ball: the pieces it hangs on, its
 			 * health, and - the first word it ever gets - its seat. */
 			void ApplyFull(const ServerBoss &b);
