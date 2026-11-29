@@ -310,11 +310,20 @@ namespace spades {
 					continue; // the file was absent: no piece there
 
 				// the piece's own bearing on the ball, turned by the roll
-				// the client has kept: a direction in the ball's frame
+				// the client has kept: a direction in the ball's frame.
+				// Theta counts from +Y toward +X (azimuth), phi is the
+				// latitude, positive up (z down), so the direction is
+				// the horizontal (sin theta, cos theta) cos phi, lifted
+				// by -sin phi on z. The old line swapped the factors
+				// (x = cos theta sin theta): no direction could ever
+				// carry a strong x, and every bearing near a quarter
+				// turn collapsed onto the poles - the whole composition
+				// crushed into the one great circle of the Y-Z plane,
+				// the ring the eye could not stop seeing, whatever the
+				// depths did
 				const float ct = std::cos(p.theta), st = std::sin(p.theta);
 				const float cp = std::cos(p.phi), sp = std::sin(p.phi);
-				// z down: phi positive hangs on the upper hemisphere
-				const Vector3 local(ct * st, cp * ct, -sp);
+				const Vector3 local(st * cp, ct * cp, -sp);
 				const Vector4 turned = orientation *
 				                       MakeVector4(local.x, local.y, local.z,
 				                                   0.0F);
