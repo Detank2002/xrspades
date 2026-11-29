@@ -55,6 +55,7 @@
 #include <Core/Math.h>
 #include <Core/SamplingProfiler.h>
 #include <Core/Settings.h>
+#include <Core/TdTiming.h>
 #include <Draw/SW/SWPort.h>
 #include <Draw/SW/SWRenderer.h>
 #include <ZeroSpades.h>
@@ -281,13 +282,17 @@ namespace spades {
 					SDL_Event event;
 					SamplingProfiler::MarkFrame();
 
-					DispatchQueue::GetThreadQueue()->ProcessQueue();
+					{
+						tdtiming::Scope queueTimed(tdtiming::kQueue);
+						DispatchQueue::GetThreadQueue()->ProcessQueue();
+					}
 
 #if USE_OPENXR
 					// xrWaitFrame paces the loop at the headset's rate, so it goes
 					// ahead of the timing below; everything after it predicts for
 					// the moment this frame is shown.
 					if (xr) {
+						tdtiming::Scope xrTimed(tdtiming::kXrWait);
 						xr->PollEvents();
 						if (xr->WantsQuit()) {
 							view->Closing();
@@ -371,7 +376,10 @@ namespace spades {
 						renderer->Flip();
 
 						SamplingProfiler::MarkStage(3);
-						view->RunFrameLate((float)dt / 1000.0F);
+						{
+							tdtiming::Scope lateTimed(tdtiming::kLate);
+							view->RunFrameLate((float)dt / 1000.0F);
+						}
 					}
 
 					if (quitAfterFrame) {

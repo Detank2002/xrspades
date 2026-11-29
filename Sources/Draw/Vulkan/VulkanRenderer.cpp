@@ -73,6 +73,7 @@
 #include <Core/Bitmap.h>
 #include <Core/Debug.h>
 #include <Core/Exception.h>
+#include <Core/TdTiming.h>
 #include <Core/FileManager.h>
 #include <Core/Settings.h>
 #include <cstring>
@@ -927,6 +928,7 @@ namespace spades {
 
 		Handle<client::IModel> VulkanRenderer::RegisterModel(const char* filename) {
 			SPADES_MARK_FUNCTION();
+			tdtiming::Scope regTimed(tdtiming::kRegModel);
 			return modelManager->RegisterModel(filename);
 		}
 
@@ -1557,6 +1559,7 @@ namespace spades {
 
 			// Forward to model renderer
 			if (modelRenderer) {
+				tdtiming::Scope addTimed(tdtiming::kAddModel);
 				VulkanModel* vkModel = dynamic_cast<VulkanModel*>(&model);
 				if (vkModel) {
 					modelRenderer->AddModel(vkModel, param);
@@ -1929,7 +1932,10 @@ namespace spades {
 			// A headset frame is ended here even when no scene was drawn (the main
 			// menu): the runtime is waiting on it, and the HUD panel is the menu.
 			if (IsHeadsetFrame()) {
-				FlipVRFrame();
+				{
+					tdtiming::Scope flipTimed(tdtiming::kFlip);
+					FlipVRFrame();
+				}
 				vrFrame = false;
 				vrEyesWanted = false;
 				vrEyesRendered = false;
@@ -2604,6 +2610,7 @@ namespace spades {
 			// right eye: keep the left eye's cascade
 		} else if (sceneUsedInThisFrame && shadowMapRenderer && settings.r_modelShadows &&
 		           GetSunlight() > 0.0F) {
+			tdtiming::Scope shadowTimed(tdtiming::kShadow);
 			shadowMapRenderer->Render(commandBuffer);
 		} else if (shadowMapRenderer) {
 			// Cascade not rendered this frame: keep the sampling UBO marked disabled

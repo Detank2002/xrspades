@@ -55,6 +55,7 @@
 #include <Core/Debug.h>
 #include <Core/Settings.h>
 #include <Core/Exception.h>
+#include <Core/TdTiming.h>
 #include <Gui/SDLVulkanDevice.h>
 #if USE_OPENXR
 #include <VR/OpenXRSystem.h>
@@ -280,6 +281,7 @@ namespace spades {
 		}
 
 		void VulkanRenderer::UpdateVRResolution(float budgetMs, float dt) {
+			tdtiming::Sample(tdtiming::kResPct, VRResolutionScale() * 100.0);
 			// Read the set written two frames ago: the right eye of that frame was
 			// waited for (its fence) while recording the last frame's right eye.
 			// Every span the set opened must have closed, or the frame is skipped.
@@ -298,8 +300,10 @@ namespace spades {
 							         (t[i * 2] & vrTimestampMask)) &
 							        vrTimestampMask;
 					const float ms = static_cast<float>(busy) * vrTimestampPeriodNs * 1.0E-6F;
-					if (ms > 0.0F && ms < 1000.0F)
+					if (ms > 0.0F && ms < 1000.0F) {
 						vrGpuMs = vrGpuMs <= 0.0F ? ms : vrGpuMs + (ms - vrGpuMs) * 0.1F;
+						tdtiming::Sample(tdtiming::kGpu, ms);
+					}
 				}
 			}
 
@@ -1224,6 +1228,7 @@ namespace spades {
 			vr::OpenXRSystem* xr = vr::GetOpenXRSystem();
 			if (!xr)
 				return;
+			tdtiming::Scope eyesTimed(tdtiming::kVrEyes);
 			EnsureVRResources();
 			VkDevice dev = device->GetDevice();
 
@@ -1255,7 +1260,10 @@ namespace spades {
 			// its eye by the view set's correction; the post chain then runs for
 			// each eye (RecordCommandBuffer).
 			if (multiview) {
-				vkWaitForFences(dev, 1, &vrEyeFences[0], VK_TRUE, UINT64_MAX);
+				{
+					tdtiming::Scope fenceTimed(tdtiming::kFenceWait);
+					vkWaitForFences(dev, 1, &vrEyeFences[0], VK_TRUE, UINT64_MAX);
+				}
 				vkResetFences(dev, 1, &vrEyeFences[0]);
 				for (int eye = 0; eye < 2; eye++) {
 					client::SceneDefinition& d = vrMultiviewEyes[eye];
@@ -1280,7 +1288,10 @@ namespace spades {
 				WidenFrustrumTo(vrMultiviewEyes[1]);
 				vrViewLast = !scopeView;
 				vrEyeIndex = 0;
-				RecordCommandBuffer(0);
+				{
+					tdtiming::Scope recordTimed(tdtiming::kRecord);
+					RecordCommandBuffer(0);
+				}
 				vrEyeIndex = -1;
 				// Only the eyes' pass draws into the headset's image
 				framebufferManager->SelectDirectTarget(-1);

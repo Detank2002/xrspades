@@ -920,6 +920,7 @@ namespace spades {
 			}
 
 			fpsCounter.MarkFrame();
+			tdtiming::FrameBegin();
 			tdtiming::Scope frameTimed(tdtiming::kFrame);
 			tdtiming::Report();
 
@@ -1067,7 +1068,10 @@ namespace spades {
 
 			// render scene
 			Stopwatch drawTimer;
-			DrawScene();
+			{
+				tdtiming::Scope sceneTimed(tdtiming::kScene);
+				DrawScene();
+			}
 			debugDrawSceneMs = std::max(0.0F, static_cast<float>(drawTimer.GetTime() * 1000.0));
 
 			// accumulate net-graph sample at fixed interval
@@ -1086,7 +1090,10 @@ namespace spades {
 
 			// draw 2d
 			drawTimer.Reset();
-			Draw2D();
+			{
+				tdtiming::Scope draw2dTimed(tdtiming::kDraw2D);
+				Draw2D();
+			}
 			debugDraw2DMs = std::max(0.0F, static_cast<float>(drawTimer.GetTime() * 1000.0));
 			debugFrames.Push(DebugFrameSample(dt * 1000.0F, debugDrawSceneMs + debugDraw2DMs));
 

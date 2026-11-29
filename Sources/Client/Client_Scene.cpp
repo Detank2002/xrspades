@@ -30,6 +30,7 @@
 #include <Core/FileManager.h>
 #include <Core/Settings.h>
 #include <Core/Strings.h>
+#include <Core/TdTiming.h>
 
 #include "BloodMarks.h"
 #include "ImpactMarks.h"
@@ -855,15 +856,21 @@ namespace spades {
 				std::vector<std::pair<float, ClientPlayer*>> glares;
 
 				EnsureClientPlayers();
-				for (size_t i = 0; i < world->GetNumPlayerSlots(); i++) {
-					// A player whose view could not be made is not drawn.
-					if (world->GetPlayer(static_cast<unsigned int>(i)) && i < clientPlayers.size() &&
-					    clientPlayers[i]) {
-						clientPlayers[i]->AddToScene();
-						const float strength = clientPlayers[i]->GetFlashlightGlareStrength();
-						if (strength > 0.0F)
-							glares.emplace_back(strength, clientPlayers[i].GetPointerOrNull());
+				{
+					tdtiming::Scope playersTimed(tdtiming::kPlayers);
+					long drawnPlayers = 0;
+					for (size_t i = 0; i < world->GetNumPlayerSlots(); i++) {
+						// A player whose view could not be made is not drawn.
+						if (world->GetPlayer(static_cast<unsigned int>(i)) &&
+						    i < clientPlayers.size() && clientPlayers[i]) {
+							++drawnPlayers;
+							clientPlayers[i]->AddToScene();
+							const float strength = clientPlayers[i]->GetFlashlightGlareStrength();
+							if (strength > 0.0F)
+								glares.emplace_back(strength, clientPlayers[i].GetPointerOrNull());
+						}
 					}
+					tdtiming::NotePlayers(drawnPlayers);
 				}
 
 				AddVRTableHandsToScene();
@@ -898,17 +905,23 @@ namespace spades {
 				for (const auto& nade : world->GetAllGrenades())
 					AddGrenadeToScene(*nade);
 
-				for (const auto& c : corpses) {
-					if ((c->GetCenter() - lastSceneDef.viewOrigin).GetSquaredLength2D() > FOG_DISTANCE_SQ)
-						continue;
-					c->AddToScene();
+				{
+					tdtiming::Scope corpsesTimed(tdtiming::kCorpses);
+					for (const auto& c : corpses) {
+						if ((c->GetCenter() - lastSceneDef.viewOrigin).GetSquaredLength2D() > FOG_DISTANCE_SQ)
+							continue;
+						c->AddToScene();
+					}
 				}
 
 				// draw map objects
 				AddMapObjectsToScene();
 
-				for (const auto& ent : localEntities)
-					ent->Render3D();
+				{
+					tdtiming::Scope entsTimed(tdtiming::kLocalEnts);
+					for (const auto& ent : localEntities)
+						ent->Render3D();
+				}
 				tdLightBudget.Submit(*renderer, lastSceneDef.viewOrigin, MaxTdLights());
 
 				// The ways in, drawn as crumbs wherever the dead are
@@ -1075,7 +1088,10 @@ namespace spades {
 			flashDlightsOld.clear();
 			flashDlightsOld.swap(flashDlights);
 
-			renderer->EndScene();
+			{
+				tdtiming::Scope endSceneTimed(tdtiming::kEndScene);
+				renderer->EndScene();
+			}
 		}
 
 		void Client::UpdateMatrices() {

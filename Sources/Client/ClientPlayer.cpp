@@ -23,6 +23,8 @@
 #include <cmath>
 #include <cstdlib>
 
+#include <Core/TdTiming.h>
+
 #include "CTFGameMode.h"
 #include "Client.h"
 #include "ClientPlayer.h"
@@ -1564,9 +1566,13 @@ namespace spades {
 			sandboxedRenderer->SetPlayerXRay(reveal, xrayColor);
 
 			// ready for tool rendering
-			asIScriptObject* curSkin = GetCurrentSkin(false);
-			SetSkinParameterForTool(currentTool, curSkin);
-			SetCommonSkinParameter(curSkin);
+			asIScriptObject* curSkin = nullptr;
+			{
+				tdtiming::Scope skinTimed(tdtiming::kPlayerSkin);
+				curSkin = GetCurrentSkin(false);
+				SetSkinParameterForTool(currentTool, curSkin);
+				SetCommonSkinParameter(curSkin);
+			}
 
 			float yaw = atan2f(o.y, o.x) + kHalfPi;
 			float pitch = -atan2f(o.z, o.GetLength2D());
@@ -1777,12 +1783,15 @@ namespace spades {
 
 				// Tool
 				{
-					ScriptIThirdPersonToolSkin interface(curSkin);
-					interface.SetOriginMatrix(arms);
-				}
-				{
-					ScriptIToolSkin interface(curSkin);
-					interface.AddToScene();
+					tdtiming::Scope skinTimed(tdtiming::kPlayerSkin);
+					{
+						ScriptIThirdPersonToolSkin interface(curSkin);
+						interface.SetOriginMatrix(arms);
+					}
+					{
+						ScriptIToolSkin interface(curSkin);
+						interface.AddToScene();
+					}
 				}
 
 				hasValidOriginMatrix = true;
