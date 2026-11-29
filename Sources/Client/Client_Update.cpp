@@ -2031,11 +2031,38 @@ namespace spades {
 		void Client::GrenadeExploded(const Grenade& g) {
 			SPADES_MARK_FUNCTION();
 
+			// The ball's own acid bolt lands the way the spitter's
+			// breath lands: quiet, save the impact sound the spit's
+			// own pak laid, for the pool the server paints is the
+			// whole landing and the pow of steel would speak for
+			// powder that is not there. AddGrenadeToScene flies the
+			// same skin, by the same id.
+			const int throwerId = g.GetOwnerId();
+			if (throwerId == 254) {
+				if (!IsMuted() && FileManager::FileExists(
+				      "Sounds/Weapons/Grenade/"
+				      "AcidSpitImpact.opus")) {
+					Handle<IAudioChunk> c =
+					  audioDevice->RegisterSound(
+					    "Sounds/Weapons/Grenade/"
+					    "AcidSpitImpact.opus");
+					const float blocks =
+					  (lastSceneDef.viewOrigin -
+					   g.GetPosition())
+					    .GetLength();
+					AudioParam param;
+					param.volume =
+					  6.0F / (1.0F + blocks / 10.0F);
+					audioDevice->PlayLocal(c.GetPointerOrNull(),
+					                       param);
+				}
+				return; // the bolt lands quietly, a spit
+			}
+
 			// A grenade flown in a set of its own lands as its spit:
 			// the pool the server paints is the whole landing, and
 			// the pow of steel would speak for powder that is not
 			// there. AddGrenadeToScene flies the same skin.
-			const int throwerId = g.GetOwnerId();
 			if (throwerId >= 0 &&
 			    static_cast<size_t>(throwerId) < clientPlayers.size()) {
 				ClientPlayer *thrower =

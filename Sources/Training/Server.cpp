@@ -3121,21 +3121,25 @@ struct Server::Impl : public boss::Host {
 
     // ---- the boss brain's own words, spoken by the host's own hands ----
 
-    // The face the wire knows an acid bolt by: a SPITTER's own id, for
-    // the client draws a throw of a spitter in the spitter's own skin -
-    // the spitball kv6 its set lays out, the green trail, the quiet
-    // landing. Any living walker serves when no spitter stands; a world
-    // with none of them draws the bolt the grenade's own way.
+    // The face the wire knows the ball's dig by: a walker's own id,
+    // for the client reads a block come off at a hand it can see. Any
+    // living walker serves; a world with none of them stands on 0.
     uint8_t boss_bolt_id() const {
         uint8_t any = 0;
         for (auto& q : players) {
             if (!q || !q->zombie || !q->alive) continue;
-            if (q->brute == kSpitter)
-                return static_cast<uint8_t>(q->id);
             if (any == 0) any = static_cast<uint8_t>(q->id);
         }
         return any;
     }
+
+    // The face the wire knows the ball's acid bolt by: an id no slot
+    // holds, for the bolt owns no thrower - the client draws the
+    // spitter's own spitball by it whatever the wave holds, where a
+    // thrower of the wave's own would leave the look to whatever
+    // walkers happened to be standing (a bolt of a wave with no
+    // spitter in it flew the grenade's own skin).
+    static constexpr uint8_t kBossBoltThrower = 254;
 
     // The face the wire knows the fury's throw by: an id no slot holds,
     // for the head owns no outfit - the client draws the boomer's own
@@ -3216,7 +3220,7 @@ struct Server::Impl : public boss::Host {
         grenades.push_back(g);
         ByteWriter bw;
         bw.write_u8(static_cast<uint8_t>(PacketId::GrenadePacket));
-        bw.write_u8(boss_bolt_id());
+        bw.write_u8(kBossBoltThrower);
         bw.write_f32(rode);
         bw.write_vec(from);
         bw.write_vec(vel);

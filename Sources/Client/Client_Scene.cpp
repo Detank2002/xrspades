@@ -683,6 +683,22 @@ namespace spades {
 				}
 			}
 
+			// The ball's own acid bolt: the spit's whole look, said by
+			// an id no slot holds. The bolt owns no thrower, so the
+			// skin is not read off any player the wave happens to
+			// stand - the spitter's own spitball rides whatever the
+			// wave holds, the size the console names, and the green
+			// trail below paints the ride the way the spit's does.
+			if (throwerId == 254) {
+				model = renderer->RegisterModel(
+				  "Models/Player/Custom/ZombieSpitter/Tool/Grenade.kv6");
+				const float said = (float)cg_spitScale;
+				if (said > 0.0F)
+					scale = usualScale * said;
+				skinSaid = "the spitter's own skin, the ball's bolt";
+				spitFlight = true;
+			}
+
 			// The fury's own throw: a boomer's head the size the
 			// players wear, riding the arc the ball's hand threw it
 			// on. The wire names no player's face for it (the id is
