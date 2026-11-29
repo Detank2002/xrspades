@@ -80,7 +80,11 @@ namespace spades {
 
 			// In a headset, Controls and Reset Height under Mods.
 			forVR = helper->IsVRActive();
-			const int rows = forVR ? 8 : 6;
+			// The store's row only where the store is, so the box and the hint
+			// below it fit the buttons there are.
+			const bool withStore =
+			  ui->client != nullptr && ui->client->GetStoreState().received;
+			const int rows = (forVR ? 8 : 6) + (withStore ? 1 : 0);
 			float winW = 180.0F, winH = 32.0F * rows - 2.0F;
 			float winX = (sw - winW) * 0.5F;
 			float winY = (sh - winH) * 0.5F;
@@ -128,18 +132,18 @@ namespace spades {
 				button->activated = [this](UIElement& s) { OnMods(s); };
 				AddChild(button.GetPointerOrNull());
 			}
-			{
+			float rowY = winY + 128.0F;
+			if (withStore) {
 				// The Tower Defense store: only in a world that speaks it, which
 				// the server says by carrying the store's own state.
 				Handle<Button> button = Handle<Button>::New(manager);
 				button->caption = _Tr("Client", "Store");
-				button->SetBounds(AABB2(winX, winY + 128.0F, winW, 30.0F));
+				button->SetBounds(AABB2(winX, rowY, winW, 30.0F));
 				button->activated = [this](UIElement& s) { OnStore(s); };
-				button->visible = false;   // until the store's state is heard
 				storeButton = button.GetPointerOrNull();
 				AddChild(button.GetPointerOrNull());
+				rowY += 32.0F;
 			}
-			float rowY = winY + 160.0F;
 			if (forVR) {
 				Handle<Button> button = Handle<Button>::New(manager);
 				button->caption = _Tr("Client", "Controls");
