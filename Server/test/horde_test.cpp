@@ -989,9 +989,8 @@ void test_roam() {
 // columns differ by at most 2, so they stay walkable), scattered wall
 // blocks and a few ponds. Prints only, never fails on time. Debug skips
 // the heavy loops.
-void test_bench() {
-    std::printf("[bench] flood cost on a full 512x512 map\n");
-    SolidMap map;
+// The benchmark's map: rolling ground, a lattice of walls with gaps.
+void bench_map(SolidMap& map) {
     for (int y = 0; y < SolidMap::SIZE_Y; ++y)
         for (int x = 0; x < SolidMap::SIZE_X; ++x) {
             const double hgt = 32.0 + 3.0 * std::sin(x * 0.045) * std::cos(y * 0.037) +
@@ -1003,6 +1002,152 @@ void test_bench() {
             const uint64_t col = ~0ull << top;
             map.set_column(x, y, col);
         }
+}
+
+// The reference flood: the std::priority_queue Dijkstra the horde ran
+// before the bucket queue, kept here as it was (core seeds of a map
+// that names no marker layer, no held columns), on int32 distances and
+// its own scan of the surfaces. The optimised flood must agree with it
+// on every state.
+struct RefField {
+    static constexpr int W = 512, H = 512, S = 4;
+    std::vector<int16_t> z;       // surface z per state, -1 none
+    std::vector<int32_t> dist;    // -1 unreached
+};
+
+void ref_surfaces(const SolidMap& map, RefField& f) {
+    f.z.assign(static_cast<size_t>(RefField::W) * RefField::H * RefField::S, -1);
+    for (int y = 0; y < RefField::H; ++y)
+        for (int x = 0; x < RefField::W; ++x) {
+            const uint64_t col = map.column(x, y);
+            int n = 0, prev = 0;
+            for (int zz = 0; zz < SolidMap::SIZE_Z; ++zz) {
+                const int solid = static_cast<int>((col >> zz) & 1u);
+                if (solid && !prev && zz >= horde::Config::kStandHead &&
+                    ((col >> (zz - horde::Config::kStandHead)) &
+                     ((1ull << horde::Config::kStandHead) - 1u)) == 0) {
+                    f.z[(static_cast<size_t>(y) * RefField::W + x) * RefField::S + n] =
+                        static_cast<int16_t>(zz);
+                    if (++n == RefField::S) break;
+                }
+                prev = solid;
+            }
+        }
+}
+
+void ref_flood(const SolidMap& map, const horde::Config& cfg, RefField& f, bool dig) {
+    using horde::Config;
+    constexpr int W = RefField::W, H = RefField::H, S = RefField::S;
+    constexpr int kWallShy = 2;
+    f.dist.assign(static_cast<size_t>(W) * H * S, -1);
+    static const int kDx[4] = {1, -1, 0, 0};
+    static const int kDy[4] = {0, 0, 1, -1};
+    using QE = std::pair<int32_t, int32_t>;
+    std::priority_queue<QE, std::vector<QE>, std::greater<QE>> open;
+    auto cnt = [&](int x, int y) {
+        int n = 0;
+        while (n < S && f.z[(static_cast<size_t>(y) * W + x) * S + n] >= 0) ++n;
+        return n;
+    };
+    auto seed = [&](int x, int y, int d) {
+        if (x < 0 || x >= W || y < 0 || y >= H) return;
+        for (int k = 0; k < cnt(x, y); ++k) {
+            const size_t st = (static_cast<size_t>(y) * W + x) * S + k;
+            if (f.dist[st] < 0) {
+                f.dist[st] = d;
+                open.emplace(d, static_cast<int32_t>(st));
+            }
+        }
+    };
+    const int cx = cfg.core_x, cy = cfg.core_y;
+    seed(cx, cy, 0);
+    for (int k = 0; k < 4; ++k) seed(cx + kDx[k], cy + kDy[k], 1);
+    while (!open.empty()) {
+        const QE top = open.top();
+        open.pop();
+        const int d = top.first;
+        const size_t st = static_cast<size_t>(top.second);
+        if (d != f.dist[st]) continue;
+        const size_t i = st / S;
+        const int x = static_cast<int>(i % W), y = static_cast<int>(i / W);
+        const int zc = f.z[st];
+        for (int q = 0; q < 4; ++q) {
+            const int nx = x + kDx[q], ny = y + kDy[q];
+            if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
+            const size_t ni = static_cast<size_t>(ny) * W + nx;
+            const int n = cnt(nx, ny);
+            for (int m = 0; m < n; ++m) {
+                const int z2 = f.z[ni * S + m];
+                const int dz = z2 - zc;
+                int nd = d + 1;
+                if (dig) {
+                    if (dz > Config::kFall) continue;
+                    if (dz > Config::kWalkClimb)
+                        nd += Config::kDigPenalty * (dz - Config::kWalkClimb);
+                    else if (dz < -Config::kWalkClimb)
+                        nd += Config::kDigPenalty * (-dz - Config::kWalkClimb);
+                    else
+                        nd += Config::kLevelShy * (dz < 0 ? -dz : dz);
+                } else {
+                    if (dz > Config::kWalkClimb || dz < -Config::kWalkClimb) continue;
+                    nd += Config::kLevelShy * (dz < 0 ? -dz : dz);
+                    if (dz == -Config::kWalkClimb || dz == Config::kWalkClimb)
+                        nd += Config::kJumpShy;
+                }
+                const uint64_t room =
+                    ((1ull << Config::kStandHead) - 1ull) << (z2 - Config::kStandHead);
+                const uint64_t sa = kDx[q] != 0 ? map.column(nx, ny + 1)
+                                                : map.column(nx + 1, ny);
+                const uint64_t sb = kDx[q] != 0 ? map.column(nx, ny - 1)
+                                                : map.column(nx - 1, ny);
+                if (sa & room) nd += kWallShy;
+                if (sb & room) nd += kWallShy;
+                const size_t ns = ni * S + m;
+                if (f.dist[ns] >= 0 && f.dist[ns] <= nd) continue;
+                f.dist[ns] = nd;
+                open.emplace(nd, static_cast<int32_t>(ns));
+            }
+        }
+    }
+}
+
+void test_flood_matches_reference() {
+    std::printf("[flood] the bucket-queue flood against the reference Dijkstra\n");
+    SolidMap map;
+    bench_map(map);
+    const horde::Config cfg = horde_cfg(256, 256);
+    horde::Horde h(map, cfg);
+    RefField ref;
+    ref_surfaces(map, ref);
+    for (int pass = 0; pass < 2; ++pass) {
+        const bool dig = pass == 1;
+        ref_flood(map, cfg, ref, dig);
+        long states = 0, bad = 0, reached = 0;
+        for (int y = 0; y < RefField::H; ++y)
+            for (int x = 0; x < RefField::W; ++x)
+                for (int k = 0; k < RefField::S; ++k) {
+                    const size_t st = (static_cast<size_t>(y) * RefField::W + x) *
+                                          RefField::S + k;
+                    const int zz = ref.z[st];
+                    if (zz < 0) break;
+                    const int got = dig ? h.dig_distance(x, y, zz)
+                                        : h.distance(x, y, zz);
+                    ++states;
+                    if (ref.dist[st] >= 0) ++reached;
+                    if (got != ref.dist[st]) ++bad;
+                }
+        std::printf("  %s: %ld states, %ld reached, %ld differ\n",
+                    dig ? "dig" : "legs", states, reached, bad);
+        check(states > 200000 && reached > 100000, "the reference reaches a field");
+        check(bad == 0, dig ? "dig field equals the reference"
+                            : "core field equals the reference");
+    }
+}
+
+void test_bench() {
+    std::printf("[bench] flood cost on a full 512x512 map\n");
+    SolidMap map;
+    bench_map(map);
     horde::Horde h(map, horde_cfg(256, 256));
     using clk = std::chrono::steady_clock;
     auto ms = [](clk::time_point a, clk::time_point b) {
@@ -1050,6 +1195,7 @@ int main() {
     test_growth();
     test_dig();
     test_roam();
+    test_flood_matches_reference();
     test_bench();
     if (g_failures == 0) {
         std::printf("horde: all checks passed\n");

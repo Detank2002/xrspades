@@ -24,6 +24,9 @@ namespace {
 
 constexpr int kMapW = SolidMap::SIZE_X, kMapH = SolidMap::SIZE_Y;
 constexpr int kUnreachable = -1;
+// The field stores 16-bit distances; a state the walk never reached (or
+// one dearer than 65534 steps) reads kInf.
+constexpr uint16_t kInf = 0xFFFF;
 // The wall-shy price a crossing pays for every shoulder its landing is
 // hedged by: one wall at the shoulder is a squeeze, two a corridor - both
 // walked when nothing else runs, never hugged where the map leaves room.
@@ -101,9 +104,9 @@ int Horde::distance(int x, int y) const {
     if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return kUnreachable;
     // The cell's best-reached surface, whatever floor it stands on.
     int best = kUnreachable;
-    const int32_t* d = &dist_[cell_index(x, y) * kSurfMax];
+    const uint16_t* d = &dist_[cell_index(x, y) * kSurfMax];
     for (int k = 0; k < kSurfMax; ++k)
-        if (d[k] != kUnreachable && (best == kUnreachable || d[k] < best))
+        if (d[k] != kInf && (best == kUnreachable || d[k] < best))
             best = d[k];
     return best;
 }
@@ -123,6 +126,7 @@ int Horde::distance(int x, int y) const {
 void Horde::fill_surfaces(int x, int y) {
     const size_t i = cell_index(x, y);
     const uint64_t col = map_.column(x, y);
+    col_snap_[i] = col;
     int n = 0;
     int prev_solid = 0;
     for (int z = 0; z < SolidMap::SIZE_Z; ++z) {
@@ -162,9 +166,9 @@ int Horde::surface(int x, int y, int k) {
 int Horde::best_state(int x, int y) const {
     if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return -1;
     int best = kUnreachable, bk = -1;
-    const int32_t* d = &dist_[cell_index(x, y) * kSurfMax];
+    const uint16_t* d = &dist_[cell_index(x, y) * kSurfMax];
     for (int k = 0; k < kSurfMax; ++k)
-        if (d[k] != kUnreachable && (best == kUnreachable || d[k] < best)) {
+        if (d[k] != kInf && (best == kUnreachable || d[k] < best)) {
             best = d[k];
             bk = k;
         }
@@ -178,9 +182,9 @@ int Horde::best_hunt_state(int x, int y) const {
     if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return -1;
     if (hunt_dist_.empty()) return -1;
     int best = kUnreachable, bk = -1;
-    const int32_t* d = &hunt_dist_[cell_index(x, y) * kSurfMax];
+    const uint16_t* d = &hunt_dist_[cell_index(x, y) * kSurfMax];
     for (int k = 0; k < kSurfMax; ++k)
-        if (d[k] != kUnreachable && (best == kUnreachable || d[k] < best)) {
+        if (d[k] != kInf && (best == kUnreachable || d[k] < best)) {
             best = d[k];
             bk = k;
         }
@@ -195,9 +199,9 @@ int Horde::best_hunt_state(int x, int y) const {
 int Horde::best_dig_state(int x, int y) const {
     if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return -1;
     int best = kUnreachable, bk = -1;
-    const int32_t* d = &dig_dist_[cell_index(x, y) * kSurfMax];
+    const uint16_t* d = &dig_dist_[cell_index(x, y) * kSurfMax];
     for (int k = 0; k < kSurfMax; ++k)
-        if (d[k] != kUnreachable && (best == kUnreachable || d[k] < best)) {
+        if (d[k] != kInf && (best == kUnreachable || d[k] < best)) {
             best = d[k];
             bk = k;
         }
@@ -207,10 +211,10 @@ int Horde::best_dig_state(int x, int y) const {
 int Horde::near_dig_state(int x, int y, int z) const {
     if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return -1;
     const size_t i = cell_index(x, y);
-    const int32_t* dd = &dig_dist_[i * kSurfMax];
+    const uint16_t* dd = &dig_dist_[i * kSurfMax];
     int bk = -1, bdz = 0;
     for (int k = 0; k < kSurfMax; ++k) {
-        if (dd[k] == kUnreachable) continue;
+        if (dd[k] == kInf) continue;
         const int dz = std::abs(static_cast<int>(surf_z_[i * kSurfMax + k]) - z);
         if (bk < 0 || dz < bdz || (dz == bdz && dd[k] < dd[bk])) {
             bk = k;
@@ -310,10 +314,13 @@ int Horde::stand_floor(int x, int y) const {
 // on them. Every surface of a cell is a state of its
 // own: which floor a walker stands on is decided where it crosses, not
 // where it starts.
-void Horde::flood(std::vector<int32_t>& dist, int block_x, int block_y,
+void Horde::flood(std::vector<uint16_t>& dist, int block_x, int block_y,
                    bool dig, int seed_x, int seed_y,
-                   const std::vector<int32_t>* held) {
-    dist.assign(static_cast<size_t>(kMapW) * kMapH * kSurfMax, kUnreachable);
+                   const std::vector<int32_t>* held, const int* box) {
+    // The buffer is kept between runs: sized once, refilled in place.
+    const size_t states = static_cast<size_t>(kMapW) * kMapH * kSurfMax;
+    if (dist.size() != states) dist.resize(states);
+    std::fill(dist.begin(), dist.end(), kInf);
     // Whether a column is held out of this walk: the one ask's own
     // column, or one of the many a line brings in its sorted set.
     const auto held_out = [&](int x, int y) {
@@ -327,8 +334,15 @@ void Horde::flood(std::vector<int32_t>& dist, int block_x, int block_y,
     if (held_out(cx, cy)) return;
     static const int kDx[4] = {1, -1, 0, 0};
     static const int kDy[4] = {0, 0, 1, -1};
-    using QE = std::pair<int32_t, int32_t>;  // (steps so far, state id)
-    std::priority_queue<QE, std::vector<QE>, std::greater<QE>> open;
+    // Dial's queue: edge prices are small integers (the dearest, a dig
+    // crossing of a tall wall, stays under kRing), so the open states
+    // wait in a ring of buckets, one a distance, and are read off in
+    // order. Every bucket keeps its capacity between floods.
+    int pending = 0;
+    const auto push = [&](int d, size_t s) {
+        ring_[d & (kRing - 1)].push_back(static_cast<uint32_t>(s));
+        ++pending;
+    };
     const auto state = [&](int x, int y, int k) -> size_t {
         return cell_index(x, y) * kSurfMax + k;
     };
@@ -340,9 +354,9 @@ void Horde::flood(std::vector<int32_t>& dist, int block_x, int block_y,
         if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return;
         if (held_out(x, y)) return;
         const size_t s = state(x, y, k);
-        if (dist[s] == kUnreachable) {
-            dist[s] = d;
-            open.emplace(d, static_cast<int32_t>(s));
+        if (dist[s] == kInf) {
+            dist[s] = static_cast<uint16_t>(d);
+            push(d, s);
         }
     };
     auto seed = [&](int x, int y, int d) {
@@ -424,11 +438,10 @@ void Horde::flood(std::vector<int32_t>& dist, int block_x, int block_y,
         }
     }
     }   // the hunt seeds closed; the core seeds close above
-    while (!open.empty()) {
-        const QE top = open.top();
-        open.pop();
-        const int d = top.first;
-        const size_t s = static_cast<size_t>(top.second);
+    for (int d = 0; pending > 0; ++d) {
+      std::vector<uint32_t>& bucket = ring_[d & (kRing - 1)];
+      for (size_t bi = 0; bi < bucket.size(); ++bi) {
+        const size_t s = bucket[bi];
         if (d != dist[s]) continue;  // a cheaper way came later
         const size_t i = s / kSurfMax;
         const int k = static_cast<int>(s % kSurfMax);
@@ -438,9 +451,18 @@ void Horde::flood(std::vector<int32_t>& dist, int block_x, int block_y,
         for (int q = 0; q < 4; ++q) {
             const int nx = x + kDx[q], ny = y + kDy[q];
             if (nx < 0 || nx >= kMapW || ny < 0 || ny >= kMapH) continue;
+            if (box && (nx < box[0] || nx > box[2] || ny < box[1] || ny > box[3]))
+                continue;
             if (held_out(nx, ny)) continue;
             const size_t ni = cell_index(nx, ny);
             const int n = surf_count(nx, ny);
+            if (n == 0) continue;
+            // The shoulders of the step depend on the neighbour cell and
+            // the direction only: read once for all its surfaces.
+            const uint64_t side_a =
+                kDx[q] != 0 ? map_.column(nx, ny + 1) : map_.column(nx + 1, ny);
+            const uint64_t side_b =
+                kDx[q] != 0 ? map_.column(nx, ny - 1) : map_.column(nx - 1, ny);
             for (int m = 0; m < n; ++m) {
                 // z grows downward: dz is a drop and -dz a climb. Each of
                 // the neighbour's surfaces is a crossing of its own - the
@@ -531,18 +553,18 @@ void Horde::flood(std::vector<int32_t>& dist, int block_x, int block_y,
                 const int z2 = surf_z_[ni * kSurfMax + m];
                 const uint64_t room =
                     ((1ull << Config::kStandHead) - 1ull) << (z2 - Config::kStandHead);
-                const uint64_t side_a =
-                    kDx[q] != 0 ? map_.column(nx, ny + 1) : map_.column(nx + 1, ny);
-                const uint64_t side_b =
-                    kDx[q] != 0 ? map_.column(nx, ny - 1) : map_.column(nx - 1, ny);
                 if (side_a & room) nd += kWallShy;
                 if (side_b & room) nd += kWallShy;
                 const size_t ns = state(nx, ny, m);
-                if (dist[ns] != kUnreachable && dist[ns] <= nd) continue;
-                dist[ns] = nd;
-                open.emplace(nd, static_cast<int32_t>(ns));
+                if (nd >= kInf) continue;   // saturates: beyond the field
+                if (dist[ns] != kInf && dist[ns] <= nd) continue;
+                dist[ns] = static_cast<uint16_t>(nd);
+                push(nd, ns);
             }
         }
+      }
+      pending -= static_cast<int>(bucket.size());
+      bucket.clear();
     }
 }
 
@@ -553,12 +575,12 @@ void Horde::flood(std::vector<int32_t>& dist, int block_x, int block_y,
 // Every corner the map names is asked whole, whatever order the waves have
 // been walking them in; a way in nobody can anchor is not the veto's to
 // protect.
-bool Horde::reach_spawn(const std::vector<int32_t>& dist) const {
+bool Horde::reach_spawn(const std::vector<uint16_t>& dist) const {
     const auto on_walk = [&](int x, int y) {
         if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return false;
-        const int32_t* d = &dist[cell_index(x, y) * kSurfMax];
+        const uint16_t* d = &dist[cell_index(x, y) * kSurfMax];
         for (int k = 0; k < kSurfMax; ++k)
-            if (d[k] != kUnreachable) return true;
+            if (d[k] != kInf) return true;
         return false;
     };
     // The named pool holds the fronts there are; a site beyond it is a
@@ -582,8 +604,20 @@ bool Horde::reach_spawn(const std::vector<int32_t>& dist) const {
 void Horde::recompute() {
     ScopedTimer timer(&TimingState::recompute);
     const size_t cells = static_cast<size_t>(kMapW) * kMapH;
-    surf_z_.assign(cells * kSurfMax, -1);
-    surf_n_.assign(cells, -1);  // -1: not yet scanned
+    // The surfaces are rescanned only where the column changed since it
+    // was scanned: the first recompute scans nothing eagerly (-1: not yet
+    // scanned), every later one drops just the edited columns' scans.
+    if (surf_n_.size() != cells) {
+        surf_z_.assign(cells * kSurfMax, -1);
+        surf_n_.assign(cells, -1);
+        col_snap_.assign(cells, 0);
+    } else {
+        for (size_t i = 0; i < cells; ++i)
+            if (surf_n_[i] >= 0 &&
+                col_snap_[i] != map_.column(static_cast<int>(i % kMapW),
+                                            static_cast<int>(i / kMapW)))
+                surf_n_[i] = -1;
+    }
     // The walk without the spade: what legs can cross, and stairs when they
     // cannot. And the spade's own field beside it: the same surfaces, the
     // crossings the legs refuse taken at their price, so the host has a
@@ -640,7 +674,7 @@ bool Horde::next_step(int x, int y, int& tx, int& ty) {
         const int base = cell_index(nx, ny) * kSurfMax;
         for (int m = 0; m < surf_count(nx, ny); ++m) {
             const int nd = dist_[base + m];
-            if (nd < 0) continue;
+            if (nd >= kInf) continue;
             // The field prices the crossing: without the dig it takes only
             // what legs cross both ways - a jump, up or down, nothing
             // taller - so the neighbour handed back is always a step the
@@ -730,7 +764,7 @@ bool Horde::hunt_step(int x, int y, int& tx, int& ty) {
         const int base = cell_index(nx, ny) * kSurfMax;
         for (int m = 0; m < surf_count(nx, ny); ++m) {
             const int nd = hunt_dist_[base + m];
-            if (nd < 0) continue;
+            if (nd >= kInf) continue;
             const int dz = surface(nx, ny, m) - z;
             if (dz > Config::kWalkClimb || dz < -Config::kWalkClimb) continue;
             int price = 1 + Config::kLevelShy * (dz < 0 ? -dz : dz);
@@ -830,10 +864,10 @@ int Horde::hunt_reach(int x, int y) const {
 int Horde::near_state(int x, int y, int z) const {
     if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return kUnreachable;
     const size_t i = cell_index(x, y);
-    const int32_t* d = &dist_[i * kSurfMax];
+    const uint16_t* d = &dist_[i * kSurfMax];
     int bk = -1, bdz = 0;
     for (int k = 0; k < kSurfMax; ++k) {
-        if (d[k] == kUnreachable) continue;
+        if (d[k] == kInf) continue;
         const int dz = std::abs(static_cast<int>(surf_z_[i * kSurfMax + k]) - z);
         if (dz > Config::kWalkClimb) continue;   // anchored underfoot
         if (bk < 0 || dz < bdz || (dz == bdz && d[k] < d[bk])) {
@@ -887,7 +921,7 @@ bool Horde::next_step(int x, int y, int zfoot, int& tx, int& ty, int& tz) {
         const int base = cell_index(nx, ny) * kSurfMax;
         for (int m = 0; m < surf_count(nx, ny); ++m) {
             const int nd = dist_[base + m];
-            if (nd < 0) continue;
+            if (nd >= kInf) continue;
             // The crossing stays priced against the footing: the read
             // promises a step the legs can make from the ground they are
             // on, the same both ways the field ever demands.
@@ -973,7 +1007,7 @@ bool Horde::next_dig_step(int x, int y, int zfoot, int& tx, int& ty, int& tz) {
         const int base = cell_index(nx, ny) * kSurfMax;
         for (int m = 0; m < surf_count(nx, ny); ++m) {
             const int nd = dig_dist_[base + m];
-            if (nd < 0 || nd >= here) continue;  // downhill only
+            if (nd >= kInf || nd >= here) continue;  // downhill only
             if (best < 0 || nd < best) {
                 best = nd;
                 bx = nx;
@@ -1079,7 +1113,7 @@ bool Horde::trace_route(int x, int y, std::vector<RouteCell>& out) {
             const int base = cell_index(nx, ny) * kSurfMax;
             for (int m = 0; m < surf_count(nx, ny); ++m) {
                 const int nd = dist_[base + m];
-                if (nd < 0 || nd >= here) continue;  // downhill only
+                if (nd >= kInf || nd >= here) continue;  // downhill only
                 const int dz = surface(nx, ny, m) - z;
                 if (dz > Config::kWalkClimb || dz < -Config::kWalkClimb) continue;
                 if (best < 0 || nd < best) {
@@ -1123,7 +1157,7 @@ bool Horde::trace_dig(int x, int y, std::vector<RouteCell>& out) {
             const int base = cell_index(nx, ny) * kSurfMax;
             for (int m = 0; m < surf_count(nx, ny); ++m) {
                 const int nd = dig_dist_[base + m];
-                if (nd < 0 || nd >= here) continue;  // downhill only
+                if (nd >= kInf || nd >= here) continue;  // downhill only
                 if (best < 0 || nd < best) {
                     best = nd;
                     bx = nx;
@@ -1153,9 +1187,8 @@ bool Horde::trace_dig(int x, int y, std::vector<RouteCell>& out) {
 bool Horde::can_build(int x, int y, int z) {
     if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return true;
     if (z < 0 || z >= SolidMap::SIZE_Z) return true;
-    std::vector<int32_t> with_block;
-    flood(with_block, x, y, false);
-    if (reach_spawn(with_block)) return true;
+    flood(veto_dist_, x, y, false);
+    if (reach_spawn(veto_dist_)) return true;
     // Fail open: sealed before this block too - the tower stands or falls on
     // its own, refusing nothing that changes nothing.
     if (!reach_spawn(dist_)) return true;
@@ -1182,9 +1215,8 @@ bool Horde::can_build_line(const std::vector<std::pair<int, int>>& columns) {
     std::sort(held.begin(), held.end());
     held.erase(std::unique(held.begin(), held.end()), held.end());
     if (held.empty()) return true;
-    std::vector<int32_t> with_line;
-    flood(with_line, -1, -1, false, -1, -1, &held);
-    if (reach_spawn(with_line)) return true;
+    flood(veto_dist_, -1, -1, false, -1, -1, &held);
+    if (reach_spawn(veto_dist_)) return true;
     // Fail open, as the one brick does.
     if (!reach_spawn(dist_)) return true;
     return false;
@@ -1362,23 +1394,23 @@ void Horde::scout() {
     // anchors nothing at all on the legs' pass still gets its fronts -
     // anchored on the dig walk's own frontier, ranked by the dig walk's
     // own arrival, the wave to walk them at the spade's own pace.
-    const auto pass = [&](const std::vector<int32_t>& fld, bool dig_read) {
+    const auto pass = [&](const std::vector<uint16_t>& fld, bool dig_read) {
         // A cell the pass's field reaches, wherever it opens a floor to
         // stand on.
         const auto stands = [&](int x, int y) {
             if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return false;
             if (surf_count(x, y) <= 0) return false;
-            const int32_t* d = &fld[cell_index(x, y) * kSurfMax];
+            const uint16_t* d = &fld[cell_index(x, y) * kSurfMax];
             for (int k = 0; k < kSurfMax; ++k)
-                if (d[k] >= 0) return true;
+                if (d[k] != kInf) return true;
             return false;
         };
         // The pass's own distance of a cell: its best state's.
         const auto best_len = [&](int x, int y) {
             int best = kUnreachable;
-            const int32_t* d = &fld[cell_index(x, y) * kSurfMax];
+            const uint16_t* d = &fld[cell_index(x, y) * kSurfMax];
             for (int k = 0; k < kSurfMax; ++k)
-                if (d[k] >= 0 && (best < 0 || d[k] < best)) best = d[k];
+                if (d[k] != kInf && (best < 0 || d[k] < best)) best = d[k];
             return best;
         };
         // A site whose settings named a ground layer reads its
@@ -1631,7 +1663,7 @@ void Horde::place_wave(double now) {
                 for (int k = 0; k < kSurfMax; ++k) {
                     const int cz = surface(t.x, t.y, k);
                     if (cz < 0) break;
-                    if (dist_[cell_index(t.x, t.y) * kSurfMax + k] < 0) continue;
+                    if (dist_[cell_index(t.x, t.y) * kSurfMax + k] == kInf) continue;
                     const int o = cz > t.z ? cz - t.z : t.z - cz;
                     if (o > kRoomTol) continue;
                     int p = nf++;

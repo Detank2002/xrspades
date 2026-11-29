@@ -76,6 +76,9 @@ DEFINE_SPADES_SETTING(cg_debugSingleplayerPage, "");
 // For tests: a demo (as the demo list names it, Demos/...) to play the first
 // time the menu shows, as a headset has no command line to give it.
 DEFINE_SPADES_SETTING(cg_debugStartDemo, "");
+// For tests: the key of a singleplayer mode (aim, towerdefense) to play, as its Play
+// button would, the first time the menu shows. Empty: none.
+DEFINE_SPADES_SETTING(cg_debugStartSingleplayer, "");
 
 namespace spades {
 	namespace gui {
@@ -1990,6 +1993,17 @@ namespace spades {
 				for (int i = 0; i < (int)spModes.size(); i++)
 					if (spModes[i].key == std::string(cg_debugSingleplayerPage))
 						SelectSingleplayerMode(i);
+			}
+			static bool debugSingleplayerStarted = false;
+			if (!std::string(cg_debugStartSingleplayer).empty() &&
+			    !debugSingleplayerStarted) {
+				debugSingleplayerStarted = true;
+				for (int i = 0; i < (int)spModes.size(); i++)
+					if (spModes[i].key == std::string(cg_debugStartSingleplayer)) {
+						spSelected = i;
+						PlaySingleplayerMode();
+						break;
+					}
 			}
 			static bool debugAimStarted = false;
 			if ((int)cg_debugStartAim >= 0 && !debugAimStarted) {

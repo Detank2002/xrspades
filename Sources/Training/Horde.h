@@ -543,12 +543,15 @@ private:
     // road names its site; the square gives the wave its room - the map
     // has no voxels past its edges, so a border cell's missing side is sky.
     bool box_clear(int x, int y, int z) const;
-    bool reach_spawn(const std::vector<int32_t>& dist) const;
-    void flood(std::vector<int32_t>& dist, int block_x, int block_y, bool dig,
+    bool reach_spawn(const std::vector<uint16_t>& dist) const;
+    void flood(std::vector<uint16_t>& dist, int block_x, int block_y, bool dig,
                int seed_x = -1, int seed_y = -1,
                // further columns held out of the walk together, as
                // sorted cell indices: the line veto's one ask
-               const std::vector<int32_t>* held = nullptr);
+               const std::vector<int32_t>* held = nullptr,
+               // the walk's box {x0, y0, x1, y1}, inclusive: states
+               // outside it are never entered (the hunt's own reach)
+               const int* box = nullptr);
     // The asked-for centres, dealt at the horde's birth and again the
     // moment each wave falls when roam_spawns is on: the corners'
     // quarters shuffle round the compass and each centre is drawn
@@ -577,21 +580,29 @@ private:
     // The field: a distance per standing surface (kSurfMax of them a cell),
     // and the z of every surface the columns carry, scanned once a recompute
     // (surf_n_ of -1: this column is not scanned yet).
-    std::vector<int32_t> dist_;
+    std::vector<uint16_t> dist_;
     // The spade's own field: the same surfaces, the dig walk's own prices
     // on the crossings between them. Its distance is never higher than
     // the legs' own, and it is only read on the licences of the pinned.
-    std::vector<int32_t> dig_dist_;
+    std::vector<uint16_t> dig_dist_;
     // The hunt field: the same surfaces, the same prices, flooded from
     // the person the host names instead of the core, at most once each
     // kHuntRefresh while the person holds their cell, and the moment
     // they take another. One walk for every hunter, as the core field
     // is one walk for every grunt.
-    std::vector<int32_t> hunt_dist_;
+    std::vector<uint16_t> hunt_dist_;
     int hunt_x_ = -1, hunt_y_ = -1;
     double hunt_at_ = -1e9;
     static constexpr double kHuntRefresh = 1.0;
     std::vector<int16_t> surf_z_;
+    // The column each cached scan was read from: a recompute rescans only
+    // the columns that differ.
+    std::vector<uint64_t> col_snap_;
+    // The veto's walk, kept between asks, and the flood's bucket ring
+    // (kRing a power of two above the dearest crossing).
+    std::vector<uint16_t> veto_dist_;
+    static constexpr int kRing = 512;
+    std::vector<uint32_t> ring_[kRing];
     std::vector<int8_t> surf_n_;
     bool field_dirty_ = false;
     double field_at_ = 0.0;
