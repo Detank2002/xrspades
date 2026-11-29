@@ -20,6 +20,8 @@
  */
 
 #include <algorithm>
+#include <cmath>
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -702,15 +704,46 @@ namespace spades {
 			// The fury's own throw: a boomer's head the size the
 			// players wear, riding the arc the ball's hand threw it
 			// on. The wire names no player's face for it (the id is
-			// one no slot holds), for the ball owns no outfit - the
-			// client knows the head by the id alone, and lets the
-			// landing burst the way a grenade bursts: the whole show
-			// the head owes the world.
+			// one no slot holds), for the ball owns no outfit - and
+			// the head wears the boomer's own wick: the swell beats
+			// faster the closer the burst, read off the fuse the
+			// flight still owes, and each beat says its own small
+			// red word. The landing bursts the way a grenade bursts.
 			if (throwerId == 255) {
 				model = renderer->RegisterModel(
 				  "Models/Player/Custom/ZombieBoomer/Head.kv6");
-				scale = 0.1F;
-				skinSaid = "the boomer's own head";
+				const float fuse = g.GetFuse();
+				const float wick =
+				  fuse < 0.0F ? 0.0F
+				  : (fuse > 3.0F ? 1.0F : fuse / 3.0F);
+				const float period = 0.08F + 0.35F * wick;
+				const float amp = 0.15F + 0.25F * (1.0F - wick);
+				const float t = (float)GetTime();
+				const float phase =
+				  t - std::floor(t / period) * period;
+				const bool on = phase < period * 0.55F;
+				scale = 0.1F * (1.0F + (on ? amp : 0.0F));
+				skinSaid = "the boomer's own head, its wick lit";
+				// the beat's own word: a small red puff at each turn
+				// of the wick, the pulse the boomers themselves wear
+				static std::map<const Grenade *, bool> beatOn;
+				if (beatOn.size() > 64)
+					beatOn.clear();  // burst heads leave their wicks
+				bool &was = beatOn[&g];
+				if (on && !was) {
+					auto ent = stmp::make_unique<SmokeSpriteEntity>(
+					  *this, MakeVector4(1.0F, 0.15F, 0.1F, 0.8F),
+					  60.0F, SmokeSpriteEntity::Type::Steady);
+					ent->SetTrajectory(g.GetPosition(),
+					                   MakeVector3(0, 0, -0.3F), 0.9F,
+					                   0.0F);
+					ent->SetRotation(SampleRandomFloat() * kTwoPi);
+					ent->SetRadius(0.32F, 0.6F, 1.0F);
+					ent->SetLifeTime(0.16F, 0.03F, 0.08F);
+					ent->SetBlockHitAction(BlockHitAction::Ignore);
+					AddLocalEntity(std::move(ent));
+				}
+				was = on;
 			}
 
 			// Move the grenade slightly so that it doesn't look like sinking in the ground

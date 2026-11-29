@@ -163,9 +163,10 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
                    share <= kFuryHpShare) {
             b.phase = Boss::Phase::Fury;
             b.phase_at = now;
-            b.next_spit = now;
+            b.next_spit = now + 0.5;  // a breath before the first throw
             b.next_smoke = now;
             b.next_dig = now;
+            b.next_heal_smoke = now;
         }
 
         // --- the way it wants to roll ---
@@ -257,6 +258,26 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
                                      b.pos.z - kRadius},
                                 3, 0xFF, 0x20, 0x20, 0xE8, 1, 2);
             }
+            // the mend begins at its own threshold: from three
+            // tenths the healer's work runs while the war runs, the
+            // blue bed saying it at its own beat beside the red word
+            if (share <= kHealHpShare && b.hp < b.hp_max) {
+                b.heal_acc += static_cast<double>(b.hp_max) /
+                              kHealSeconds * dt;
+                const int whole = static_cast<int>(b.heal_acc);
+                if (whole > 0) {
+                    b.heal_acc -= whole;
+                    b.hp = b.hp < b.hp_max - whole ? b.hp + whole
+                                                   : b.hp_max;
+                }
+                if (now >= b.next_heal_smoke) {
+                    b.next_heal_smoke = now + kHealSmokeEvery;
+                    host.boss_smoke(proto::SmokeStyle::Ground,
+                                    Vec3{b.pos.x, b.pos.y,
+                                         b.pos.z + kRadius - 0.35F},
+                                    2, 0xA8, 0xC8, 0xFF, 0xE8, 1, 2);
+                }
+            }
         }
         if (b.phase == Boss::Phase::Flee) {
             // the mend, whole from where it stands over its own half a
@@ -339,9 +360,27 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
         float moved = 0.0F;
         if (b.leaping) {
             // the bound's free arc: the dead fear no landing, and the
-            // ground itself says where it comes down
-            b.pos.x += b.vel.x * dt;
-            b.pos.y += b.vel.y * dt;
+            // ground itself says where it comes down. What the arc
+            // will meet, the breaker's stroke takes on the dig's own
+            // cadence - a bound never passes through a wall again,
+            // it breaks its own way through, band by band.
+            const float nx = b.pos.x + b.vel.x * dt;
+            const float ny = b.pos.y + b.vel.y * dt;
+            if (now >= b.next_dig) {
+                b.next_dig = now + kFuryDigEvery;
+                const int z_top =
+                    static_cast<int>(std::floor(b.pos.z - kRadius)) - 1;
+                const int z_bot =
+                    static_cast<int>(std::floor(b.pos.z + kRadius));
+                for (int dx = -2; dx <= 2; ++dx)
+                    for (int dy = -2; dy <= 2; ++dy)
+                        host.boss_dig(
+                            static_cast<int>(std::floor(nx)) + dx,
+                            static_cast<int>(std::floor(ny)) + dy,
+                            z_top, z_bot);
+            }
+            b.pos.x = nx;
+            b.pos.y = ny;
             const float hop = std::sqrt(b.vel.x * b.vel.x +
                                         b.vel.y * b.vel.y) * dt;
             moved = hop;
@@ -356,9 +395,12 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
                 b.pos.x = nx;
                 b.pos.y = ny;
                 moved = speed * dt;
-            } else if (b.phase == Boss::Phase::Fury &&
+            } else if ((b.phase == Boss::Phase::Fury ||
+                        b.phase == Boss::Phase::Flee) &&
                        now >= b.next_dig) {
-                // the breaker's stroke, the ball's own breadth of it
+                // the breaker's stroke, the ball's own breadth of it -
+                // in the fury on the hunt, and in the flee between the
+                // bounds, for the way away owes the walls no courtesy
                 b.next_dig = now + kFuryDigEvery;
                 const int cx = static_cast<int>(std::floor(nx));
                 const int cy = static_cast<int>(std::floor(ny));

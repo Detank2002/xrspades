@@ -35,7 +35,6 @@
 #include "IModel.h"
 #include "IRenderer.h"
 #include "ParticleSpriteEntity.h"
-#include "SmokeSpriteEntity.h"
 #include "World.h"
 #include <Core/Debug.h>
 #include <Core/Math.h>
@@ -259,29 +258,19 @@ namespace spades {
 							bloodCarry -= 1.0F;
 							SpawnBlood(*map);
 						}
-						// the mist that breathes over the pour: the
-						// same 2D sheets a body's own wound keeps
-						// (see Client::Bleed, whose look this
-						// copies - it stays private), at their own
-						// quarter of the drop pace
-						mistCarry +=
-						  (float)cg_bossBloodRate * 0.25F * dt;
-						while (mistCarry >= 1.0F) {
-							mistCarry -= 1.0F;
-							SpawnBloodMist();
-						}
 					}
 				}
 			} else {
 				bloodCarry = 0.0F;
-				mistCarry = 0.0F;
 			}
 			return true;
 		}
 
 		void BossEntity::SpawnBlood(GameMap& map) {
-			// the game's own gore colour, jitted the same way the
-			// corpse's own spatter is
+			// the game's own blood, said whole the way a wound says
+			// it (Client::Bleed's own square, kept private - its look
+			// copied here the way BodyBurstEntity's is): the simple
+			// red square the hits themselves wear, nothing more
 			Handle<IImage> img =
 			  client.GetRenderer().RegisterWhiteImage();
 			uint32_t col = IntVectorToColor(MakeIntVector3(127, 0, 0));
@@ -289,61 +278,15 @@ namespace spades {
 			const Vector4 color =
 			  ConvertColorRGBA(IntVectorFromColor(col));
 
-			// a random way, every way: out of the ball's own middle,
-			// a fling's speed, the earth's own pull on it after
-			Vector3 dir = RandomVector();
-			const float len = dir.GetLength();
-			if (len < 0.001F)
-				return; // the draw gave a nil way: skip this drop
-			dir = dir / len;
-
 			auto ent =
 			  stmp::make_unique<ParticleSpriteEntity>(client, img, color);
 			ent->SetTrajectory(position,
-			                   dir * (2.5F + 4.5F * SampleRandomFloat()));
-			ent->SetRadius(0.11F + 0.09F * SampleRandomFloat());
-			ent->SetLifeTime(0.8F + 1.2F * SampleRandomFloat(), 0.0F,
-			                 0.3F);
+			                   (RandomVector() +
+			                    MakeVector3(0, 0, -0.5F) * 0.5F) * 8.0F);
+			ent->SetRadius(0.4F);
+			ent->SetLifeTime(3.0F, 0.0F, 1.0F);
 			ent->SetBlockHitAction(BlockHitAction::BounceWeak);
 			client.AddLocalEntity(std::move(ent));
-		}
-
-		void BossEntity::SpawnBloodMist() {
-			// The 2D half of the pour: the soft red sheets the game's
-			// own hits breathe (Client::Bleed's own palette and shape,
-			// said whole from the ball's middle), a puff a breath and
-			// gone, and one faint wide one in three.
-			Vector4 color = MakeVector4(0.7F, 0.35F, 0.37F, 0.6F);
-			{
-				auto ent = stmp::make_unique<SmokeSpriteEntity>(
-				  client, color, 100.0F,
-				  SmokeSpriteEntity::Type::Explosion);
-				ent->SetTrajectory(position, RandomVector() * 0.7F,
-				                   0.8F, 0.0F);
-				ent->SetRotation(SampleRandomFloat() * kTwoPi);
-				ent->SetRadius(
-				  0.5F + SampleRandomFloat() * SampleRandomFloat() * 0.2F,
-				  2.0F);
-				ent->SetLifeTime(0.2F + SampleRandomFloat() * 0.2F,
-				                 0.06F, 0.2F);
-				ent->SetBlockHitAction(BlockHitAction::Ignore);
-				client.AddLocalEntity(std::move(ent));
-			}
-			if (SampleRandomFloat() >= 0.34F)
-				return;   // the wide one rides a third of the breaths
-			color.w *= 0.1F;
-			auto wide = stmp::make_unique<SmokeSpriteEntity>(client,
-			                                                 color, 40.0F);
-			wide->SetTrajectory(position, RandomVector() * 0.7F,
-			                    0.8F, 0.0F);
-			wide->SetRotation(SampleRandomFloat() * kTwoPi);
-			wide->SetRadius(
-			  0.7F + SampleRandomFloat() * SampleRandomFloat() * 0.2F,
-			  2.0F, 0.1F);
-			wide->SetLifeTime(0.8F + SampleRandomFloat() * 0.4F,
-			                  0.06F, 1.0F);
-			wide->SetBlockHitAction(BlockHitAction::Ignore);
-			client.AddLocalEntity(std::move(wide));
 		}
 
 		void BossEntity::Render3D() {

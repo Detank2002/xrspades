@@ -59,15 +59,20 @@ constexpr double kTellTime = 1.5;        // the green tell before the burst
 constexpr int kRangedShots = 5;          // bolts in one burst
 constexpr double kRangedGap = 0.2;       // between the burst's bolts (five a second)
 constexpr float kFuryHpShare = 0.40F;    // of hp_max: at or under, the fury
-constexpr double kFurySpitEvery = 1.0;   // a bolt a second in the fury
+constexpr double kFurySpitEvery = 1.0;   // a head a second in the fury
 constexpr double kFurySmokeEvery = 0.5; // the red word's beat
 constexpr double kFuryDigEvery = 0.6;    // the breaker stroke's pace in the fury
+constexpr float kHealHpShare = 0.30F;    // of hp_max: from here the fury mends
 constexpr float kFleeHpShare = 0.20F;    // of hp_max: at or under, the flee
-constexpr double kHealSeconds = 30.0;    // the flee's mend, whole from empty
+constexpr double kHealSeconds = 30.0;    // the mend, whole from empty
 constexpr double kHealSmokeEvery = 0.6;  // the blue bed's beat
 constexpr double kFleeLeapEvery = 1.8;   // s between the flee's bounds
 constexpr float kLeapSpeed = 9.0F;       // the bound's own pace, blocks/s
-constexpr float kLeapUp = 8.0F;          // the bound's own climb, z up (negative z)
+constexpr float kLeapUp = 12.0F;         // the bound's own climb, z up (negative
+                                         // z): a near three-block apex, and
+                                         // whatever stands taller the stroke
+                                         // takes on the way (see the bound)
+constexpr double kHeadArmTime = 1.0;     // the head's own wick after landing
 
 // The host's own hands: the words the boss brain asks of Server.cpp, for
 // the spitter's bolt, the crush of the melee, the breaker's stroke and
@@ -81,8 +86,10 @@ public:
     // it down to the ground under the feet the way the spitter does).
     virtual void boss_spit(const Vec3& from, const Vec3& aim) = 0;
     // The fury's own throw: a boomer's head on the bolt's own arc, which
-    // spends itself at the landing in a quarter of a grenade's burst - the
-    // people alone pay it, and never a block of the world is bitten.
+    // sits its own kHeadArmTime wick after the landing - pulsing, the
+    // client's own show - and spends itself in a quarter of a grenade's
+    // burst: the people alone pay it, and never a block of the world is
+    // bitten.
     virtual void boss_head(const Vec3& from, const Vec3& aim) = 0;
     // The crush of the melee reach: every person within `radius` of `at`
     // pays the spade's own hurt, no one's hand on the ledger.
@@ -152,8 +159,9 @@ struct Boss {
     int melee_taken = 0;    // the hurt this melee phase has taken
     int shots_left = 0;     // bolts the current burst still owes
     double next_shot = 0.0; // when the burst's next bolt may leave
-    double next_spit = 0.0; // the fury's bolt cadence
-    double next_smoke = 0.0;// the fury's red word / the flee's blue bed beat
+    double next_spit = 0.0; // the fury's head cadence
+    double next_smoke = 0.0F;// the fury's red word / the flee's blue bed beat
+    double next_heal_smoke = 0.0; // the fury's own mend's blue beat
     double next_dig = 0.0;  // the breaker stroke's own pace in the fury
     double next_crush = 0.0;// the crush cadence while it stands on someone
     double next_leap = 0.0; // the flee's bounds, their own cadence

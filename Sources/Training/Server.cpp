@@ -3236,8 +3236,10 @@ struct Server::Impl : public boss::Host {
         Vec3 vel;
         float rode;
         if (!boss_arc(from, aim, at_pos, vel, rode)) return;
+        // The head sits its own wick at the landing: a second of the
+        // boomer's own pulse - the client's show - before the burst.
         Grenade g{-1, kTargets, at_pos,
-                  world_time + static_cast<double>(rode)};
+                  world_time + static_cast<double>(rode) + kHeadArmTime};
         g.boss = true;
         g.head = true;
         grenades.push_back(g);
@@ -3273,9 +3275,19 @@ struct Server::Impl : public boss::Host {
     // never names a stair below the band, and this holds the world's
     // own floors regardless.
     void boss_dig(int x, int y, int z_from, int z_to) override {
+        // z counts down: a face taller than the pass names its top
+        // ABOVE the band's floor (a smaller z than z_to), and the
+        // stroke takes the whole span between, whatever order the
+        // brain named it in - a wall taller than the climb lost
+        // nothing when the loop read the band backwards.
+        if (z_from > z_to) {
+            const int z_swap = z_from;
+            z_from = z_to;
+            z_to = z_swap;
+        }
         if (z_to < 0) z_to = 0;
         std::vector<Cell> removed;
-        for (int z = z_from; z >= z_to; --z) {
+        for (int z = z_from; z <= z_to; ++z) {
             if (!map.solid(x, y, z)) continue;
             if (core_column_cell(x, y, z)) continue;
             if (core_zone_cell(x, y, z)) continue;
