@@ -7358,7 +7358,7 @@ struct Server::Impl {
                 // word. Anywhere else the wheel keeps its own.
                 ByteWriter bw;
                 bw.write_u8(static_cast<uint8_t>(PacketId::ExtensionInfo));
-                bw.write_u8(tower_defense_mode() ? 8 : 7);
+                bw.write_u8(tower_defense_mode() ? 8 : 5);
                 if (tower_defense_mode()) {
                     bw.write_u8(static_cast<uint8_t>(proto::Extension::PieMenu));
                     bw.write_u8(1);
@@ -7373,10 +7373,12 @@ struct Server::Impl {
                 bw.write_u8(1);
                 bw.write_u8(static_cast<uint8_t>(proto::Extension::DaytimeWeather));
                 bw.write_u8(1);
-                bw.write_u8(static_cast<uint8_t>(proto::Extension::PlayerOutfit));
-                bw.write_u8(1);
-                bw.write_u8(static_cast<uint8_t>(proto::Extension::Smoke));
-                bw.write_u8(3);   // paths that draw a way in, sentry guns over their blocks
+                if (tower_defense_mode()) {
+                    bw.write_u8(static_cast<uint8_t>(proto::Extension::PlayerOutfit));
+                    bw.write_u8(1);
+                    bw.write_u8(static_cast<uint8_t>(proto::Extension::Smoke));
+                    bw.write_u8(3);   // paths that draw a way in, sentry guns over their blocks
+                }
                 send(p, bw);
             } break;
             case PacketId::ExtensionInfo: {
