@@ -325,19 +325,32 @@ namespace spades {
 				outward = outward / len;
 
 				// how deep the part sits into the ball, as a share of
-				// the radius: the torsos sink to the very core, every
-				// one of them sharing the same middle, so they overlap
-				// into one shapeless connected mass; the heads sit
-				// half-buried in that mass, their faces out; the limbs
-				// root inside it and reach past its surface - the
-				// parts clip through their neighbours, packed the way a
-				// ball that rolled itself together would look
-				const float bearing01 =
-				  p.theta * (1.0F / (float)kTwoPi);  // [0, 1), stable
+				// the radius: the torsos sink to the very core, the
+				// heads sit half-buried in that mass with their faces
+				// out, the limbs root inside it and reach past its
+				// surface - the parts clip through their neighbours,
+				// packed the way a ball that rolled itself together
+				// would look.
+				//
+				// The share is drawn from the piece's own wire-said
+				// orient, which the server throws at random, NEVER
+				// from its bearing: a depth that rides the bearing
+				// sweeps once round the ball, and every part of a
+				// kind then lies on its own spiral ramp, the classes
+				// spaced apart like three coiled shells - the very
+				// spiral the first look threw out. The orient is
+				// uncorrelated with the place on the ball, so the
+				// depths scatter; and the classes' own bands overlap
+				// (torsos 0.05-0.35, heads 0.30-0.55, limbs
+				// 0.45-0.85), so no class rides its own shell: one
+				// shapeless connected mass, torsos and heads and
+				// limbs all through one another
+				const float depth01 =
+				  p.orient * (1.0F / (float)kTwoPi); // random, stable
 				const float embed =
-				  (p.part == 0) ? (0.05F + 0.20F * bearing01)
-				  : (p.part == 1) ? (0.42F + 0.18F * bearing01)
-				                  : (0.60F + 0.25F * bearing01);
+				  (p.part == 0) ? (0.05F + 0.30F * depth01)
+				  : (p.part == 1) ? (0.30F + 0.25F * depth01)
+				                  : (0.45F + 0.40F * depth01);
 				const Vector4 seat = orientation *
 				                     MakeVector4(local.x * kBossRadius * embed,
 				                                 local.y * kBossRadius * embed,
