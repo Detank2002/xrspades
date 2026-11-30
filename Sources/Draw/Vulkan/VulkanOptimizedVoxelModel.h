@@ -141,10 +141,6 @@ namespace spades {
 			std::vector<uint16_t> bmpIndex; // bmp id for vertex (not index)
 			std::vector<Bitmap*> bmps;
 			unsigned int numIndices;
-			// The full mesh's indices come first; a half-resolution one for
-			// models drawn small may follow in the same buffers (BuildLod)
-			unsigned int fullIndexCount = 0;
-			unsigned int lodFirstIndex = 0, lodIndexCount = 0;
 
 			Vector3 origin;
 			float radius;
@@ -154,10 +150,7 @@ namespace spades {
 
 			uint8_t calcAOID(VoxelModel*, int x, int y, int z,
 			                 int ux, int uy, int uz, int vx, int vy, int vz);
-			void BuildVertices(VoxelModel*, int scale);
-			void BuildLod(VoxelModel*);
-			/** Whether an instance with this matrix is drawn from the coarse mesh. */
-			bool UseLod(const Matrix4& matrix) const;
+			void BuildVertices(VoxelModel*);
 			void GenerateTexture();
 			static void CreatePipeline(VulkanRenderer& renderer, VkRenderPass renderPass);
 			static void CreateShadowPipeline(VulkanRenderer& renderer, VkRenderPass shadowRenderPass);

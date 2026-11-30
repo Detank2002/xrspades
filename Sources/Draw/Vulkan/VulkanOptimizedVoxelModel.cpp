@@ -48,10 +48,6 @@
 // Models that cannot reach a shadow cascade are left out of it (1), or every
 // model is drawn into all three (0), as it was.
 DEFINE_SPADES_SETTING(r_modelShadowCull, "1");
-// A model drawn so small that one of its voxels covers fewer pixels than this
-// (on the render target's height) is drawn from its half-resolution mesh, one
-// cell for each 2x2x2 voxels; 0 always draws the full one.
-DEFINE_SPADES_SETTING(r_modelLodPixels, "2");
 
 namespace spades {
 	namespace draw {
@@ -129,9 +125,7 @@ namespace spades {
 			// Increment reference count for shared pipeline
 			pipelineRefCount++;
 
-			BuildVertices(m, 1);
-			fullIndexCount = (unsigned int)indices.size();
-			BuildLod(m);
+			BuildVertices(m);
 
 			// Create vertex buffer
 			if (!vertices.empty()) {
@@ -179,7 +173,7 @@ namespace spades {
 			boundingBox.max = maxPos;
 
 			// Clean up CPU-side data
-			numIndices = fullIndexCount;
+			numIndices = (unsigned int)indices.size();
 			std::vector<Vertex>().swap(vertices);
 			std::vector<uint32_t>().swap(indices);
 		}
@@ -192,9 +186,6 @@ namespace spades {
 			std::swap(vertexBuffer, other.vertexBuffer);
 			std::swap(indexBuffer, other.indexBuffer);
 			std::swap(numIndices, other.numIndices);
-			std::swap(fullIndexCount, other.fullIndexCount);
-			std::swap(lodFirstIndex, other.lodFirstIndex);
-			std::swap(lodIndexCount, other.lodIndexCount);
 			std::swap(origin, other.origin);
 			std::swap(radius, other.radius);
 			std::swap(dimensions, other.dimensions);
@@ -270,7 +261,7 @@ namespace spades {
 			return (uint8_t)v;
 		}
 
-		void VulkanOptimizedVoxelModel::BuildVertices(VoxelModel* m, int scale) {
+		void VulkanOptimizedVoxelModel::BuildVertices(VoxelModel* m) {
 			SPADES_MARK_FUNCTION();
 
 			// Use vertex colors instead of textures for simplicity and performance
@@ -364,14 +355,6 @@ namespace spades {
 					uy = 1; vx = 1;
 				}
 
-				// A coarse mesh's cells are `scale` voxels on a side, in the
-				// full model's own units
-				for (int i = 0; i < 4; i++) {
-					v[i].x = (uint16_t)(v[i].x * scale);
-					v[i].y = (uint16_t)(v[i].y * scale);
-					v[i].z = (uint16_t)(v[i].z * scale);
-				}
-
 				uint8_t aoID = calcAOID(m, aoSampleX, aoSampleY, aoSampleZ,
 				                        ux, uy, uz, vx, vy, vz);
 				uint8_t aoTexX = static_cast<uint8_t>((aoID & 15) * 16);
@@ -414,74 +397,6 @@ namespace spades {
 					}
 				}
 			}
-		}
-
-		void VulkanOptimizedVoxelModel::BuildLod(VoxelModel* m) {
-			SPADES_MARK_FUNCTION();
-			lodFirstIndex = lodIndexCount = 0;
-			// Small models cost little whatever their size on screen
-			if (fullIndexCount < 1200)
-				return;
-
-			const int w = (m->GetWidth() + 1) / 2, h = (m->GetHeight() + 1) / 2,
-			          d = (m->GetDepth() + 1) / 2;
-			Handle<VoxelModel> coarse = Handle<VoxelModel>::New(w, h, d);
-			for (int x = 0; x < w; x++)
-				for (int y = 0; y < h; y++)
-					for (int z = 0; z < d; z++) {
-						// Solid if any of its voxels is, so nothing thin goes
-						// missing; the colour is theirs averaged, the material
-						// the first one's
-						int n = 0, r = 0, g = 0, b = 0;
-						uint32_t material = 0;
-						for (int i = 0; i < 8; i++) {
-							const int fx = x * 2 + (i & 1), fy = y * 2 + ((i >> 1) & 1),
-							          fz = z * 2 + (i >> 2);
-							if (!m->IsSolid(fx, fy, fz))
-								continue;
-							const uint32_t c = m->GetColor(fx, fy, fz);
-							if (n == 0)
-								material = c & 0xFF000000U;
-							r += c & 0xFF;
-							g += (c >> 8) & 0xFF;
-							b += (c >> 16) & 0xFF;
-							n++;
-						}
-						if (n > 0)
-							coarse->SetSolid(x, y, z,
-							                 material | (uint32_t)(r / n) |
-							                   ((uint32_t)(g / n) << 8) |
-							                   ((uint32_t)(b / n) << 16));
-					}
-
-			const size_t vertexCount = vertices.size();
-			BuildVertices(coarse.GetPointerOrNull(), 2);
-			const size_t lodCount = indices.size() - fullIndexCount;
-			// Not worth a second mesh unless it is well under the full one
-			if (lodCount * 10 > (size_t)fullIndexCount * 6) {
-				vertices.resize(vertexCount);
-				indices.resize(fullIndexCount);
-				return;
-			}
-			lodFirstIndex = fullIndexCount;
-			lodIndexCount = (unsigned int)lodCount;
-		}
-
-		bool VulkanOptimizedVoxelModel::UseLod(const Matrix4& matrix) const {
-			if (lodIndexCount == 0)
-				return false;
-			const float minPixels = (float)r_modelLodPixels;
-			if (minPixels <= 0.0F)
-				return false;
-			const client::SceneDefinition& def = renderer.GetSceneDef();
-			const float dist = (matrix.GetOrigin() - def.viewOrigin).GetLength();
-			const float tanHalf = tanf(def.fovY * 0.5F);
-			if (dist <= 0.0F || tanHalf <= 0.0F)
-				return false;
-			// A voxel's size in pixels: its world size over the view's height there
-			const float voxel = matrix.GetAxis(0).GetLength();
-			const float pixels = voxel * (float)renderer.GetRenderHeight() / (2.0F * dist * tanHalf);
-			return pixels < minPixels;
 		}
 
 		void VulkanOptimizedVoxelModel::Prerender(VkCommandBuffer commandBuffer,
@@ -560,12 +475,7 @@ namespace spades {
 				Matrix4 mvp = lightMatrix * param.matrix * originMatrix;
 				vkCmdPushConstants(commandBuffer, sharedPipeline.shadowMapPipelineLayout,
 				                   VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(Matrix4), &mvp);
-				// The shadow maps are coarser than the view, so what the view
-				// draws coarse they may too
-				if (UseLod(param.matrix))
-					vkCmdDrawIndexed(commandBuffer, lodIndexCount, 1, lodFirstIndex, 0, 0);
-				else
-					vkCmdDrawIndexed(commandBuffer, numIndices, 1, 0, 0, 0);
+				vkCmdDrawIndexed(commandBuffer, numIndices, 1, 0, 0, 0);
 			}
 		}
 
@@ -915,12 +825,7 @@ namespace spades {
 					vkCmdSetViewport(commandBuffer, 0, 1, &vp);
 				}
 
-				// The depth pre-pass and the lit pass decide alike, so they
-				// draw the very same fragments
-				if (!param.depthHack && UseLod(param.matrix))
-					vkCmdDrawIndexed(commandBuffer, lodIndexCount, 1, lodFirstIndex, 0, 0);
-				else
-					vkCmdDrawIndexed(commandBuffer, numIndices, 1, 0, 0, 0);
+				vkCmdDrawIndexed(commandBuffer, numIndices, 1, 0, 0, 0);
 
 				if (param.depthHack) {
 					VkViewport vp{0.0f, (float)rh, (float)rw, -(float)rh, 0.0f, 1.0f};
