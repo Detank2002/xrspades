@@ -118,7 +118,8 @@ namespace spades {
 		// that begins inside a ball meets it where it begins.
 		bool BossEntity::SegmentMeetsBoss(const Vector3& from,
 		                                  const Vector3& to,
-		                                  Vector3& outAt) {
+		                                  Vector3& outAt,
+		                                  Vector3* outNormal) {
 			const Vector3 step = to - from;
 			const float len = step.GetLength();
 			if (len < 0.001F)
