@@ -33,6 +33,7 @@
 #include "Client.h"
 #include "GameConstants.h"
 #include "GameMap.h"
+#include "IAudioDevice.h"
 #include "IModel.h"
 #include "IRenderer.h"
 #include "NetProtocol.h"
@@ -53,6 +54,9 @@ DEFINE_SPADES_SETTING(cg_bossRagAmp, "0.55"); // the wobble's swing, radians
 DEFINE_SPADES_SETTING(cg_bossRagFreq, "2.6"); // the wobble's pace, rad/s
 DEFINE_SPADES_SETTING(cg_bossBlood, "1"); // 1 = blood pours out as it rolls
 DEFINE_SPADES_SETTING(cg_bossBloodRate, "80"); // drops per second it rolls
+DEFINE_SPADES_SETTING(cg_bossHurtBlood, "1"); // 1 = the hits gush at the ball
+DEFINE_SPADES_SETTING(cg_bossHurtBloodPerHp, "0.25"); // drops per point of hurt
+DEFINE_SPADES_SETTING(cg_bossAmbient, "1"); // 1 = the ball hums its own loops
 DEFINE_SPADES_SETTING(cg_bossXray, "1"); // 1 = the silhouette shows through walls
 SPADES_SETTING(cg_particles); // the game's own particle gate, shared
 SPADES_SETTING(cg_bodyBurstGore); // the gore gate the players' deaths wear
@@ -60,6 +64,23 @@ SPADES_SETTING(cg_damageIndicators); // the numbers, shared with the players'
 // ==========================================================================
 
 namespace spades {
+
+	// the ambient loops and the hurt gush, the file's own private words
+	namespace {
+		// the two loops' own lengths: the samples pace the clock that
+		// says them again - boss1 walks at 0.8 s, boss2 burns at 1.0 s
+		constexpr float kAmbientCalm = 0.8F;
+		constexpr float kAmbientFury = 1.0F;
+		// heard across a yard the way a big thing is: farther than the
+		// game's own one block, nearer than the fog
+		constexpr float kAmbientRefDist = 12.0F;
+		// a rocket's whole word still fits in one gush
+		constexpr int kHurtBloodMax = 48;
+		// the loops' own files, guarded: absent means silence, never a
+		// crash - the burst sounds' own discipline
+		const char* const kCalmLoopFile = "Sounds/Boss/Boss1.wav";
+		const char* const kFuryLoopFile = "Sounds/Boss/Boss2.wav";
+	}
 
 	namespace client {
 
@@ -182,6 +203,7 @@ namespace spades {
 			hp = b.hp;
 			hp_max = b.hp_max;
 			chase = b.chase;
+			fury = b.fury;
 			target = MakeVector3(b.x, b.y, b.z);
 			moveYaw = b.yaw;
 			omega = b.omega;
@@ -194,10 +216,17 @@ namespace spades {
 		}
 
 		void BossEntity::ApplyMove(const ServerBossMove &m) {
+			// the hurt its own word, at every standing eye: the health
+			// fell between two words of the wire, and by how much it
+			// fell the gush is sized - the shooter's number is the
+			// shooter's own; this is the whole world's blood
+			if (positioned && m.hp < hp)
+				SpawnHurtBlood(static_cast<int>(hp) - m.hp);
 			target = MakeVector3(m.x, m.y, m.z);
 			moveYaw = m.yaw;
 			omega = m.omega;
 			chase = m.chase;
+			fury = m.fury;
 			hp = m.hp;
 			if (!positioned) {
 				position = target;
@@ -314,7 +343,12 @@ namespace spades {
 					          ((float)kTwoPi / 128.0F) -
 					        (float)kPi;
 					b.omega = static_cast<float>(roll_pack) / 32.0F;
-					b.chase = (r.ReadByte() & 1) != 0;
+					// the chase byte is a flag word: bit 0 the hunt, bit 1
+					// the fury - an old server says only the hunt
+					const std::uint8_t flags_b =
+					  static_cast<std::uint8_t>(r.ReadByte());
+					b.chase = (flags_b & 1) != 0;
+					b.fury = (flags_b & 2) != 0;
 					b.hp = static_cast<std::uint16_t>(r.ReadShort());
 					b.hp_max = static_cast<std::uint16_t>(r.ReadShort());
 					const int pcount = r.ReadByte();
@@ -380,7 +414,10 @@ namespace spades {
 					          ((float)kTwoPi / 128.0F) -
 					        (float)kPi;
 					m.omega = static_cast<float>(roll_pack) / 32.0F;
-					m.chase = (r.ReadByte() & 1) != 0;
+					const std::uint8_t flags_m =
+					  static_cast<std::uint8_t>(r.ReadByte());
+					m.chase = (flags_m & 1) != 0;
+					m.fury = (flags_m & 2) != 0;
 					m.hp = static_cast<std::uint16_t>(r.ReadShort());
 					list.push_back(m);
 				}
@@ -508,6 +545,14 @@ namespace spades {
 			} else {
 				bloodCarry = 0.0F;
 			}
+
+			// the ball's own voice, boss1 while it walks and boss2 in
+			// the fury: the sample's own length is the loop, for the
+			// audio device has no word for one
+			if ((float)cg_bossAmbient && !client.IsMuted())
+				UpdateAmbient(dt);
+			else
+				ambientTimer = 0.0F;
 			return true;
 		}
 
@@ -532,6 +577,77 @@ namespace spades {
 			ent->SetLifeTime(3.0F, 0.0F, 1.0F);
 			ent->SetBlockHitAction(BlockHitAction::BounceWeak);
 			client.AddLocalEntity(std::move(ent));
+		}
+
+		void BossEntity::SpawnHurtBlood(int drop) {
+			// the hurt said in blood, sized by the drop: every standing
+			// eye sees it, the same dark red the trail pours, flung every
+			// way at once the way the burst's own gore does. A hit at all
+			// is three drops, a rocket's whole word still fits
+			if (!(float)cg_bossHurtBlood || !(float)cg_particles)
+				return;
+			World *world = client.GetWorld();
+			if (!world)
+				return;
+			const Handle<GameMap>& map = world->GetMap();
+			if (!map || (client.GetLastSceneDef().viewOrigin -
+			             position).GetSquaredLength2D() >
+			             FOG_DISTANCE_SQ)
+				return;
+			int count = static_cast<int>(
+			  static_cast<float>(drop) * (float)cg_bossHurtBloodPerHp);
+			if (count < 3)
+				count = 3;
+			if (count > kHurtBloodMax)
+				count = kHurtBloodMax;
+			Handle<IImage> img =
+			  client.GetRenderer().RegisterWhiteImage();
+			uint32_t col = IntVectorToColor(MakeIntVector3(127, 0, 0));
+			col = map->GetColorJit(col);
+			const Vector4 color =
+			  ConvertColorRGBA(IntVectorFromColor(col));
+			for (int i = 0; i < count; ++i) {
+				auto ent =
+				  stmp::make_unique<ParticleSpriteEntity>(client, img,
+				                                       color);
+				ent->SetTrajectory(position,
+				                   (RandomVector() +
+				                    MakeVector3(0, 0, -0.5F)) * 9.0F);
+				ent->SetRadius(0.5F);
+				ent->SetLifeTime(3.0F, 0.0F, 1.0F);
+				ent->SetBlockHitAction(BlockHitAction::BounceWeak);
+				client.AddLocalEntity(std::move(ent));
+			}
+		}
+
+		void BossEntity::UpdateAmbient(float dt) {
+			// no loop word in the audio device: the clock says the sample
+			// again every length of its own, boss1 walking, boss2 burning.
+			// The files are the console's own mercy: absent means
+			// silence, never the game down
+			ambientTimer -= dt;
+			if (ambientTimer > 0.0F)
+				return;
+			ambientTimer += fury ? kAmbientFury : kAmbientCalm;
+			if (!ambientTried) {
+				ambientTried = true;
+				try {
+					calmLoop =
+					  client.GetAudioDevice().RegisterSound(kCalmLoopFile);
+					furyLoop =
+					  client.GetAudioDevice().RegisterSound(kFuryLoopFile);
+				} catch (...) {
+					// the samples not installed: the ball rolls in silence
+				}
+			}
+			Handle<IAudioChunk> chunk = fury ? furyLoop : calmLoop;
+			if (!chunk)
+				return;
+			AudioParam param;
+			param.volume = 1.0F;
+			param.referenceDistance = kAmbientRefDist;
+			client.GetAudioDevice().Play(chunk.GetPointerOrNull(),
+			                             position, param);
 		}
 
 		// The one place the ball's composition is said: one piece's

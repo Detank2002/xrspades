@@ -619,7 +619,12 @@ std::vector<BossState> BossWorld::wire_state() const {
         if (roll < 0) roll = 0;
         if (roll > 255) roll = 255;
         s.roll_pack = static_cast<uint8_t>(roll);
-        s.chase = b.chase ? 1 : 0;
+        // the chase byte is a small flag word now: bit 0 the hunt, bit 1
+        // the fury - an old client reads only &1 and never knows the
+        // difference, a new one knows which loop to hum
+        s.chase = static_cast<std::uint8_t>((b.chase ? 1 : 0) |
+                                           (b.phase == Boss::Phase::Fury
+                                                ? 2 : 0));
         s.hp = b.hp > 65535 ? 65535 : (b.hp < 0 ? 0 : static_cast<uint16_t>(b.hp));
         s.hp_max = b.hp_max > 65535 ? 65535
                                   : (b.hp_max < 0 ? 0

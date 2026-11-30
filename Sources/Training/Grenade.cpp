@@ -141,7 +141,7 @@ float ball_hit(const std::vector<Ball>* balls, const Vec3& from,
 }  // namespace
 
 float blast_damage(const SolidMap* map, const Vec3& blast, const Vec3& who,
-                   float scale) {
+                   float scale, float radius_scale) {
     const float dx = who.x - blast.x;
     const float dy = who.y - blast.y;
     const float dz = who.z - blast.z;
@@ -149,7 +149,7 @@ float blast_damage(const SolidMap* map, const Vec3& blast, const Vec3& who,
     // is a box and not a sphere, so a man 15 blocks along each of the three
     // axes - 26 away in a straight line - still takes damage, and one 16
     // blocks along a single axis takes none.
-    const float cutoff = kBlastCutoff * scale;
+    const float cutoff = kBlastCutoff * scale * radius_scale;
     if (std::fabs(dx) >= cutoff) return 0.0f;
     if (std::fabs(dy) >= cutoff) return 0.0f;
     if (std::fabs(dz) >= cutoff) return 0.0f;

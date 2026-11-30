@@ -127,9 +127,12 @@ constexpr float kRocketRange = 300.0f;
 // 4096/d^2 with the line-of-sight gate, for any two points. `map` may be null,
 // in which case sight is assumed - callers that care pass a map. `scale`
 // stretches both the per-axis cutoff box and the damage constant: the rocket
-// burst pays 1.5, the hand grenade the stock 1.0.
+// burst pays 1.5, the hand grenade the stock 1.0. `radius_scale` shrinks the
+// reach alone, the cutoff box and nothing else - the rocket pays 0.5, so its
+// 1.5 hurt lands within a 12-block box instead of the 24 that fired on the
+// thrower's own toes from thirty blocks away.
 float blast_damage(const SolidMap* map, const Vec3& blast, const Vec3& who,
-                   float scale = 1.0f);
+                   float scale = 1.0f, float radius_scale = 1.0f);
 
 // The boss ball's own hide, offered to every flight this file simulates: a
 // sphere a projectile must not pass through. The caller builds the list from

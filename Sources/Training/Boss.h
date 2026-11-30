@@ -187,7 +187,7 @@ struct BossState {
     std::uint8_t z = 0;          // the centre, in quarters of a block
     std::uint8_t yaw_pack = 0;   // the bearing, 128 steps round from +Y
     std::uint8_t roll_pack = 0;  // the roll speed, 32ths of a radian a second
-    std::uint8_t chase = 0;      // 1 while it hunts a player
+    std::uint8_t chase = 0;      // bit 0: hunts a player; bit 1: the fury
     std::uint16_t hp = 0, hp_max = 0;
     std::vector<BossPieceState> pieces;  // the whole-truth packets only
 };

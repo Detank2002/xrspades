@@ -31,6 +31,7 @@ namespace spades {
 	namespace client {
 		class Client;
 		class GameMap;
+		class IAudioChunk;
 		class IModel;
 		class NetPacketReader;
 
@@ -65,6 +66,7 @@ namespace spades {
 			float yaw = 0.0F;    // the bearing, radians, 0 = +Y
 			float omega = 0.0F;  // the roll speed, rad/s
 			bool chase = false;
+			bool fury = false;  // bit 1 of the chase byte: the fury phase
 			std::uint16_t hp = 0, hp_max = 0;
 			std::vector<ServerBossPiece> pieces;
 		};
@@ -78,6 +80,7 @@ namespace spades {
 			float omega = 0.0F;
 			bool chase = false;
 			std::uint16_t hp = 0;
+			bool fury = false;
 		};
 
 		// The module's own words on the Smoke channel: the client half of
@@ -147,9 +150,17 @@ namespace spades {
 			// the blood trail's own change counter: whole drops out
 			// of a fractional rate, so the pour never stutters
 			float bloodCarry = 0.0F;
+			// the ambient loops: boss1 while it walks, boss2 while the fury
+			// burns; registered once, retrigged every sample its own
+			// length - the audio device has no word for a loop, so the
+			// clock says the sample again
+			float ambientTimer = 0.0F;
+			bool ambientTried = false;  // registered, or found absent
+			Handle<IAudioChunk> calmLoop, furyLoop;
 
 			bool chase = false;
 			std::uint16_t hp = 0, hp_max = 0;
+			bool fury = false;  // the wire says the fury, the loop hums it
 			std::vector<ServerBossPiece> pieces;
 
 			bool dead = false;  // the wire took it down: swept by Update
@@ -208,6 +219,14 @@ namespace spades {
 			 * the game's own gore particle look. */
 			void SpawnBlood(GameMap& map);
 			/** The whole of one ball: the pieces it hangs on, its
+			/** The hurt its own gush: `drop` health lost in one word
+			 *  of the wire, said at once in blood, the more the
+			 *  harder the hit. */
+			void SpawnHurtBlood(int drop);
+			/** The ball its own voice, boss1 walking and boss2 in the
+			 *  fury: retrigged from Update, for the audio device has
+			 *  no word for a loop. */
+			void UpdateAmbient(float dt);
 			 * health, and - the first word it ever gets - its seat. */
 			void ApplyFull(const ServerBoss &b);
 			/** The ball between the wholes: the eased-to centre, the

@@ -7462,13 +7462,17 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         const Vec3& pos = g.pos;
         if (pos.x < 0 || pos.x > 512 || pos.y < 0 || pos.y > 512 || pos.z < 0 || pos.z > 63) return;
         // The rocket's burst pays one and a half times the grenade's:
-        // the hurt on the people and the bite in the blocks both.
+        // the hurt on the people and the bite in the blocks both. Its
+        // reach, though, is the grenade's own halved: the 1.5 hurt
+        // lands inside a 12-block box, not the 24 that let a rocket
+        // fired thirty blocks off reach back and eat its own thrower.
         const float scale = g.rocket ? 1.5f : 1.0f;
+        const float reach_scale = g.rocket ? 0.5f : 1.0f;
         for (auto& pp : players) {
             if (!pp || !pp->alive) continue;
             if (pp.get() != owner && pp->team == owner->team) continue;
             const float dmg = nade::blast_damage(&phys_map, pos, pp->body.pos,
-                                                 scale);
+                                                 scale, reach_scale);
             if (static_cast<int>(dmg) <= 0) continue;
             set_hp(*pp, pp->hp - static_cast<int>(dmg), owner, kGrenadeKill, &pos);
         }
@@ -7478,7 +7482,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         for (const boss::Boss& b : bosses.bosses) {
             if (!b.alive) continue;
             const float dmg =
-                nade::blast_damage(&phys_map, pos, b.pos, scale);
+                nade::blast_damage(&phys_map, pos, b.pos, scale, reach_scale);
             if (static_cast<int>(dmg) <= 0) continue;
             bosses.hurt(b.id, static_cast<int>(dmg), world_time, &pos);
             // The thrower's own number, the guns' own honesty: the
