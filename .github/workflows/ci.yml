@@ -15,6 +15,11 @@ on:
         type: string
         required: false
         default: ""
+      skip_macos_arm64:
+        description: "Leave out the Apple Silicon build (a beta, when GitHub has no arm64 Mac free)"
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   guard:
@@ -168,6 +173,8 @@ jobs:
             triplet: arm64-osx
             arch: arm64
             artifact: XRSpades-macos-arm64
+        exclude:
+          - name: ${{ inputs.skip_macos_arm64 && 'Apple Silicon' || 'none' }}
     runs-on: ${{ matrix.runner }}
     env:
       MACOSX_DEPLOYMENT_TARGET: "12.0"

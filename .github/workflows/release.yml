@@ -13,6 +13,11 @@ on:
       version:
         description: "Release tag, e.g. v0.3.0, or v0.3.0-beta.1 for a beta (a pre-release)"
         required: true
+      skip_macos_arm64:
+        description: "Beta only: publish without the Apple Silicon package (when GitHub has no arm64 Mac free)"
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   check:
@@ -25,7 +30,12 @@ jobs:
       - name: Check
         env:
           VERSION: ${{ inputs.version }}
+          SKIP_ARM64: ${{ inputs.skip_macos_arm64 }}
         run: |
+          if [ "$SKIP_ARM64" = "true" ] && [[ "$VERSION" != *-beta.* ]]; then
+            echo "::error::only a beta may leave out the Apple Silicon package"
+            exit 1
+          fi
           if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]]; then
             echo "::error::the version must look like v0.3.0 or v0.3.0-beta.1, not '$VERSION'"
             exit 1
@@ -69,6 +79,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       version: ${{ inputs.version }}
+      skip_macos_arm64: ${{ inputs.skip_macos_arm64 }}
     secrets: inherit
 
   publish:
@@ -143,7 +154,9 @@ jobs:
           done < artifacts.tsv
           list+="The **ZeroSpadesX-${VERSION}-...** files are the same packages, for ZeroSpades X's self-updater: XRSpades was called ZeroSpades X."$'\n'
 
-          for want in windows-x64 windows-x86 macos-arm64 macos-intel linux-x64 linux-nix; do
+          wanted="windows-x64 windows-x86 macos-arm64 macos-intel linux-x64 linux-nix"
+          [ "${{ inputs.skip_macos_arm64 }}" = "true" ] && wanted="${wanted/macos-arm64 /}"
+          for want in $wanted; do
             [ -f "release-assets/XRSpades-${VERSION}-${want}.zip" ] || { echo "::error::no ${want} package"; exit 1; }
             [ -f "release-assets/ZeroSpadesX-${VERSION}-${want}.zip" ] || { echo "::error::no ${want} package under its old name"; exit 1; }
           done
