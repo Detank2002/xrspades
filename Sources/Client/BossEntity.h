@@ -160,6 +160,14 @@ namespace spades {
 			static void ApplyServerBossMoves(Client &client,
 			                                 std::vector<ServerBossMove> list);
 
+			/** The ball's own hide, offered to anything that flies:
+			 * whether the segment from `from` to `to` meets a
+			 * standing ball, and where it first crosses its skin.
+			 * @return false when no ball stands in the way. */
+			static bool SegmentMeetsBoss(const Vector3& from,
+			                             const Vector3& to,
+			                             Vector3& outAt);
+
 			/** @return false when the entity should be removed. */
 			bool Update(float dt) override;
 			void Render3D() override;

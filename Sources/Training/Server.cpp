@@ -8289,7 +8289,35 @@ struct Server::Impl : public boss::Host {
                                        + vel.z * vel.z);
             if (len < 0.01f) return;
             const Vec3 dir{vel.x / len, vel.y / len, vel.z / len};
-            const nade::RocketImpact at = nade::rocket_impact(&phys_map, pos, dir);
+            nade::RocketImpact at = nade::rocket_impact(&phys_map, pos, dir);
+            // The ball's hide stands in the rocket's way too: the
+            // map's word is kept only when no sphere is met sooner.
+            // The flight bows a hair (0.138 b/s^2 against 60 b/s),
+            // so the straight ray says the meeting well enough for a
+            // ball this size; a wall before the ball already owns
+            // at.t and keeps its word. The burst lands on the skin
+            // it met, and the blast behind pays the ball its share
+            // like any walker's.
+            for (const boss::Boss& b : bosses.bosses) {
+                if (!b.alive) continue;
+                const float ox = b.pos.x - pos.x;
+                const float oy = b.pos.y - pos.y;
+                const float oz = b.pos.z - pos.z;
+                const float proj = ox * dir.x + oy * dir.y + oz * dir.z;
+                if (proj <= 0.0f) continue;   // behind the tube
+                const float miss2 =
+                    ox * ox + oy * oy + oz * oz - proj * proj;
+                const float r2 = boss::kRadius * boss::kRadius;
+                if (miss2 > r2) continue;
+                const float skin = proj - std::sqrt(r2 - miss2);
+                const float thit = skin / nade::kRocketSpeed;
+                if (thit < at.t) {
+                    at.pos = Vec3{pos.x + dir.x * skin,
+                                  pos.y + dir.y * skin,
+                                  pos.z + dir.z * skin};
+                    at.t = thit;
+                }
+            }
             grenades.push_back(Grenade{p.id, p.team, at.pos,
                                        world_time + at.t, false, true});
             ByteWriter bw;

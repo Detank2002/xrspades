@@ -111,6 +111,55 @@ namespace spades {
 			return nullptr;
 		}
 
+		// the ball's hide, said to anything that flies: the first
+		// skin the segment crosses, the way the server's own rocket
+		// word reads it (the same radius, the same centre the eye
+		// follows, eased toward the wire's last word). A segment
+		// that begins inside a ball meets it where it begins.
+		bool BossEntity::SegmentMeetsBoss(const Vector3& from,
+		                                  const Vector3& to,
+		                                  Vector3& outAt) {
+			const Vector3 step = to - from;
+			const float len = step.GetLength();
+			if (len < 0.001F)
+				return false;
+			const Vector3 dir = step / len;
+
+			float best = -1.0F;  // the nearest skin, along the segment
+			bool met = false;
+			for (BossEntity *b : s_serverBosses) {
+				const Vector3 oc = b->position - from;
+				const float proj = oc.x * dir.x + oc.y * dir.y +
+				                   oc.z * dir.z;
+				float t;
+				if (proj <= 0.0F) {
+					// the centre behind the start: only a start
+					// already inside the ball meets it
+					if (oc.GetSquaredLength() >
+					    kBossRadius * kBossRadius)
+						continue;
+					t = 0.0F;
+				} else {
+					const float miss2 = oc.GetSquaredLength() -
+					                   proj * proj;
+					const float r2 = kBossRadius * kBossRadius;
+					if (miss2 > r2)
+						continue;
+					t = proj - std::sqrt(r2 - miss2);
+					if (t > len)
+						continue;  // met past the segment's end
+				}
+				if (!met || t < best) {
+					best = t;
+					met = true;
+				}
+			}
+			if (!met)
+				return false;
+			outAt = from + dir * best;
+			return true;
+		}
+
 		void BossEntity::ApplyFull(const ServerBoss &b) {
 			pieces = b.pieces;
 			hp = b.hp;
