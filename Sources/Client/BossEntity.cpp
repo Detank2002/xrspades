@@ -29,6 +29,7 @@
 #include <string>
 #include <vector>
 
+#include "BossBurstEntity.h"
 #include "Client.h"
 #include "GameConstants.h"
 #include "GameMap.h"
@@ -53,6 +54,7 @@ DEFINE_SPADES_SETTING(cg_bossBlood, "1"); // 1 = blood pours out as it rolls
 DEFINE_SPADES_SETTING(cg_bossBloodRate, "80"); // drops per second it rolls
 DEFINE_SPADES_SETTING(cg_bossXray, "1"); // 1 = the silhouette shows through walls
 SPADES_SETTING(cg_particles); // the game's own particle gate, shared
+SPADES_SETTING(cg_bodyBurstGore); // the gore gate the players' deaths wear
 SPADES_SETTING(cg_damageIndicators); // the numbers, shared with the players'
 // ==========================================================================
 
@@ -211,10 +213,11 @@ namespace spades {
 				return;
 
 			if (!(float)cg_bossServer) {
-				// the player asked for no balls: every one comes down
+				// the player asked for no balls: every one comes
+				// down - quietly, the console's own mercy
 				std::vector<BossEntity *> live(s_serverBosses);
 				for (BossEntity *b : live)
-					b->MarkDead();
+					b->MarkDead(true);
 				return;
 			}
 
@@ -305,8 +308,14 @@ namespace spades {
 		}
 
 		bool BossEntity::Update(float dt) {
-			if (dead)
+			if (dead) {
+				// The wire took it down: the ball's own death, said
+				// at once - unless the console asked the balls away,
+				// which is a mercy and not a death.
+				if (!hushed)
+					Burst();
 				return false;
+			}
 
 			// the clock the limbs' ragdoll wobble swings on
 			age += dt;
@@ -384,157 +393,200 @@ namespace spades {
 			client.AddLocalEntity(std::move(ent));
 		}
 
+		// The one place the ball's composition is said: one piece's
+		// whole drawn frame - seat, tilt, ragdoll swing, scale - and
+		// the outward way it points. Render3D draws it and Burst
+		// flies it, the same word both times, so the ball's death
+		// reads as it coming apart where the eye last saw it, and
+		// not as an explosion at its centre.
+		bool BossEntity::PieceFrame(const ServerBossPiece &p,
+		                            Handle<IModel> &outModel,
+		                            Matrix4 &outMat,
+		                            Vector3 &outOutward) const {
+			if (!p.alive)
+				return false;
+			if (p.variant >= 9 || p.part >= 6)
+				return false;
+			const Handle<IModel> &model = models[p.variant][p.part];
+			if (!model)
+				return false; // the file was absent: no piece there
+
+			// the piece's own bearing on the ball, turned by the roll
+			// the client has kept: a direction in the ball's frame.
+			// Theta counts from +Y toward +X (azimuth), phi is the
+			// latitude, positive up (z down), so the direction is
+			// the horizontal (sin theta, cos theta) cos phi, lifted
+			// by -sin phi on z. The old line swapped the factors
+			// (x = cos theta sin theta): no direction could ever
+			// carry a strong x, and every bearing near a quarter
+			// turn collapsed onto the poles - the whole composition
+			// crushed into the one great circle of the Y-Z plane,
+			// the ring the eye could not stop seeing, whatever the
+			// depths did
+			const float ct = std::cos(p.theta), st = std::sin(p.theta);
+			const float cp = std::cos(p.phi), sp = std::sin(p.phi);
+			const Vector3 local(st * cp, ct * cp, -sp);
+			const Vector4 turned = orientation *
+			                       MakeVector4(local.x, local.y, local.z,
+			                                   0.0F);
+			Vector3 outward(turned.x, turned.y, turned.z);
+			const float len = outward.GetLength();
+			if (len < 0.001F)
+				return false;
+			outward = outward / len;
+
+			// how deep the part sits into the ball, as a share of
+			// the radius: the torsos sink to the very core, the
+			// heads sit half-buried in that mass with their faces
+			// out, the limbs root inside it and reach past its
+			// surface - the parts clip through their neighbours,
+			// packed the way a ball that rolled itself together
+			// would look.
+			//
+			// The share is drawn from the piece's own wire-said
+			// orient, which the server throws at random, NEVER
+			// from its bearing: a depth that rides the bearing
+			// sweeps once round the ball, and every part of a
+			// kind then lies on its own spiral ramp, the classes
+			// spaced apart like three coiled shells - the very
+			// spiral the first look threw out. The orient is
+			// uncorrelated with the place on the ball, so the
+			// depths scatter; and the classes' own bands overlap
+			// (torsos 0.05-0.35, heads 0.30-0.55, limbs
+			// 0.30-0.60), so no class rides its own shell:
+			// one shapeless connected mass, torsos and heads
+			// and limbs all through one another - the limbs
+			// pulled in deep, their roots buried in the
+			// middle of it, no free-floating ends
+			const float depth01 =
+			  p.orient * (1.0F / (float)kTwoPi); // random, stable
+			const float embed =
+			  (p.part == 0) ? (0.05F + 0.30F * depth01)
+			  : (p.part == 1) ? (0.30F + 0.25F * depth01)
+			                  : (0.30F + 0.30F * depth01);
+			const Vector4 seat = orientation *
+			                     MakeVector4(local.x * kBossRadius * embed,
+			                                 local.y * kBossRadius * embed,
+			                                 local.z * kBossRadius * embed,
+			                                 0.0F);
+			const Vector3 at = position +
+			                   MakeVector3(seat.x, seat.y, seat.z);
+
+			// the piece stands on the ball's surface pointing out:
+			// its model's up (the renderer's own +Z, the axis the
+			// turret's FromAxis maps upright) along `outward`, and
+			// any tangent for the other two axes
+			Vector3 right = Vector3::Cross(MakeVector3(0.0F, 0.0F, 1.0F),
+			                                outward);
+			if (right.GetSquaredLength() < 0.001F)
+				right = MakeVector3(1.0F, 0.0F, 0.0F); // a pole: any
+			right = right.Normalize();                 // tangent serves
+			const Vector3 fwd = Vector3::Cross(outward, right).Normalize();
+
+			// pivoted on the model's own centre, so every part hangs
+			// by its middle rather than by its feet
+			const AABB3 bb = model->GetBoundingBox();
+			const Vector3 centre = (bb.min + bb.max) * 0.5F;
+			const float scale = (float)cg_bossScale;
+
+			Matrix4 mat;
+			if (p.part == 1) {
+				// a head: sunk in the mass, its FACE turned out.
+				// The face is the kv6's own +Y side (the eyes sit
+				// at y = max, the mouth below them), the crown its
+				// -Z, so the frame maps local Y -> outward and
+				// local Z -> the tangent that runs down the ball,
+				// the same handedness as every other piece's
+				// frame. No own tilt: the face stays turned out.
+				Vector3 up = MakeVector3(0.0F, 0.0F, -1.0F) +
+				             outward * outward.z; // z down: project
+				if (up.GetSquaredLength() < 0.001F)
+					up = MakeVector3(0.0F, 1.0F, 0.0F); // a pole:
+				up = up.Normalize();                  // any serves
+				const Vector3 down = -up;
+				mat = Matrix4::FromAxis(Vector3::Cross(outward, down),
+				                        outward, down, at) *
+				      Matrix4::Scale(scale) *
+				      Matrix4::Translate(-centre);
+			} else {
+				// every other piece: tilted by its own wire-said
+				// orient round its outward axis, so the parts lie
+				// on the ball at every angle
+				mat = Matrix4::FromAxis(right, fwd, outward, at) *
+				      Matrix4::Rotate(MakeVector3(0.0F, 0.0F, 1.0F),
+				                      p.orient) *
+				      Matrix4::Scale(scale) *
+				      Matrix4::Translate(-centre);
+
+				if (p.part >= 2 && (float)cg_bossRagdoll) {
+					// a limb: rooted deep in the mass, its free
+					// end swinging like a ragdoll's - TWO swings
+					// on the two tangents through its root, each
+					// on its own pace and phase (a slower one on
+					// the other axis), so the free end draws a
+					// ragged loop rather than a metronome's
+					// tick; each piece on its own phase, left
+					// and right on their own axes
+					const float halfLen =
+					  (bb.max.z - bb.min.z) * 0.5F * scale;
+					const Vector3 root = at - outward * halfLen;
+					const float phase = p.theta * 7.0F + p.orient;
+					const float amp = (float)cg_bossRagAmp;
+					const float pace = (float)cg_bossRagFreq;
+					const float sway =
+					  std::sin(age * pace + phase) * amp;
+					const float sway2 =
+					  std::sin(age * (pace * 0.83F) +
+					           phase * 1.7F + 2.1F) *
+					  amp * 0.6F;
+					const Vector3 &ragAxis =
+					  (p.part & 1) ? fwd : right;
+					const Vector3 &ragAxis2 =
+					  (p.part & 1) ? right : fwd;
+					mat = Matrix4::Translate(root) *
+					      Matrix4::Rotate(ragAxis2, sway2) *
+					      Matrix4::Rotate(ragAxis, sway) *
+					      Matrix4::Translate(-root) * mat;
+				}
+			}
+			outMat = mat;
+			outOutward = outward;
+			outModel = model;
+			return true;
+		}
+
+		// The ball's own death, said at once: every piece it hung on
+		// blown the way it pointed out, from where the eye last saw
+		// it, and the chunks of the mass between them - the body
+		// burst's own physics worn by the boss (BossBurstEntity),
+		// gated by the same gore word the players' deaths wear.
+		void BossEntity::Burst() {
+			if (!(bool)cg_bodyBurstGore)
+				return;
+			std::vector<BossBurstEntity::PieceSpec> specs;
+			specs.reserve(pieces.size());
+			for (const ServerBossPiece &p : pieces) {
+				BossBurstEntity::PieceSpec s;
+				if (!PieceFrame(p, s.model, s.matrix, s.outward))
+					continue;
+				s.scale = (float)cg_bossScale;
+				specs.push_back(std::move(s));
+			}
+			client.AddLocalEntity(
+			  stmp::make_unique<BossBurstEntity>(client, position,
+			                                      std::move(specs)));
+		}
+
 		void BossEntity::Render3D() {
 			SPADES_MARK_FUNCTION();
 			auto *r = &client.GetRenderer();
-			const float scale = (float)cg_bossScale;
 
 			for (const ServerBossPiece &p : pieces) {
-				if (!p.alive)
-					continue;
-				if (p.variant >= 9 || p.part >= 6)
-					continue;
-				Handle<IModel> &model = models[p.variant][p.part];
-				if (!model)
-					continue; // the file was absent: no piece there
-
-				// the piece's own bearing on the ball, turned by the roll
-				// the client has kept: a direction in the ball's frame.
-				// Theta counts from +Y toward +X (azimuth), phi is the
-				// latitude, positive up (z down), so the direction is
-				// the horizontal (sin theta, cos theta) cos phi, lifted
-				// by -sin phi on z. The old line swapped the factors
-				// (x = cos theta sin theta): no direction could ever
-				// carry a strong x, and every bearing near a quarter
-				// turn collapsed onto the poles - the whole composition
-				// crushed into the one great circle of the Y-Z plane,
-				// the ring the eye could not stop seeing, whatever the
-				// depths did
-				const float ct = std::cos(p.theta), st = std::sin(p.theta);
-				const float cp = std::cos(p.phi), sp = std::sin(p.phi);
-				const Vector3 local(st * cp, ct * cp, -sp);
-				const Vector4 turned = orientation *
-				                       MakeVector4(local.x, local.y, local.z,
-				                                   0.0F);
-				Vector3 outward(turned.x, turned.y, turned.z);
-				const float len = outward.GetLength();
-				if (len < 0.001F)
-					continue;
-				outward = outward / len;
-
-				// how deep the part sits into the ball, as a share of
-				// the radius: the torsos sink to the very core, the
-				// heads sit half-buried in that mass with their faces
-				// out, the limbs root inside it and reach past its
-				// surface - the parts clip through their neighbours,
-				// packed the way a ball that rolled itself together
-				// would look.
-				//
-				// The share is drawn from the piece's own wire-said
-				// orient, which the server throws at random, NEVER
-				// from its bearing: a depth that rides the bearing
-				// sweeps once round the ball, and every part of a
-				// kind then lies on its own spiral ramp, the classes
-				// spaced apart like three coiled shells - the very
-				// spiral the first look threw out. The orient is
-				// uncorrelated with the place on the ball, so the
-				// depths scatter; and the classes' own bands overlap
-				// (torsos 0.05-0.35, heads 0.30-0.55, limbs
-				// 0.30-0.60), so no class rides its own shell:
-				// one shapeless connected mass, torsos and heads
-				// and limbs all through one another - the limbs
-				// pulled in deep, their roots buried in the
-				// middle of it, no free-floating ends
-				const float depth01 =
-				  p.orient * (1.0F / (float)kTwoPi); // random, stable
-				const float embed =
-				  (p.part == 0) ? (0.05F + 0.30F * depth01)
-				  : (p.part == 1) ? (0.30F + 0.25F * depth01)
-				                  : (0.30F + 0.30F * depth01);
-				const Vector4 seat = orientation *
-				                     MakeVector4(local.x * kBossRadius * embed,
-				                                 local.y * kBossRadius * embed,
-				                                 local.z * kBossRadius * embed,
-				                                 0.0F);
-				const Vector3 at = position +
-				                   MakeVector3(seat.x, seat.y, seat.z);
-
-				// the piece stands on the ball's surface pointing out:
-				// its model's up (the renderer's own +Z, the axis the
-				// turret's FromAxis maps upright) along `outward`, and
-				// any tangent for the other two axes
-				Vector3 right = Vector3::Cross(MakeVector3(0.0F, 0.0F, 1.0F),
-				                                outward);
-				if (right.GetSquaredLength() < 0.001F)
-					right = MakeVector3(1.0F, 0.0F, 0.0F); // a pole: any
-				right = right.Normalize();                 // tangent serves
-				const Vector3 fwd = Vector3::Cross(outward, right).Normalize();
-
-				// pivoted on the model's own centre, so every part hangs
-				// by its middle rather than by its feet
-				const AABB3 bb = model->GetBoundingBox();
-				const Vector3 centre = (bb.min + bb.max) * 0.5F;
-
+				Handle<IModel> model;
 				Matrix4 mat;
-				if (p.part == 1) {
-					// a head: sunk in the mass, its FACE turned out.
-					// The face is the kv6's own +Y side (the eyes sit
-					// at y = max, the mouth below them), the crown its
-					// -Z, so the frame maps local Y -> outward and
-					// local Z -> the tangent that runs down the ball,
-					// the same handedness as every other piece's
-					// frame. No own tilt: the face stays turned out.
-					Vector3 up = MakeVector3(0.0F, 0.0F, -1.0F) +
-					             outward * outward.z; // z down: project
-					if (up.GetSquaredLength() < 0.001F)
-						up = MakeVector3(0.0F, 1.0F, 0.0F); // a pole:
-					up = up.Normalize();                  // any serves
-					const Vector3 down = -up;
-					mat = Matrix4::FromAxis(Vector3::Cross(outward, down),
-					                        outward, down, at) *
-					      Matrix4::Scale(scale) *
-					      Matrix4::Translate(-centre);
-				} else {
-					// every other piece: tilted by its own wire-said
-					// orient round its outward axis, so the parts lie
-					// on the ball at every angle
-					mat = Matrix4::FromAxis(right, fwd, outward, at) *
-					      Matrix4::Rotate(MakeVector3(0.0F, 0.0F, 1.0F),
-					                      p.orient) *
-					      Matrix4::Scale(scale) *
-					      Matrix4::Translate(-centre);
-
-					if (p.part >= 2 && (float)cg_bossRagdoll) {
-						// a limb: rooted deep in the mass, its free
-						// end swinging like a ragdoll's - TWO swings
-						// on the two tangents through its root, each
-						// on its own pace and phase (a slower one on
-						// the other axis), so the free end draws a
-						// ragged loop rather than a metronome's
-						// tick; each piece on its own phase, left
-						// and right on their own axes
-						const float halfLen =
-						  (bb.max.z - bb.min.z) * 0.5F * scale;
-						const Vector3 root = at - outward * halfLen;
-						const float phase = p.theta * 7.0F + p.orient;
-						const float amp = (float)cg_bossRagAmp;
-						const float pace = (float)cg_bossRagFreq;
-						const float sway =
-						  std::sin(age * pace + phase) * amp;
-						const float sway2 =
-						  std::sin(age * (pace * 0.83F) +
-						           phase * 1.7F + 2.1F) *
-						  amp * 0.6F;
-						const Vector3 &ragAxis =
-						  (p.part & 1) ? fwd : right;
-						const Vector3 &ragAxis2 =
-						  (p.part & 1) ? right : fwd;
-						mat = Matrix4::Translate(root) *
-						      Matrix4::Rotate(ragAxis2, sway2) *
-						      Matrix4::Rotate(ragAxis, sway) *
-						      Matrix4::Translate(-root) * mat;
-					}
-				}
+				Vector3 outward;
+				if (!PieceFrame(p, model, mat, outward))
+					continue;
 				ModelRenderParam param;
 				param.matrix = mat;
 				// the silhouette: the ball shows through the walls the

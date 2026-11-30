@@ -134,6 +134,10 @@ namespace spades {
 
 			bool dead = false;  // the wire took it down: swept by Update
 
+			// the console's own mercy, not a death: down without a
+			// burst (cg_bossServer turned off)
+			bool hushed = false;
+
 			// all the server's live balls by wire id; entries remove
 			// themselves in the destructor
 			static std::vector<BossEntity *> s_serverBosses;
@@ -192,9 +196,28 @@ namespace spades {
 			/** Find the live ball the wire knows by this id, null when
 			 * none. */
 			static BossEntity *FindById(std::uint8_t wireId);
+			/** One piece's whole drawn frame: the model it wears, the
+			 *  matrix it is drawn with on the ball (ragdoll swing
+			 *  included) and its outward direction. @return false
+			 *  when the piece draws nothing (absent, malformed or
+			 *  modelless). The one place the ball's composition is
+			 *  said, so the burst flies its pieces from where the
+			 *  eye last saw them. */
+			bool PieceFrame(const ServerBossPiece &p,
+			                Handle<IModel> &outModel, Matrix4 &outMat,
+			                Vector3 &outOutward) const;
+			/** The ball's own death, said at once: every piece it
+			 *  hung on blown the way it pointed out, and the chunks
+			 *  of the mass between them (BossBurstEntity). */
+			void Burst();
 			/** Take an entity down through the world's entity list:
-			 * marks it dead and lets the next Client update sweep it. */
-			void MarkDead() { dead = true; }
+			 * marks it dead and lets the next Client update sweep it.
+			 * `quiet` skips the death burst - the console's own
+			 * mercy, not a death. */
+			void MarkDead(bool quiet = false) {
+				dead = true;
+				hushed = quiet;
+			}
 		};
 	} // namespace client
 } // namespace spades
