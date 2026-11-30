@@ -3393,16 +3393,19 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 const int boss_dmg =
                     q->gun.spec().damage[0] +
                     q->gun_damage_bonus[q->gun.type];
-                bosses.hurt(b.id, boss_dmg, world_time);
+                const Vec3 boss_at{eye.x + dir.x * proj,
+                                   eye.y + dir.y * proj,
+                                   eye.z + dir.z * proj};
+                bosses.hurt(b.id, boss_dmg, world_time, &boss_at);
                 // The shooter's own number: the hurt the server itself
                 // applied, said by the ball's own Smoke word to the
                 // shooter alone - the turret has no one to tell, and
-                // its shots stay the ball's own ledger.
+                // its shots stay the ball's own ledger. The ball is
+                // thrown back the way the shot came, the hurt's own
+                // word of it said here.
                 ByteWriter bw;
                 boss::write_damage(
-                    bw, b.id, boss_dmg,
-                    Vec3{eye.x + dir.x * proj, eye.y + dir.y * proj,
-                         eye.z + dir.z * proj});
+                    bw, b.id, boss_dmg, boss_at);
                 if (q->peer && !q->loading && q->ext_smoke && q->playing())
                     send(*q, bw);
                 break;
@@ -3717,7 +3720,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                     bosses.hurt(b.id,
                                 turret_cfg.damage[
                                     static_cast<size_t>(t.level) - 1],
-                                world_time);
+                                world_time, &muzzle);
                     ByteWriter bw;
                     proto::write_turret_shot(bw, t.id);
                     for (auto& o : players)
@@ -7477,7 +7480,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             const float dmg =
                 nade::blast_damage(&phys_map, pos, b.pos, scale);
             if (static_cast<int>(dmg) <= 0) continue;
-            bosses.hurt(b.id, static_cast<int>(dmg), world_time);
+            bosses.hurt(b.id, static_cast<int>(dmg), world_time, &pos);
             // The thrower's own number, the guns' own honesty: the
             // burst's word on the ball, said to the hand that threw
             // it alone.

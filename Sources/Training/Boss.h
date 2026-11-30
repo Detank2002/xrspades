@@ -101,6 +101,17 @@ constexpr float kLeapUp = 12.0F;         // the bound's own climb, z up (negativ
                                          // takes on the way (see the bound)
 constexpr double kHeadArmTime = 1.0;     // the head's own wick after landing
 
+// The shove the hurt gives, the recoil's own economy, tunable: a point
+// of hurt throws the ball a hundredth of a block back (a hundred of
+// hurt = one block of recoil), spent over the shove's own quarter
+// second - the speed that covers that ground over that while - and the
+// standing speed the shove may ever reach, whatever the burst piles on
+// it. The wall's own veto stands in the shove's way as in any step's:
+// a face too tall eats it whole.
+constexpr float kKnockPerHp = 0.01F;     // blocks of recoil a point of hurt
+constexpr double kKnockSpend = 0.25;     // s the shove spends itself over
+constexpr float kKnockMaxSpeed = 24.0F;  // blocks/s the standing shove caps at
+
 // The host's own hands: the words the boss brain asks of Server.cpp, for
 // the spitter's bolt, the crush of the melee, the breaker's stroke and
 // the smoke of every tell are the host's to speak - the wire and the
@@ -224,6 +235,8 @@ struct Boss {
     std::uint8_t id = 0;   // the wire's own name for it, 1..255
     Vec3 pos{};            // the centre; z down
     Vec3 vel{};            // blocks/s; z down, and only the fall uses it
+    Vec3 knock{};          // blocks/s; the shove a hurt gave it - horizontal
+                           // alone, spent over its own while (kKnock*)
     float yaw = 0.0F;      // the bearing it rolls on: atan2(dx, dy)
     float omega = 0.0F;    // the roll's angular speed, rad/s
     bool chase = false;    // true while a person holds its hunt
@@ -297,7 +310,11 @@ public:
     // The host's word of hurt: the hp down, the melee's own ledger up,
     // and a ball paid out entirely is no longer standing. The phases
     // read both on their own beats; `now` is the burst window's clock.
-    void hurt(int id, int amount, double now);
+    // `from`, when the host names it, is the place the hurt landed -
+    // the shot's own word of the way it came - and the ball is thrown
+    // back that way, by the shove's own numbers (kKnock*): the more
+    // hurt, the farther back.
+    void hurt(int id, int amount, double now, const Vec3* from = nullptr);
 
     // The whole of it as the wire says it, balls and pieces and all.
     std::vector<BossState> wire_state() const;

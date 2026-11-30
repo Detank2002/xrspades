@@ -426,6 +426,34 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             }
         }
 
+        // --- the shove's own step, the knock ---
+        // The shove the hurt gave it walks the ball back a hundredth
+        // of a block a point of hurt, spent over its own while: the
+        // same wall's veto stands in its way - a face too tall eats
+        // the shove whole - and mid-bound the arc owns the ball, the
+        // shove spending itself against the air on its own clock.
+        // The ground under it keeps the ball as it keeps any step.
+        if (!b.leaping) {
+            const float kl = std::sqrt(b.knock.x * b.knock.x +
+                                      b.knock.y * b.knock.y);
+            if (kl > 1e-3F) {
+                const float nx = b.pos.x + b.knock.x * dt;
+                const float ny = b.pos.y + b.knock.y * dt;
+                const float kbottom = b.pos.z + kRadius;
+                const int kgz = ground_z(
+                    map, static_cast<int>(std::floor(nx)),
+                    static_cast<int>(std::floor(ny)), kbottom);
+                if (kbottom - static_cast<float>(kgz) <= kMaxClimb) {
+                    b.pos.x = nx;
+                    b.pos.y = ny;
+                }
+            }
+        }
+        const float damp = std::exp(
+            static_cast<float>(-dt / kKnockSpend));
+        b.knock.x *= damp;
+        b.knock.y *= damp;
+
         // --- the ground's own keep ---
         const int gz = ground_z(map, static_cast<int>(std::floor(b.pos.x)),
                                 static_cast<int>(std::floor(b.pos.y)),
@@ -478,13 +506,40 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                  bosses.end());
 }
 
-void BossWorld::hurt(int id, int amount, double now) {
+void BossWorld::hurt(int id, int amount, double now, const Vec3* from) {
     if (amount <= 0) return;
     for (Boss& b : bosses) {
         if (b.id != static_cast<std::uint8_t>(id) || !b.alive)
             continue;
         const int was = b.hp;
         b.hp -= amount;
+        // --- the shove: the more hurt, the farther back ---
+        // A hundredth of a block a point of hurt, spent over the
+        // shove's own while: the speed that covers that ground over
+        // that time, thrown along the horizontal bearing from the
+        // place the hurt landed to the ball's own centre - and the
+        // burst piles its shots onto the shove, held at the speed
+        // the standing shove may ever reach. A hurt with no word of
+        // where it came from shoves nothing.
+        if (from != nullptr) {
+            const float sdx = b.pos.x - from->x;
+            const float sdy = b.pos.y - from->y;
+            const float sl = std::sqrt(sdx * sdx + sdy * sdy);
+            if (sl > 0.01F) {
+                const float v0 = std::min(
+                    static_cast<float>(amount) * kKnockPerHp /
+                        static_cast<float>(kKnockSpend),
+                    kKnockMaxSpeed);
+                b.knock.x += sdx / sl * v0;
+                b.knock.y += sdy / sl * v0;
+                const float kl = std::sqrt(b.knock.x * b.knock.x +
+                                          b.knock.y * b.knock.y);
+                if (kl > kKnockMaxSpeed) {
+                    b.knock.x *= kKnockMaxSpeed / kl;
+                    b.knock.y *= kKnockMaxSpeed / kl;
+                }
+            }
+        }
         if (b.phase == Boss::Phase::Melee)
             b.melee_taken += amount;
         if (b.hp <= 0) {
