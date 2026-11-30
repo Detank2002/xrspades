@@ -863,6 +863,7 @@ namespace feature {
 class ObjectiveZone;
 class Turrets;
 class Shop;
+class Waves;
 }
 
 // What the server shares with its features: the state more than one of
@@ -878,11 +879,13 @@ struct World : feature::Host {
     feature::ObjectiveZone* zone = nullptr;
     feature::Turrets* sentries = nullptr;
     feature::Shop* shop = nullptr;
+    feature::Waves* waves = nullptr;
 
     VoxelMap map;
     SolidMap phys_map;
     std::array<std::unique_ptr<Player>, kSlots> players{};
     double world_time = 0;      // the physics clock: advanced in fixed ticks
+    std::mt19937 rng{std::random_device{}()};
     // The horde's brain, and what its host remembers between its ticks.
     horde::Config horde_cfg;
     std::unique_ptr<horde::Horde> horde;
@@ -893,6 +896,38 @@ struct World : feature::Host {
     // bedrock of the room its town hides in, named so the core can stand
     // inside and not on the hill above it.
     int map_core_x = -1, map_core_y = -1, map_core_z = -1;
+
+    // The person the hunters all walk to, the one the hunt field floods
+    // from - named afresh by the hunting horde each tick it ticks.
+    Player* hunt_focus_ = nullptr;
+    // The rounds the boomers own (Waves::boomer_wave), and the boomer's own
+    // short chase: inside this many blocks of a living person, the pack's
+    // road to the core ends and the person's own ground begins - the burst
+    // is a tooth of contact, and the chase is the road that runs it home.
+    int boomer_wave_first = 6;
+    int boomer_wave_every = 5;
+    int boomer_wave_scale = 60;
+    double boomer_chase = 30.0;
+    // The six brutes, as the table above reads them; the waves draw the
+    // specials of a common wave from it. The boomer owns no place in
+    // that plan - it walks only the rounds the tuning gives it whole.
+    // The tank wears the plain Zombie set as a placeholder, until its
+    // own model stands.
+    SpecialTuning specials[kSpecialCount] = {
+        {"Spitter", 65, 5, 3, 0, 0, 0, 0, 0, 4, 1, 0, 100},
+        {"Tank", 69, 10, 3, 0, 0, 0, 0, 0, 3, 1, 0, 10},
+        {"Healer", 67, 8, 10, 0, 0, 0, 0, 0, 10, 3, 0, 100},
+        {"Leaper", 66, 6, 7, 40, 4, 10, 3, 0, 0, 0, 0, 100},
+        {"Breaker", 68, 7, 8, 60, 0, 0, 0, 0, 0, 0, 0, 100},
+        {"Boomer", 70, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    };
+    int healer_tank_together = 20;  // both bullies stand from this wave on
+
+    static void write_color(ByteWriter& bw, uint32_t rgb) {
+        bw.write_u8(static_cast<uint8_t>(rgb));
+        bw.write_u8(static_cast<uint8_t>(rgb >> 8));
+        bw.write_u8(static_cast<uint8_t>(rgb >> 16));
+    }
 
     int purse(const Player& p) const { return econ ? econ->balance(p.id) : 0; }
     // Zedcreds earned or granted: the purse stops at the cap, so no sum of
@@ -955,6 +990,17 @@ struct World : feature::Host {
     virtual void send_gun_state(Player& p) = 0;
     // Cells of the map changed: the physics and the horde's field follow.
     virtual void touched(const std::vector<Cell>& cells, bool solid) = 0;
+    // A walker of the wave raised at a spawn tread (a special when named; a
+    // brute stood off the wave pays no toll of it), and the dead walkers'
+    // slots given back.
+    virtual void add_zombie(const horde::SpawnAt& at, int special = -1,
+                            bool off_ledger = false) = 0;
+    virtual void free_dead_zombies() = 0;
+    // A body killed outright.
+    virtual void kill(Player& p, Player* by, int kill_type) = 0;
+    // Whether the map is a file's or the built course (the core column is
+    // built again on a file's after a wave is cleared).
+    virtual bool custom_map() const = 0;
     // A block placed by the server's own nobody, its colour said first.
     virtual void turret_colour_said(uint32_t rgb) = 0;
     virtual void turret_block_built(int x, int y, int z) = 0;

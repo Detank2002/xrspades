@@ -39,6 +39,9 @@ public:
     // A player's chat line; true when the feature answered it, which ends
     // the line's handling.
     virtual bool on_chat(Host&, int /*player*/, const std::string& /*text*/) { return false; }
+    // The first beat of a tick of the world, before the on_tick of any
+    // feature: the horde's own step.
+    virtual void on_step(Host&) {}
     // A tick of the world, after the horde's: the feature's own beat, and
     // its periodic word to the clients.
     virtual void on_tick(Host&) {}
@@ -67,6 +70,9 @@ public:
     }
     void join(Host& h, int player) {
         for (auto& f : list_) f->on_join(h, player);
+    }
+    void step(Host& h) {
+        for (auto& f : list_) f->on_step(h);
     }
     void tick(Host& h) {
         for (auto& f : list_) f->on_tick(h);
