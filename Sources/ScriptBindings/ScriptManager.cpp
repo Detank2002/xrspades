@@ -189,13 +189,14 @@ namespace spades {
 		if (builder.StartNewModule(engine, name) < 0)
 			SPRaise("Failed to create script module.");
 		builder.DefineWord("CLIENT");
+		// Words must be defined before the first section: the builder runs
+		// the #if lines of each file (and its #includes) as it is added.
+		if (dresses)
+			builder.DefineWord("DRESSES");
 
 		std::string mainScript = FileManager::ReadAllBytes("Scripts/Main.as");
 		if (builder.AddSectionFromMemory("/Main.as", mainScript.c_str(), (unsigned int)(mainScript.length()), 0) < 0)
 			SPRaise("Failed to load '/Main.as'.");
-
-		if (dresses)
-			builder.DefineWord("DRESSES");
 
 		SPLog("Building");
 		const auto buildStart = std::chrono::steady_clock::now();
