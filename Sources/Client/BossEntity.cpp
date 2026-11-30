@@ -127,6 +127,7 @@ namespace spades {
 
 			float best = -1.0F;  // the nearest skin, along the segment
 			bool met = false;
+			BossEntity *metBall = nullptr;
 			for (BossEntity *b : s_serverBosses) {
 				const Vector3 oc = b->position - from;
 				const float proj = oc.x * dir.x + oc.y * dir.y +
@@ -152,11 +153,23 @@ namespace spades {
 				if (!met || t < best) {
 					best = t;
 					met = true;
+					metBall = b;
 				}
 			}
 			if (!met)
 				return false;
 			outAt = from + dir * best;
+			if (outNormal) {
+				// the skin's own outward normal at the meeting,
+				// what a bounce turns about; a meeting dead at the
+				// centre (a start swallowed whole) says up
+				Vector3 n = outAt - metBall->position;
+				const float nl = n.GetLength();
+				if (nl > 0.001F)
+					*outNormal = n / nl;
+				else
+					*outNormal = MakeVector3(0.0F, 0.0F, -1.0F);
+			}
 			return true;
 		}
 

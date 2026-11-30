@@ -8272,6 +8272,17 @@ struct Server::Impl : public boss::Host {
         Vec3 pos = br.read_vec();
         Vec3 vel = br.read_vec();
         if (!std::isfinite(fuse) || !finite3(pos) || !finite3(vel)) return;
+        // The boss ball's own hide, stood in every flight this throw
+        // may take: the same spheres the guns' rays read, so a
+        // grenade bounces off the ball and a rocket bursts on its
+        // skin. The list is the balls' standing at the release - the
+        // word the whole flight is booked by, for better or worse the
+        // same bet the map itself is (it may change under a three
+        // second fuse too).
+        std::vector<nade::Ball> balls;
+        for (const boss::Boss& b : bosses.bosses)
+            if (b.alive)
+                balls.push_back(nade::Ball{b.pos, boss::kRadius});
         // A fuse below zero is the wire's word for the RPG's rocket:
         // the client dressed as the rocket launcher sends it on the
         // release of its trigger, the direction in the velocity. The
@@ -8289,35 +8300,8 @@ struct Server::Impl : public boss::Host {
                                        + vel.z * vel.z);
             if (len < 0.01f) return;
             const Vec3 dir{vel.x / len, vel.y / len, vel.z / len};
-            nade::RocketImpact at = nade::rocket_impact(&phys_map, pos, dir);
-            // The ball's hide stands in the rocket's way too: the
-            // map's word is kept only when no sphere is met sooner.
-            // The flight bows a hair (0.138 b/s^2 against 60 b/s),
-            // so the straight ray says the meeting well enough for a
-            // ball this size; a wall before the ball already owns
-            // at.t and keeps its word. The burst lands on the skin
-            // it met, and the blast behind pays the ball its share
-            // like any walker's.
-            for (const boss::Boss& b : bosses.bosses) {
-                if (!b.alive) continue;
-                const float ox = b.pos.x - pos.x;
-                const float oy = b.pos.y - pos.y;
-                const float oz = b.pos.z - pos.z;
-                const float proj = ox * dir.x + oy * dir.y + oz * dir.z;
-                if (proj <= 0.0f) continue;   // behind the tube
-                const float miss2 =
-                    ox * ox + oy * oy + oz * oz - proj * proj;
-                const float r2 = boss::kRadius * boss::kRadius;
-                if (miss2 > r2) continue;
-                const float skin = proj - std::sqrt(r2 - miss2);
-                const float thit = skin / nade::kRocketSpeed;
-                if (thit < at.t) {
-                    at.pos = Vec3{pos.x + dir.x * skin,
-                                  pos.y + dir.y * skin,
-                                  pos.z + dir.z * skin};
-                    at.t = thit;
-                }
-            }
+            const nade::RocketImpact at =
+                nade::rocket_impact(&phys_map, pos, dir, &balls);
             grenades.push_back(Grenade{p.id, p.team, at.pos,
                                        world_time + at.t, false, true});
             ByteWriter bw;
@@ -8343,7 +8327,8 @@ struct Server::Impl : public boss::Host {
         // simulates. The map may change under it in three seconds; pyspades'
         // moving object would see that and this does not, which costs a
         // grenade landing on a block somebody dug out mid-flight.
-        const nade::Impact at = nade::simulate(&phys_map, pos, vel, std::max(fuse, 0.0f));
+        const nade::Impact at =
+            nade::simulate(&phys_map, pos, vel, std::max(fuse, 0.0f), &balls);
         grenades.push_back(Grenade{p.id, p.team, at.pos, world_time + std::max(fuse, 0.0f)});
         ByteWriter bw;
         bw.write_u8(static_cast<uint8_t>(PacketId::GrenadePacket));

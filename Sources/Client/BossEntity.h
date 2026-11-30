@@ -163,10 +163,13 @@ namespace spades {
 			/** The ball's own hide, offered to anything that flies:
 			 * whether the segment from `from` to `to` meets a
 			 * standing ball, and where it first crosses its skin.
+			 * When `outNormal` is given it carries the skin's own
+			 * outward normal there, for a bounce to turn about.
 			 * @return false when no ball stands in the way. */
 			static bool SegmentMeetsBoss(const Vector3& from,
 			                             const Vector3& to,
-			                             Vector3& outAt);
+			                             Vector3& outAt,
+			                             Vector3* outNormal = nullptr);
 
 			/** @return false when the entity should be removed. */
 			bool Update(float dt) override;
