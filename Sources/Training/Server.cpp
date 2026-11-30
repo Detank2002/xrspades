@@ -766,7 +766,7 @@ struct TurretTuning {
     float range = 48.0f;
     double scan = 0.25;
     float place_range = 8.0f;
-    int damage[kTurretLevels] = {2, 5, 5};
+    int damage[kTurretLevels] = {3, 6, 6};
     double interval[kTurretLevels] = {0.17, 0.17, 0.066};
 };
 
@@ -792,8 +792,8 @@ struct EconomyTuning {
 // grow by the wave the tuning says. One with no chance stands by count:
 // one wave each every_wave, and every wave from the wave its growth
 // starts, when one more stands each so many waves, held at a cap. The
-// tank keeps a share of each hurt standing; the healer holds the tank's
-// waves until the wave the tuning names and walks beside it from there.
+// tank keeps a share of each hurt standing; the healer stands for a
+// grunt no column leads, and walks the shadow it finds.
 // towerdefense.toml says all of it again, by the same word as the table
 // here.
 enum SpecialKind { kSpitter = 0, kTank, kHealer, kLeaper, kBreaker, kBoomer,
@@ -1580,13 +1580,12 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // own model stands.
     SpecialTuning specials[kSpecialCount] = {
         {"Spitter", 65, 5, 3, 0, 0, 0, 0, 0, 4, 1, 0, 100},
-        {"Tank", 69, 10, 3, 0, 0, 0, 0, 0, 3, 1, 0, 10},
+        {"Tank", 69, 10, 3, 0, 0, 0, 0, 0, 3, 1, 0, 20},
         {"Healer", 67, 8, 10, 0, 0, 0, 0, 0, 10, 3, 0, 100},
         {"Leaper", 66, 6, 7, 40, 4, 10, 3, 0, 0, 0, 0, 100},
         {"Breaker", 68, 7, 8, 60, 0, 0, 0, 0, 0, 0, 0, 100},
         {"Boomer", 70, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
     };
-    int healer_tank_together = 20;  // both bullies stand from this wave on
     // The store's prices the host changed by word, and what the wire last
     // said each player's purse was, so a change is the only thing sent.
     std::vector<StorePrice> store_prices;
@@ -2698,7 +2697,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 // The lone keys stand apart from the brute words: the
                 // scan above would name a brute off their prefix and
                 // swallow them unread, so they step out of the scan.
-                if (key == "healer_with_tank_wave" || key == "healer_reach" ||
+                if (key == "healer_reach" ||
                     key == "breaker_stroke" ||
                     key == "breaker_dig_range" || key == "leaper_hunt_chance" ||
                     key == "leaper_leap_every" || key == "leaper_leap_hold" ||
@@ -2758,10 +2757,6 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                     } else if (kind == kSpitter && field == "_acid_pool") {
                         spitter.pool = std::min(3, std::max(0, n));
                     }
-                } else if (key == "healer_with_tank_wave") {
-                    // The wave the two bullies of the count may share.
-                    healer_tank_together = std::max(
-                        0, static_cast<int>(number(value)));
                 } else if (key == "healer_reach") {
                     healer_reach = std::max(
                         4.0f, static_cast<float>(number(value)));
@@ -6819,10 +6814,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
 
     // The specials a wave stands, drawn at its start from the tuning
     // tables: one or more brutes queue here and ride the due treads of
-    // the wave, one by one, beside the grunts. The two bullies of the
-    // count, the tank and the healer, stand apart on the waves before
-    // the wave the tuning names: below it the healer keeps the wave
-    // the tank would have walked, and from it on they walk as one.
+    // the wave, one by one, beside the grunts. The healer takes no
+    // column's head: it stands for a grunt that is no group's leader,
+    // so the road keeps its own guide and the healer walks a heel.
     void plan_specials() {
         special_due.clear();
         const int wave = horde->wave();
@@ -6870,19 +6864,6 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                     want = 1 + (wave - s.grow_wave) / s.grow_every;
                     if (s.grows_to > 0 && want > s.grows_to)
                         want = s.grows_to;
-                }
-            }
-            // The healer holds the tank's waves: below the wave the
-            // tuning names, whenever the healer keeps a wave the tank
-            // walks none, for its place stands taken.
-            if (k == kHealer && want > 0 &&
-                wave < healer_tank_together) {
-                for (size_t i = 0; i < special_due.size();) {
-                    if (special_due[i] == kTank)
-                        special_due.erase(
-                            special_due.begin() + static_cast<long>(i));
-                    else
-                        ++i;
                 }
             }
             for (int j = 0; j < want; ++j)
@@ -7143,10 +7124,19 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 // A brute of the queue stands for a grunt: it takes
                 // this tread itself, the place a grunt was to walk -
                 // a walker of the wave either way, and never a wave
-                // grown fat by its own specials.
+                // grown fat by its own specials. The healer alone
+                // waits a heel: when the tread is a group's leader it
+                // stands for a grunt instead, for the road keeps its
+                // own guide, and the healer joins the pack its shadow
+                // finds.
                 if (!special_due.empty()) {
-                    add_zombie(s, special_due.front());
-                    special_due.erase(special_due.begin());
+                    const int kind = special_due.front();
+                    if (kind == kHealer && s.lead) {
+                        add_zombie(s);
+                    } else {
+                        add_zombie(s, kind);
+                        special_due.erase(special_due.begin());
+                    }
                 } else if (boomer_wave(horde->wave())) {
                     // The round is the boomer's own: each tread a
                     // bladder, its dead thinned to its own scale.

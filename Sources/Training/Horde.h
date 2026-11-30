@@ -274,11 +274,15 @@ struct Config {
 // One zombie due at `at`, born standing on a floor of its corner's
 // clearing - the site's own floor, or one of the square's around it.
 // `corner` is the corner it comes from: the wave walks as one pack per
-// corner, the first out in front and the rest following it.
+// corner, the first out in front and the rest following it. `lead` says
+// this tread is that front's own leader - the walker whose road the
+// pack holds, so a special that stands for a walker may pass the head
+// by and take a heel's tread instead.
 struct SpawnAt {
     int x, y, z;
     double at;
     int corner;
+    bool lead = false;
 };
 
 // One treaded cell of a route: the cell on the map the line of march is

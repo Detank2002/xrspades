@@ -1614,6 +1614,10 @@ void Horde::place_wave(double now) {
         fill_site(s);
     };
     pending_.clear();
+    // The first tread a front stands is its leader's, the one whose road
+    // the whole column holds - said on the tread itself, so the host can
+    // keep the head a walker's and give a special a heel instead.
+    bool front_lead[Config::kSpawnSites] = {};
     for (int i = 0; i < n && ranks > 0; ++i) {
         const int corner = cfg_.spawn_named ? lot_corner_[i % ranks]
                                             : rank_corner_[i % ranks];
@@ -1628,6 +1632,8 @@ void Horde::place_wave(double now) {
         if (i > 0 && nm > 1) mi = 1 + static_cast<size_t>((i - 1) % (static_cast<int>(nm) - 1));
         SpawnAt a{s.mx[mi], s.my[mi], s.mz[mi],
                   now + i * cfg_.spawn_interval, corner};
+        a.lead = !front_lead[corner];
+        front_lead[corner] = true;
         pending_.push_back(a);
     }
     std::sort(pending_.begin(), pending_.end(),
