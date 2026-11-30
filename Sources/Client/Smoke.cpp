@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "BossEntity.h"
 #include "Client.h"
 #include "IAudioDevice.h"
 #include "NetProtocol.h"
@@ -192,6 +193,16 @@ namespace spades {
 					}
 					client.ClearSmoke(r.ReadByte());
 				} break;
+				case boss::kSubFull:
+				case boss::kSubMove:
+					case boss::kSubDamage: {
+						// the boss module's own three words (BossEntity.h):
+						// the balls whole, the rolling light state, the
+						// shooter's own number - parsed by the module
+						// itself, so this dispatcher knows no word of the
+						// ball beyond the names of its subs.
+						boss::HandleSmokeSub(sub, r, client);
+					} break;
 				default:
 					SPLog("Ignoring an unknown Smoke sub packet %d", sub);
 					break;

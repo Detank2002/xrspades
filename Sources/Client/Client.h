@@ -1331,6 +1331,17 @@ namespace spades {
 			void StartSmoke(const SmokeParams& params);
 			void ClearSmoke(int id) { smokes.Clear(id); }
 
+			/** The boss ball's hurt, said to the shooter alone over the
+			 * Smoke wire (sub 9, the boss module's own - BossEntity.h):
+			 * the damage number's own source, the server's word on what
+			 * it applied, at the place the shot met the ball, for the
+			 * ball's hide is the server's alone to read and no client
+			 * could predict its ledger. One number a ball: the shots of
+			 * a burst pile onto it. Defined in BossEntity.cpp, beside
+			 * the Smoke applies it follows. */
+			void ApplyBossDamage(std::uint8_t bossId, int damage,
+			                     const Vector3& position);
+
 			/** The model sets the Player Models extension has assigned. */
 			const PlayerOutfits& GetPlayerOutfits() const { return playerOutfits; }
 			PlayerOutfits& GetPlayerOutfits() { return playerOutfits; }
