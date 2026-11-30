@@ -56,7 +56,8 @@ public:
     bool turret_targets(const Turret& t, int& out) const;
     void turret_tick();
     int turret_price_for(const Player& p, int level, int standing) const;
-    void turret_place(Player& p, int level, std::string& reply);
+    // True when a pillar was placed or raised (the reply says it either way).
+    bool turret_place(Player& p, int level, std::string& reply);
     int turret_remove_owned(Player& p, int& back);
     void turret_command(Player& p, const std::string& text);
 

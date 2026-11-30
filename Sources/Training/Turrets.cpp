@@ -292,26 +292,26 @@ int Turrets::turret_price_for(const Player& p, int level, int standing) const {
     return price;
 }
 
-void Turrets::turret_place(Player& p, int level, std::string& reply) {
+bool Turrets::turret_place(Player& p, int level, std::string& reply) {
     if (!p.alive || !p.playing()) {
         reply = "Spawn in before placing sentries.";
-        return;
+        return false;
     }
     int hx = 0, hy = 0, hz = 0;
     if (!turret_aim_hit(p, hx, hy, hz)) {
         reply = "Aim at a block to place the sentry on it.";
-        return;
+        return false;
     }
     const int standing = turret_at(hx, hy, hz);
     if (standing >= 0) {
         Turret& t = turrets[static_cast<size_t>(standing)];
         if (t.level == level) {
             reply = "That pillar already stands at level " + std::to_string(level) + ".";
-            return;
+            return false;
         }
         if (level < t.level) {
             reply = "A pillar is not undone: dig the blocks out instead.";
-            return;
+            return false;
         }
         // A raising is a fixed price each level passed, whatever the
         // park around it - the word that takes it down refunds part.
@@ -319,7 +319,7 @@ void Turrets::turret_place(Player& p, int level, std::string& reply) {
         if (w.purse(p) < price) {
             reply = "Not enough Zedcreds: " + std::to_string(price) +
                     " asked, " + std::to_string(w.purse(p)) + " in hand.";
-            return;
+            return false;
         }
         w.econ->spend(p.id, price);
         t.spent += price;
@@ -332,19 +332,19 @@ void Turrets::turret_place(Player& p, int level, std::string& reply) {
         reply = raised + std::to_string(level) + " for " +
                 std::to_string(price) + " Zedcreds; " +
                 std::to_string(w.purse(p)) + " in hand.";
-        return;
+        return true;
     }
     if (hz < 2 || hz > 62 || w.map.solid(hx, hy, hz - 1) || w.map.solid(hx, hy, hz - 2)) {
         reply = "Not enough room above that block.";
-        return;
+        return false;
     }
     if (w.core_column_cell(hx, hy, hz - 1) || w.core_column_cell(hx, hy, hz - 2)) {
         reply = "The core's column is not for sentries.";
-        return;
+        return false;
     }
     if (w.horde && (!w.horde->can_build(hx, hy, hz - 1) || !w.horde->can_build(hx, hy, hz - 2))) {
         reply = "That place would seal the last way in.";
-        return;
+        return false;
     }
     // A new gun is the base price plus the step by each pillar the
     // builder already stands - a park means the next gun costs -
@@ -355,7 +355,7 @@ void Turrets::turret_place(Player& p, int level, std::string& reply) {
     if (w.purse(p) < price) {
         reply = "Not enough Zedcreds: " + std::to_string(price) +
                 " asked, " + std::to_string(w.purse(p)) + " in hand.";
-        return;
+        return false;
     }
     const uint32_t rgb = kTurretColour[static_cast<size_t>(level) - 1];
     w.turret_colour_said(rgb);
@@ -371,7 +371,7 @@ void Turrets::turret_place(Player& p, int level, std::string& reply) {
     w.touched(built, true);
     if (built.empty()) {
         reply = "Not enough room above that block.";
-        return;
+        return false;
     }
     // Its name: the next of the wire's own, never one in flight.
     uint8_t id = turret_next_id;
@@ -401,6 +401,7 @@ void Turrets::turret_place(Player& p, int level, std::string& reply) {
     reply = "Sentry level " + std::to_string(level) + " placed for " +
             std::to_string(price) + " Zedcreds; " +
             std::to_string(w.purse(p)) + " in hand.";
+    return true;
 }
 
 // A builder's own pillars taken back down: only their own, the rest

@@ -561,15 +561,8 @@ struct Player {
     int kills = 0;
     // The coin of the horde, the Zedcred, is kept by the Economy feature
     // (Economy.h), by player slot.
-    // The store's own account: which gun a player has bought open, the
-    // damage bands they have paid for, and the perks and plating that
-    // stand. Levels are times bought, indexed by StoreCatalog::kItems.
-    // They survive death, and are never given back.
-    uint8_t store_level[store::kItemCount] = {};
-    int gun_damage_bonus[3] = {};  // paid damage bands, by gun
-    bool weapon_open[3] = {true, false, false};  // the rifle is always yours
-    int max_hp_bonus = 0;          // Tough skin's standing
-    int speed_bonus_pct = 0;       // Light feet's standing
+    // The store's own account is kept by the Shop feature (Shop.h), by
+    // player slot.
     // One of the walking dead worth more than a grunt wears its own outfit
     // and pays its own bounty; a grunt wears 64 and pays the rate.
     uint8_t outfit = 64;         // the outfit the client dresses it with
@@ -869,6 +862,7 @@ struct StorePrice {
 namespace feature {
 class ObjectiveZone;
 class Turrets;
+class Shop;
 }
 
 // What the server shares with its features: the state more than one of
@@ -883,6 +877,7 @@ struct World : feature::Host {
     feature::ScoreBook* scores = nullptr;
     feature::ObjectiveZone* zone = nullptr;
     feature::Turrets* sentries = nullptr;
+    feature::Shop* shop = nullptr;
 
     VoxelMap map;
     SolidMap phys_map;
@@ -936,6 +931,15 @@ struct World : feature::Host {
     bool core_column_cell(int x, int y, int z) const;
     bool core_zone_cell(int x, int y, int z) const;
 
+    // What the store decides, asked of the Shop; the stock numbers without
+    // one. Defined in Shop.cpp.
+    int gun_tier(const Player& p, int gun) const;
+    int gun_damage_bonus(const Player& p, int gun) const;
+    int speed_bonus_pct(const Player& p) const;
+    bool weapon_open(const Player& p, int gun) const;
+    int store_level(const Player& p, int index) const;
+    int grenade_allowance(const Player& p) const;
+
     // --- services the server provides -----------------------------------
     virtual void log(const char* fmt, ...) = 0;
     virtual void send(Player& p, const ByteWriter& bw, bool reliable = true) = 0;
@@ -945,6 +949,10 @@ struct World : feature::Host {
     // A body's health set: the hurt, the kill and its credit, as a hit does.
     virtual void set_hp(Player& p, int value, Player* by, int kill_type,
                         const Vec3* source) = 0;
+    // A player's class changed: the gun, and the rung of its ladder.
+    virtual void set_weapon(Player& p, int weapon) = 0;
+    // The gun's own two counts, told to its owner alone.
+    virtual void send_gun_state(Player& p) = 0;
     // Cells of the map changed: the physics and the horde's field follow.
     virtual void touched(const std::vector<Cell>& cells, bool solid) = 0;
     // A block placed by the server's own nobody, its colour said first.

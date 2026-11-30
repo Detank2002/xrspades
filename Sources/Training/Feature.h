@@ -42,6 +42,8 @@ public:
     // A tick of the world, after the horde's: the feature's own beat, and
     // its periodic word to the clients.
     virtual void on_tick(Host&) {}
+    // A body rises into the world, before its birth is said to the clients.
+    virtual void on_spawn(Host&, int /*player*/) {}
 };
 
 class FeatureSet {
@@ -68,6 +70,9 @@ public:
     }
     void tick(Host& h) {
         for (auto& f : list_) f->on_tick(h);
+    }
+    void spawn(Host& h, int player) {
+        for (auto& f : list_) f->on_spawn(h, player);
     }
     bool chat(Host& h, int player, const std::string& text) {
         for (auto& f : list_)

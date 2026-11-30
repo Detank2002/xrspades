@@ -9,6 +9,7 @@
 #include "Physics.h"
 #include "Protocol.h"
 #include "ScoreBook.h"
+#include "Shop.h"
 #include "SolidMap.h"
 #include "StoreCatalog.h"
 #include "TrainingCourse.h"
@@ -652,13 +653,6 @@ struct Server::Impl final : public World {
         {"Boomer", 70, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
     };
     int healer_tank_together = 20;  // both bullies stand from this wave on
-    // The store's prices the host changed by word, and what the wire last
-    // said each player's purse was, so a change is the only thing sent.
-    std::vector<StorePrice> store_prices;
-    std::vector<proto::StoreState> store_sent;
-    std::vector<proto::StoreState> store_now;   // built again each call, kept so no call allocates
-    bool store_sent_any = false;
-    double store_resend_next = 0.0;
     // The specials the wave rides: one takes the tread of the grunt it
     // stands for, at the place the tread names, until the queue is
     // spent - the dead of a wave walk in single file, and the tread
@@ -836,7 +830,7 @@ struct Server::Impl final : public World {
         // hear it: a store that only arrived on the next five-second
         // refresh would leave the store's button hidden for five seconds
         // after the map was drawn.
-        store_state_send();
+        if (shop) shop->store_state_send();
     }
 
     void on_disconnect(Player& p) {
@@ -851,24 +845,12 @@ struct Server::Impl final : public World {
     }
 
     // --- a player's life --------------------------------------------------
-    void set_weapon(Player& p, int weapon) {
+    void set_weapon(Player& p, int weapon) override {
         p.weapon = std::min(std::max(weapon, 0), 2);
         p.gun = Gun{};
         p.gun.type = p.weapon;
         p.gun.tier = gun_tier(p, p.weapon);
         p.gun.reset();
-    }
-
-    // The war's own pouch: three grenades a wave, five once the rocket
-    // launcher is bought, for its rounds come out of the same pouch. The
-    // range keeps the three it always handed out.
-
-    int grenade_allowance(Player& p) {
-        const int rpg = store::find_item("rpg");
-        return tower_defense_mode() && rpg >= 0 &&
-                       p.store_level[static_cast<size_t>(rpg)] >= 1
-                   ? 5
-                   : 3;
     }
 
     void refill(Player& p) {
@@ -883,7 +865,7 @@ struct Server::Impl final : public World {
     // speaks, which the owner reads as a plain resync when no reload of
     // theirs is playing. Each count is a byte on the wire, so a reserve
     // past 255 is said as 255.
-    void send_gun_state(Player& p) {
+    void send_gun_state(Player& p) override {
         ByteWriter bw;
         bw.write_u8(static_cast<uint8_t>(PacketId::WeaponReload));
         bw.write_u8(static_cast<uint8_t>(p.id));
@@ -939,29 +921,8 @@ struct Server::Impl final : public World {
         if (tower_defense_mode() && econ && p.playing() && !p.zombie &&
             econ->open(p.id))
             system_chat(std::to_string(purse(p)) + " Zedcreds in hand.", p.id);
-        // The ladder's first rungs are free to every defender: a dress
-        // that costs nothing is owned by all, granted here rather than
-        // merely priced at zero so a player who never opens the store
-        // still wears one. The class's stats climb with the rung.
-        if (tower_defense_mode() && p.playing() && !p.zombie) {
-            // The classes are the mode's own: every defender may stand
-            // in any of them, the change costing only the respawn into
-            // it. The unlock cards stay on the wire, their verdict
-            // refusing what is already open.
-            p.weapon_open[0] = p.weapon_open[1] = p.weapon_open[2] = true;
-            bool granted = false;
-            for (size_t i = 0; i < store::kItemCount; ++i) {
-                const store::Item& it = store::kItems[i];
-                if (it.effect != store::kEffectWeaponSkin ||
-                    it.tier != 1)
-                    continue;
-                if (store_price(static_cast<int>(i)) != 0) continue;
-                if (p.store_level[i] >= 1) continue;
-                p.store_level[i] = 1;
-                granted = true;
-            }
-            if (granted) store_state_send();
-        }
+        // The ladder's free dresses (the Shop) and the like.
+        features.spawn(*this, p.id);
         ByteWriter bw;
         bw.write_u8(static_cast<uint8_t>(PacketId::CreatePlayer));
         bw.write_u8(static_cast<uint8_t>(p.id));
@@ -1460,6 +1421,8 @@ struct Server::Impl final : public World {
         const std::string& text = cfg.tuning_toml;
         // The guns' section is the Turrets feature's tuning.
         TurretTuning& turret_cfg = sentries->turret_cfg;
+        // The store's prices are the Shop's.
+        std::vector<StorePrice>& store_prices = shop->store_prices;
         auto number = [](const std::string& s) {
             return std::strtod(s.c_str(), nullptr);
         };
@@ -1721,73 +1684,6 @@ struct Server::Impl final : public World {
             spitter.pool);
     }
 
-    // The store's own words for its prices, said a card a line in
-    // store_items.txt beside the server: "sku | name | description |
-    // price", the same file the pak ships to the client, so what the
-    // shelf says and what the purse pays are the one words the host
-    // wrote. The TOML's own word for a card still wins when it wrote
-    // one, and a card the file does not name keeps its default.
-    void load_store_items_txt() {
-        if (cfg.store_items.empty()) {
-            log("no Store/items.txt found: the cards stand "
-                "on their own prices");
-            return;
-        }
-        const std::string& text = cfg.store_items;
-        auto trimmed = [](const std::string& s) {
-            size_t a = 0, b = s.size();
-            while (a < b && std::isspace(static_cast<unsigned char>(s[a])))
-                ++a;
-            while (b > a &&
-                   std::isspace(static_cast<unsigned char>(s[b - 1])))
-                --b;
-            return s.substr(a, b - a);
-        };
-        int said = 0;
-        size_t at = 0;
-        while (at <= text.size()) {
-            const size_t end = text.find('\n', at);
-            const std::string line =
-                text.substr(at, end == std::string::npos
-                                   ? std::string::npos
-                                   : end - at);
-            at = end == std::string::npos ? text.size() + 1 : end + 1;
-            const std::string cut = trimmed(line);
-            if (cut.empty() || cut[0] == '#') continue;
-            // The fourth field is the price; a line without one says
-            // no price and only dresses the card's words.
-            std::vector<std::string> fields;
-            size_t f = 0;
-            while (fields.size() < 4) {
-                const size_t bar = cut.find('|', f);
-                if (bar == std::string::npos || fields.size() == 3) {
-                    fields.push_back(trimmed(cut.substr(f)));
-                    break;
-                }
-                fields.push_back(trimmed(cut.substr(f, bar - f)));
-                f = bar + 1;
-            }
-            if (fields.size() < 4) continue;
-            const int index = store::find_item(fields[0].c_str());
-            if (index < 0) continue;
-            const char* from = fields[3].c_str();
-            char* to = nullptr;
-            const long price = std::strtol(from, &to, 10);
-            if (to == from || price < 0) continue;
-            bool said_here = false;
-            for (const StorePrice& pr : store_prices)
-                if (pr.index == index) said_here = true;
-            if (said_here) continue;
-            StorePrice pr;
-            pr.index = index;
-            pr.price = static_cast<int>(price);
-            store_prices.push_back(pr);
-            ++said;
-        }
-        log("store_items.txt: prices said for %d of %d cards", said,
-            static_cast<int>(store::kItemCount));
-    }
-
     // One block's worth of the pillar, aired to the clients as the work of
     // the server's own nobody: a block built by a player that is not one
     // is drawn in the last colour the nobody was said to wear, so the
@@ -1841,308 +1737,6 @@ struct Server::Impl final : public World {
         write_color(c, colour);
         broadcast(c, true);
         acid_block_painted(x, y, z);
-    }
-
-    // The store's own word, the smoke's sixth: one player's purse, the wave
-    // and core the world stands at, and what they have bought. Sent to
-    // EACH player on their own - a purse differs between two hands - and
-    // only on change, with a full word every second besides, so a
-    // client that finishes loading mid game is owed it too. Every number
-    // is clamped to its wire field, never wrapped.
-    void store_state_send() {
-        if (!tower_defense_mode()) return;
-        auto clamp_to = [](long v, long hi) {
-            return (std::max)(0L, (std::min)(v, hi));
-        };
-        // The states are built into a member kept from call to call (the
-        // one sent last swaps in below), so a steady world allocates nothing.
-        std::vector<proto::StoreState>& states = store_now;
-        states.resize(players.size());
-        for (size_t i = 0; i < players.size(); ++i) {
-            states[i] = proto::StoreState{};
-            // The slots are taken as they are filled, and this runs for every
-            // one: an empty one has no purse to say.
-            if (!players[i]) continue;
-            Player& o = *players[i];
-            proto::StoreState& s = states[i];
-            s.zedcred = static_cast<uint16_t>(clamp_to(purse(o), 65535));
-            s.wave = static_cast<uint8_t>(
-                clamp_to(horde ? horde->wave() : 0, 255));
-            s.phase = static_cast<uint8_t>(clamp_to(
-                horde ? static_cast<int>(horde->phase()) : 0, 255));
-            s.core_hp = static_cast<uint16_t>(
-                clamp_to(horde ? horde->core_hp() : 0, 65535));
-            s.core_max_hp = static_cast<uint16_t>(
-                clamp_to(horde ? horde->config().core_hp : 0, 65535));
-            s.weapon = static_cast<uint8_t>(o.weapon);
-            s.grenades = static_cast<uint8_t>(o.grenades);
-            s.blocks = static_cast<uint8_t>(o.blocks);
-            size_t n = 0;
-            for (size_t k = 0; k < store::kItemCount && n < 64; ++k)
-                if (o.store_level[k]) {
-                    s.owned[n].index = static_cast<uint8_t>(k);
-                    s.owned[n].level = o.store_level[k];
-                    ++n;
-                }
-            s.owned_count = static_cast<uint8_t>(n);
-            // The purse's own truth, one pair a card: the TOML's word,
-            // the txt's, or the catalogue's - what the wire says is
-            // what the buy charges, and the shelf reads the same
-            // number the host wrote.
-            size_t q = 0;
-            for (size_t k = 0; k < store::kItemCount && q < 64; ++k) {
-                const int ask = store_price(static_cast<int>(k));
-                s.priced[q].index = static_cast<uint8_t>(k);
-                s.priced[q].price = static_cast<uint16_t>(
-                    ask > 65535 ? 65535 : ask);
-                ++q;
-            }
-            s.price_count = static_cast<uint8_t>(q);
-            // The core's own cell: the sphere the server holds off
-            // every hand is drawn from these four, and the client
-            // holds its own predictions to them.
-            s.core_x = static_cast<uint16_t>(horde_cfg.core_x);
-            s.core_y = static_cast<uint16_t>(horde_cfg.core_y);
-            s.core_top_z = static_cast<uint8_t>(zone->core_top_z);
-            s.core_ground_z = static_cast<uint8_t>(zone->core_ground_z);
-        }
-        const bool again = world_time >= store_resend_next;
-        if (again) store_resend_next = world_time + kStoreResend;
-        for (size_t i = 0; i < players.size(); ++i) {
-            if (!players[i]) continue;
-            Player& o = *players[i];
-            if (!o.peer || o.loading || !o.ext_turrets || !o.playing())
-                continue;
-            const proto::StoreState& s = states[i];
-            if (!again && store_sent_any && i < store_sent.size() &&
-                s == store_sent[i]) continue;
-            ByteWriter bw;
-            proto::write_store(bw, s);
-            if (o.loading)
-                o.saved.push_back(bw.data);
-            else
-                send(o, bw);
-        }
-        store_sent.swap(store_now);
-        store_sent_any = true;
-    }
-
-    // The store's own word: /buy <sku> buys one card, /store lists what it
-    // carries. The server is the only place a Zedcred is counted, so a
-    // client's window is a view: what it asks for is asked here, and
-    // answered here with the purse's own answer.
-    void store_command(Player& p, const std::string& text) {
-        if (!tower_defense_mode()) {
-            system_chat("The store stands in a tower defense world.", p.id);
-            return;
-        }
-        if (!p.alive || !p.playing()) {
-            system_chat("Spawn in before you buy.", p.id);
-            return;
-        }
-        const std::string rest =
-            trimmed(lowered(text).substr(text.size() < 5 ? text.size() : 5));
-        if (rest.empty() || rest == "help") {
-            store_category_words(p);
-            return;
-        }
-        const int index = store::find_item(rest.c_str());
-        if (index < 0) {
-            system_chat("No such thing: /buy " + rest, p.id);
-            return;
-        }
-        const store::Item& item = store::kItems[static_cast<size_t>(index)];
-        // Already bought to its cap? An unbought card at the cap is a
-        // consumable, which may always be bought another of.
-        const int have = p.store_level[static_cast<size_t>(index)];
-        if (item.max_level != 255 && have >= static_cast<int>(item.max_level)) {
-            system_chat("Already bought: " + std::string(item.label), p.id);
-            return;
-        }
-        if (item.prereq != store::kNone &&
-            p.store_level[item.prereq] < 1) {
-            system_chat("It needs " +
-                            std::string(store::kItems[item.prereq].label) +
-                            " first.", p.id);
-            return;
-        }
-        const int price = store_price(static_cast<int>(index));
-        if (purse(p) < price) {
-            system_chat("Not enough Zedcreds: " + std::to_string(price) +
-                            " asked, " + std::to_string(purse(p)) + " in hand.",
-                        p.id);
-            return;
-        }
-        // The card is owned the moment the verdict speaks, so the
-        // effects read the new rung there: a dress re-reads its gun's
-        // ladder with the rung on it, and the gun in hand climbs at
-        // once instead of at its next spawn. A card that cannot be
-        // carried out is refused, the ownership is taken back, and the
-        // purse pays nothing.
-        const int rung_before = p.gun.tier;
-        ++p.store_level[static_cast<size_t>(index)];
-        if (!store_apply(p, index)) {
-            --p.store_level[static_cast<size_t>(index)];
-            return;
-        }
-        econ->spend(p.id, price);
-        // A dress that moved the held gun's rung hands it over loaded:
-        // the new magazine is filled and told at once, without a reload
-        // asked. The ammo card fills too; until now its fill went
-        // unannounced, the owner counting the old rounds until a reload.
-        const bool rung_moved = p.gun.tier != rung_before;
-        if (rung_moved) p.gun.reset();
-        if (rung_moved || item.effect == store::kEffectAmmo)
-            send_gun_state(p);
-        system_chat(std::string(item.label) + " bought for " +
-                        std::to_string(price) + " Zedcreds; " +
-                        std::to_string(purse(p)) + " in hand.", p.id);
-        store_state_send();
-    }
-
-    // The words for what stands in the store, said to one player: the
-    // three sections, and what each offers.
-    void store_category_words(Player& p) {
-        std::string text = "The store's shelves: ";
-        for (int cat = 0; cat < store::kCategoryCount; ++cat) {
-            if (cat) text += ", ";
-            text += std::string(store::category_name(
-                                    static_cast<uint8_t>(cat))) + " (";
-            bool first = true;
-            for (size_t i = 0; i < store::kItemCount; ++i)
-                if (store::kItems[i].category == cat) {
-                    if (!first) text += " ";
-                    first = false;
-                    text += store::kItems[i].sku;
-                }
-            text += ")";
-        }
-        text += ". Say /buy <name> for one; a class wears the best "
-                "dress owned.";
-        system_chat(text, p.id);
-    }
-
-    // The rung of its ladder a class fights at: the best dress tier
-    // owned for the gun, never below the ladder's floor of one - the
-    // first rung is the class's own starting shape, free to everyone.
-    // Zero outside Tower Defense, where the range's guns stay stock.
-    // The spade is gun 3: its own ladder is read the same way.
-    int gun_tier(const Player& p, int gun) const {
-        if (!tower_defense_mode() || gun < 0 || gun > 3) return 0;
-        int best = 1;
-        for (size_t i = 0; i < store::kItemCount; ++i) {
-            const store::Item& it = store::kItems[i];
-            if (it.effect != store::kEffectWeaponSkin || it.dress == nullptr)
-                continue;
-            if (static_cast<int>(it.arg) != gun) continue;
-            if (p.store_level[i] < 1 || it.tier <= best) continue;
-            best = it.tier;
-        }
-        return best;
-    }
-
-    // The price an item asks, the TOML's word for it when there is one.
-    int store_price(int index) const {
-        if (index < 0 || static_cast<size_t>(index) >= store::kItemCount)
-            return 0;
-        const store::Item& item = store::kItems[static_cast<size_t>(index)];
-        for (const StorePrice& pr : store_prices)
-            if (pr.index == index) return pr.price;
-        return item.price;
-    }
-
-    // The effect carried out. False when it cannot stand - a core at
-    // full health asks for no patch, a gun already carried asks for no
-    // ammo - and the caller refuses the buy without a word of it.
-    bool store_apply(Player& p, int index) {
-        const store::Item& item = store::kItems[static_cast<size_t>(index)];
-        switch (item.effect) {
-            case store::kEffectWeapon: {
-                const int gun = item.arg;
-                if (gun < 0 || gun > 2) return false;
-                if (p.weapon_open[static_cast<size_t>(gun)]) return false;
-                p.weapon_open[static_cast<size_t>(gun)] = true;
-                // The gun goes straight to the hands that bought it.
-                set_weapon(p, gun);
-                return true;
-            }
-            case store::kEffectGunDamage: {
-                const int gun = item.arg;
-                if (gun < 0 || gun > 2) return false;
-                ++p.gun_damage_bonus[static_cast<size_t>(gun)];
-                return true;
-            }
-            case store::kEffectAmmo: {
-                p.gun.restock();
-                p.gun.reset();
-                return true;
-            }
-            case store::kEffectGrenades: {
-                if (p.grenades >= 8) return false;
-                ++p.grenades;
-                return true;
-            }
-            case store::kEffectHealth: {
-                if (p.hp >= 100 + p.max_hp_bonus) return false;
-                p.hp = 100 + p.max_hp_bonus;
-                return true;
-            }
-            case store::kEffectBlocks: {
-                if (p.blocks >= 50) return false;
-                p.blocks = std::min(50, p.blocks + 10);
-                return true;
-            }
-            case store::kEffectMaxHp: {
-                p.max_hp_bonus += static_cast<int>(item.arg);
-                return true;
-            }
-            case store::kEffectSpeed: {
-                p.speed_bonus_pct += static_cast<int>(item.arg);
-                return true;
-            }
-            case store::kEffectCoreRepair: {
-                if (!horde) return false;
-                const int max_hp = horde->config().core_hp;
-                if (horde->core_hp() >= max_hp) return false;
-                const int to = std::min(max_hp, horde->core_hp() +
-                                                   static_cast<int>(item.arg));
-                horde->on_core_damaged(horde->core_hp() - to);
-                return true;
-            }
-            case store::kEffectCoreMaxHp: {
-                if (!horde) return false;
-                horde->add_core_max_hp(static_cast<int>(item.arg));
-                return true;
-            }
-            case store::kEffectTurret: {
-                // The word that places a pillar is the word that asks for
-                // its coin, so its own verdict is the store's: it says
-                // whether one stands where the eye looks, and takes what
-                // it asked. A refusal takes nothing.
-                if (!sentries) return false;
-                std::string reply;
-                sentries->turret_place(p, static_cast<int>(item.arg), reply);
-                if (reply.rfind("Sentry level", 0) != 0 &&
-                    reply.rfind("The pillar is raised", 0) != 0 &&
-                    reply.rfind("Not yours", 0) != 0)
-                    return false;
-                return true;
-            }
-            case store::kEffectWeaponSkin: {
-                // A dress is worn, not fired - but its rung is: the
-                // tier's stats take over the gun in hand at once, the
-                // magazine growing into the shape the next reload
-                // fills. The rest climb at their next spawn.
-                const int gun = item.arg;
-                if (gun >= 0 && gun <= 2 && gun == p.gun.type) {
-                    const int tier = gun_tier(p, gun);
-                    if (tier != p.gun.tier) p.gun.tier = tier;
-                }
-                return true;
-            }
-            default:
-                return false;
-        }
     }
 
     // A brute by the word of a person: the kind named, stood at one of
@@ -5269,7 +4863,7 @@ struct Server::Impl final : public World {
             // and is never told, so the two must agree - which they do,
             // because the numbers come from the same table.
             const float move_scale =
-                1.0f + 0.1f * static_cast<float>(p.speed_bonus_pct);
+                1.0f + 0.1f * static_cast<float>(speed_bonus_pct(p));
             p.input.move_scale = move_scale;
             const physics::StepResult r = physics::step(phys_map, p.body, p.input, dt);
             p.input.jump = false;
@@ -5293,7 +4887,6 @@ struct Server::Impl final : public World {
             // before the wave takes its step; then the store's word.
             const auto tt = std::chrono::steady_clock::now();
             features.tick(*this);
-            store_state_send();
             if (cfg.timing) tm.turret.add(ms_since(tt));
         } else {
             tutorial_tick();
@@ -5829,7 +5422,7 @@ struct Server::Impl final : public World {
                 // that claimed it opens the server wheel or none at all.
                 p.ext_piemenu = tower_defense_mode() &&
                                 m.offers(proto::Extension::PieMenu);
-                if (p.ext_piemenu) send_pie_menu(p);
+                if (p.ext_piemenu && shop) shop->send_pie_menu(p);
             } break;
             case PacketId::Flashlight: on_flashlight(p, br); break;
             case PacketId::Teamplay: on_teamplay(p, br); break;
@@ -5842,8 +5435,7 @@ struct Server::Impl final : public World {
                 // A gun the store has not sold is not a gun this player may
                 // hold: the rifle is always theirs, and the rest are bought
                 // with Zedcreds one way or another.
-                if (tower_defense_mode() &&
-                    !p.weapon_open[static_cast<size_t>(w)]) {
+                if (tower_defense_mode() && !weapon_open(p, w)) {
                     const int index = w == 1 ? 1 : 2;   // SMG, Shotgun
                     const std::string label =
                         store::kItems[static_cast<size_t>(index)].label;
@@ -6066,7 +5658,7 @@ struct Server::Impl final : public World {
             if (p.tool != kToolWeapon || p.gun.is_empty(world_time)) return;
             // The damage bands the store sold, paid one shot at a time.
             amount =
-                p.gun.spec().damage[value] + p.gun_damage_bonus[p.gun.type];
+                p.gun.spec().damage[value] + gun_damage_bonus(p, p.gun.type);
         }
         const int kill_type = melee ? kMeleeKill : value == kHead ? kHeadshotKill : kWeaponKill;
         if (victim.aim_bot) {
@@ -6109,7 +5701,7 @@ struct Server::Impl final : public World {
         // room sees the same rocket fly to it.
         if (fuse < 0.0f) {
             const int rpg = store::find_item("rpg");
-            if (rpg < 0 || p.store_level[static_cast<size_t>(rpg)] < 1)
+            if (rpg < 0 || store_level(p, rpg) < 1)
                 return;   // the dress was never bought: no rocket, no spend
             if (p.grenades <= 0) return;
             p.grenades -= 1;
@@ -6273,167 +5865,6 @@ struct Server::Impl final : public World {
         broadcast(bw, true);
     }
 
-    // --- the pie menu (extension 0x31): the wheel, served whole ----------
-    //
-    // The middle button opens a wheel of rings, and a menu a server sends
-    // replaces the client built-in rings entirely, ring for ring - so the
-    // Tower Defense ring is served first, the page the wheel opens on every
-    // time it is opened, and behind it the built-in rings are said again, their
-    // words and their marks, that nothing the wheel always offered is lost
-    // to the server word. A ring is six slices whatever fills them: the
-    // empty ones draw nothing and cannot be chosen. A slice is a chat line
-    // the client speaks as the player picks it, on team chat or the whole
-    // server by its flag: the turret words and the wave word land in the
-    // command own hands, the mark words carry the aimed place as their
-    // first numbers, and the rest are chat as they always were. The context
-    // bits are what the crosshair is on when the wheel opens, as the client
-    // numbers them.
-    static constexpr uint8_t kPieBlock = 1 << 0;
-    static constexpr uint8_t kPieTeammate = 1 << 1;
-    static constexpr uint8_t kPieEnemy = 1 << 2;
-    static constexpr uint8_t kPieSpectator = 1 << 3;
-    static constexpr uint8_t kPieDead = 1 << 4;
-    static constexpr uint8_t kPieSky = 1 << 5;
-    static constexpr uint8_t kPieWorld = kPieBlock | kPieSky;
-    static constexpr uint8_t kPiePlayer = kPieTeammate | kPieEnemy;
-
-    struct PieSliceDef {
-        const char* text;
-        const char* label;
-        const char* tooltip;
-        bool global;
-    };
-    struct PieRingDef {
-        uint8_t contexts;
-        const char* theme;
-        PieSliceDef slices[6];
-    };
-
-    // The served whole. The Tower Defense ring stands in every context,
-    // dead and spectating with the rest, for the wave word is owed
-    // wherever a defender stands. The built-in rings behind it keep the
-    // order the client ships them: the pointing ring that marks the
-    // aimed place with a ping the server takes, the words said to
-    // no-one in particular, the warnings and the asking said to the
-    // player under the crosshair alone, the taunt said to the whole
-    // server, and the pointing ring again wherever a player is the
-    // ground aimed at.
-    static const std::vector<PieRingDef>& pie_rings() {
-        static const std::vector<PieRingDef> rings = {
-          {kPieBlock | kPieTeammate | kPieEnemy | kPieSpectator | kPieDead |
-               kPieSky,
-           "Tower Defense",
-           {{"/turret1", "Turret 1", "buys a tier 1 sentry", false},
-            {"/turret2", "Turret 2", "buys a tier 2 sentry", false},
-            {"/turret3", "Turret 3", "buys a tier 3 sentry", false},
-            {"/turretremove", "Take down", "takes down your sentries",
-             false},
-            {"/clearwave", "Clear wave",
-             "Deactivates score tracking for this run", false},
-            {"/dosh 100", "Dosh 100",
-             "Deactivates score tracking for this run", false}}},
-          {kPieBlock,
-           "Point",
-           {{"/pingmark %h Enemy Here!", "Enemy Here!", "", false},
-            {"/pingmark %h Tear It Down!", "Tear It Down!", "", false},
-            {"/pingmark %h Watch This Spot", "Watch This Spot", "", false},
-            {"/pingmark %h Go Here!", "Go Here!", "", false},
-            {"/pingmark %h Let's Dig Here", "Let's Dig Here", "", false},
-            {"/pingmark %h Help Me Build", "Help Me Build", "", false}}},
-          {kPieWorld | kPieDead,
-           "Social",
-           {{"Affirmative", "", "", false},
-            {"Thank You", "", "", false},
-            {"Hi!", "", "", false},
-            {"Negative", "", "", false},
-            {"Sorry!", "", "", false},
-            {"Help Me", "", "", false}}},
-          {kPieWorld | kPieDead,
-           "Tactics",
-           {{"Attack!", "", "", false},
-            {"Get the Intel!", "", "", false},
-            {"Enemy Has the Intel!", "", "", false},
-            {"Fall Back!", "", "", false},
-            {"Regroup on Me", "", "", false},
-            {"Defend the Intel!", "", "", false}}},
-          {kPieTeammate,
-           "Warn",
-           {{"/pm %p Above You!", "Above You!", "", false},
-            {"/pm %p On Your Right!", "On Your Right!", "", false},
-            {"/pm %p Behind You!", "Behind You!", "", false},
-            {"/pm %p Below You!", "Below You!", "", false},
-            {"/pm %p Sniper on You!", "Sniper on You!", "", false},
-            {"/pm %p On Your Left!", "On Your Left!", "", false}}},
-          {kPieTeammate,
-           "Social",
-           {{"/pm %p Affirmative", "Affirmative", "", false},
-            {"/pm %p Thank You", "Thank You", "", false},
-            {"/pm %p Hi!", "Hi!", "", false},
-            {"/pm %p Negative", "Negative", "", false},
-            {"/pm %p Sorry!", "Sorry!", "", false},
-            {"/pm %p Help Me", "Help Me", "", false}}},
-          {kPieTeammate,
-           "Cooperate",
-           {{"/pm %p Follow Me", "Follow Me", "", false},
-            {"/pm %p Cover Me", "Cover Me", "", false},
-            {"/pm %p Let Me Through", "Let Me Through", "", false},
-            {"/pm %p Stay Here", "Stay Here", "", false},
-            {"/pm %p Boost Me Up", "Boost Me Up", "", false},
-            {"/pm %p Help Me Build", "Help Me Build", "", false}}},
-          {kPieEnemy,
-           "Taunt",
-           {{"I See You", "", "", true},
-            {"Nice Try", "", "", true},
-            {"Miss Me?", "", "", true},
-            {"Too Easy", "", "", true},
-            {"Behind You...", "", "", true},
-            {"Say Goodbye", "", "", true}}},
-          {kPiePlayer,
-           "Point",
-           {{"/pingmark %h Enemy Here!", "Enemy Here!", "", false},
-            {"/pingmark %h Tear It Down!", "Tear It Down!", "", false},
-            {"/pingmark %h Watch This Spot", "Watch This Spot", "", false},
-            {"/pingmark %h Go Here!", "Go Here!", "", false},
-            {"/pingmark %h Let's Dig Here", "Let's Dig Here", "", false},
-            {"/pingmark %h Help Me Build", "Help Me Build", "", false}}},
-        };
-        return rings;
-    }
-
-    // One string of the menu wire: a 0xFF the client takes for what follows
-    // is UTF-8, the bytes, and the NUL that ends them. Every text the menu
-    // serves is plain ASCII, which is UTF-8 as it stands.
-    static void pie_string(ByteWriter& bw, const char* s) {
-        bw.write_u8(0xFF);
-        bw.write_cstring(s);
-    }
-
-    // The whole menu on the wire, sub 0 of the pie packet, held with the
-    // state for a client still loading the map: served whole or refused
-    // whole, and a byte too many at the end leaves the client the rings it
-    // ships with.
-    void send_pie_menu(Player& p) {
-        const auto& rings = pie_rings();
-        ByteWriter bw;
-        bw.write_u8(static_cast<uint8_t>(PacketId::PieMenu));
-        bw.write_u8(0);               // the Menu sub packet
-        bw.write_u8(static_cast<uint8_t>(rings.size()));
-        for (const PieRingDef& ring : rings) {
-            bw.write_u8(ring.contexts);
-            bw.write_u8(0);           // the theme own message id: none
-            pie_string(bw, ring.theme);
-            for (const PieSliceDef& s : ring.slices) {
-                bw.write_u8(0);       // the slice own message id: none
-                bw.write_u8(s.global ? 1 : 0);
-                pie_string(bw, s.text);
-                pie_string(bw, s.label);
-                pie_string(bw, s.tooltip);
-            }
-        }
-        if (p.loading) p.saved.push_back(bw.data);
-        else send(p, bw);
-    }
-
     // The pointing slices land as this: the aimed place in three numbers
     // the client filled in for the %h of its own, then the words. The word
     // is parsed back into a ping, in the colour of the team that said it,
@@ -6560,10 +5991,6 @@ struct Server::Impl final : public World {
             else if (tower_defense_mode() &&
                      text.rfind("/brute", 0) == 0) {
                 brute_command(p, text);
-            } else if (tower_defense_mode() && text.rfind("/buy", 0) == 0) {
-                store_command(p, text);
-            } else if (tower_defense_mode() && text.rfind("/store", 0) == 0) {
-                store_command(p, text);
             } else if (tower_defense_mode() &&
                        (text == "/va" || text == "/mapadvance")) {
                 map_advance_command(p);
@@ -6853,10 +6280,13 @@ bool Server::start(std::string& err) {
         // the clients in this order.
         s.sentries = &s.features.add<feature::Turrets>(s);
         s.zone = &s.features.add<feature::ObjectiveZone>(s);
+        // The store last: its word to the clients follows the guns' and the
+        // core's each tick.
+        s.shop = &s.features.add<feature::Shop>(s);
         s.load_turrets_tuning();
         // The store's words for its prices, from the same file the pak
         // ships: what the shelf says is what the purse pays.
-        s.load_store_items_txt();
+        s.shop->load_store_items_txt(s.cfg.store_items);
         s.zone->build_core_column();
         s.map.to_solid_map(s.phys_map);
         s.horde = std::make_unique<horde::Horde>(s.phys_map, s.horde_cfg);
