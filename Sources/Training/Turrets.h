@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "Feature.h"
+#include "Tuning.h"
 #include "ServerWorld.h"
 
 namespace host {
@@ -26,6 +27,8 @@ public:
     explicit Turrets(World& w) : w(w) {}
 
     const char* name() const override { return "turrets"; }
+    // The [turrets] section of towerdefense.toml, and the summary line.
+    void load_tuning(const Toml& toml);
     // /turret [1-3], /turretremove, and the same as /sentry.
     bool on_chat(Host&, int player, const std::string& text) override;
     // The guns' own beat: scan, fire, and say the set when it changed.

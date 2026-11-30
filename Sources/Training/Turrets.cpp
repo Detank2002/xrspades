@@ -1,5 +1,7 @@
 #include "Turrets.h"
 
+#include <algorithm>
+
 namespace host {
 namespace feature {
 
@@ -455,6 +457,35 @@ void Turrets::turret_command(Player& p, const std::string& text) {
     std::string reply;
     turret_place(p, level, reply);
     w.system_chat(reply, p.id);
+}
+
+void Turrets::load_tuning(const Toml& toml) {
+    for (const auto& e : toml.section("turrets")) {
+        const std::string& key = e.first;
+        const double value = e.second.number;
+        if (key == "range") {
+            turret_cfg.range = std::max(1.0f, static_cast<float>(value));
+        } else if (key == "scan_interval") {
+            turret_cfg.scan = std::max(0.05, value);
+        } else if (key == "place_range") {
+            turret_cfg.place_range = std::min(16.0f, std::max(1.0f, static_cast<float>(value)));
+        } else if (key == "damage" || key == "interval") {
+            const std::vector<double>& ns = e.second.numbers;
+            for (size_t i = 0; i < ns.size() && i < kTurretLevels; ++i) {
+                if (key == "damage") {
+                    if (ns[i] >= 0) turret_cfg.damage[i] = static_cast<int>(ns[i]);
+                } else {
+                    turret_cfg.interval[i] = std::max(0.05, ns[i]);
+                }
+            }
+        }
+    }
+    w.log("towerdefense.toml: turrets range %.0f, scan %.2f, place %.0f, "
+          "damage %d/%d/%d, interval %.2f/%.2f/%.2f",
+          static_cast<double>(turret_cfg.range), turret_cfg.scan,
+          static_cast<double>(turret_cfg.place_range),
+          turret_cfg.damage[0], turret_cfg.damage[1], turret_cfg.damage[2],
+          turret_cfg.interval[0], turret_cfg.interval[1], turret_cfg.interval[2]);
 }
 
 }  // namespace feature

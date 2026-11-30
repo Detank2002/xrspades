@@ -7,6 +7,7 @@
 #include <string>
 
 #include "Feature.h"
+#include "Tuning.h"
 
 namespace host {
 namespace feature {
@@ -29,6 +30,9 @@ public:
     EconomyTuning tuning;
 
     const char* name() const override { return "economy"; }
+    // The [economy] section of towerdefense.toml, each field within its
+    // fence, and the summary line of it.
+    void load_tuning(const Toml& toml, Host& host);
 
     int balance(int player) const;
     // Adds (or with a negative amount takes) money, kept within 0..kCap.

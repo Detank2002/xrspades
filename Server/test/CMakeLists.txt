@@ -61,7 +61,8 @@ add_test(NAME horde COMMAND horde_test)
 zs_test_executable(feature_test
 	"${CMAKE_CURRENT_SOURCE_DIR}/feature_test.cpp"
 	"${ZS_TEST_SOURCES}/Training/Economy.cpp"
-	"${ZS_TEST_SOURCES}/Training/ScoreBook.cpp")
+	"${ZS_TEST_SOURCES}/Training/ScoreBook.cpp"
+	"${ZS_TEST_SOURCES}/Training/Tuning.cpp")
 target_include_directories(feature_test PRIVATE "${ZS_TEST_SOURCES}/Training")
 add_test(NAME feature COMMAND feature_test)
 

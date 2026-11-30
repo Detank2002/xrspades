@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "Feature.h"
+#include "Tuning.h"
 #include "ServerWorld.h"
 
 namespace host {
@@ -24,6 +25,10 @@ public:
     explicit Zombies(World& w) : w(w) {}
 
     const char* name() const override { return "zombies"; }
+    // The [specials] section of towerdefense.toml: the brutes' table (the
+    // World's), the walkers' own tunings and the boomer rounds, and the two
+    // summary lines.
+    void load_tuning(const Toml& toml);
     // /brute <kind>.
     bool on_chat(Host&, int player, const std::string& text) override;
     // A walker's input, set before the world steps it, and the walk and

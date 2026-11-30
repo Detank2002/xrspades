@@ -597,5 +597,29 @@ void Shop::send_pie_menu(Player& p) {
     else w.send(p, bw);
 }
 
+void Shop::load_tuning(const Toml& toml) {
+    for (const auto& e : toml.section("store")) {
+        // The store's prices, one card at a time: price_<sku> asks
+        // this many Zedcreds for the card the catalogue names. A word
+        // the catalogue does not know is skipped, as everywhere
+        // here. Free means free, so a 0 is honoured.
+        store_prices.clear();
+        for (size_t i = 0; i < store::kItemCount; ++i)
+            if (e.first == std::string("price_") + store::kItems[i].sku) {
+                const int n = static_cast<int>(e.second.number);
+                if (n >= 0) {
+                    StorePrice pr;
+                    pr.index = static_cast<int>(i);
+                    pr.price = n;
+                    store_prices.push_back(pr);
+                }
+                break;
+            }
+    }
+    w.log("towerdefense.toml: store prices said for %d of %d cards",
+          static_cast<int>(store_prices.size()),
+          static_cast<int>(store::kItemCount));
+}
+
 }  // namespace feature
 }  // namespace host

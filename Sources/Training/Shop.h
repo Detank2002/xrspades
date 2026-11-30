@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "Feature.h"
+#include "Tuning.h"
 #include "ServerWorld.h"
 
 namespace host {
@@ -27,6 +28,8 @@ public:
     explicit Shop(World& w) : w(w) {}
 
     const char* name() const override { return "shop"; }
+    // The [store] section of towerdefense.toml (the prices), and the summary line.
+    void load_tuning(const Toml& toml);
     // A player slot is a new person: the account starts empty.
     void on_join(Host&, int player) override;
     // /buy <sku> and /store.

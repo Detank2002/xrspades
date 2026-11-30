@@ -7,6 +7,7 @@
 
 #include "Economy.h"
 #include "ScoreBook.h"
+#include "Tuning.h"
 
 namespace {
 
@@ -152,11 +153,66 @@ void scorebook() {
     }
 }
 
+void tuning() {
+    using host::feature::Economy;
+    using host::feature::Toml;
+    const Toml toml = Toml::parse(
+        "# a comment\n"
+        "[Economy]\n"
+        "Zedcred_Per_Kill = 3 ; trailing comment\n"
+        "zedcred_start = -5\n"
+        "turret_refund = 250\n"
+        "bogus = 1\n"
+        "[turrets]\n"
+        "damage = [4, 6, 9]\n"
+        "interval = 0.5, 0.25\n"
+        "range = 12.5\n"
+        "[economy]\n"
+        "zedcred_per_kill = 7\n"
+        "no equals sign here\n"
+        "[broken\n"
+        "hidden = 1\n"
+        "[last]\n"
+        "key = 2");   // no newline at the end
+    CHECK(!toml.empty());
+    // Names fold to lower case, a section named twice is one, comments go.
+    CHECK(toml.section("economy").size() == 5);
+    CHECK(toml.section("missing").empty());
+    const Toml::Value* kill = toml.find("economy", "zedcred_per_kill");
+    CHECK(kill && kill->number == 7);            // the last value wins
+    CHECK(toml.find("economy", "zedcred_start")->number == -5);
+    CHECK(toml.find("economy", "nothing") == nullptr);
+    // Lists, bracketed or bare; a plain number is a list of one.
+    const Toml::Value* dmg = toml.find("turrets", "damage");
+    CHECK(dmg && dmg->numbers.size() == 3 && dmg->numbers[2] == 9);
+    const Toml::Value* every = toml.find("turrets", "interval");
+    CHECK(every && every->numbers.size() == 2 && every->numbers[1] == 0.25);
+    CHECK(toml.find("turrets", "range")->numbers.size() == 1);
+    CHECK(toml.find("turrets", "range")->number == 12.5);
+    // A line under a header with no bracket shut belongs to no section.
+    CHECK(toml.find("broken", "hidden") == nullptr);
+    CHECK(toml.find("last", "key")->number == 2);
+    CHECK(Toml::parse("").empty());
+
+    // A feature reads its own section within its fences, and says its line.
+    TestHost h;
+    Economy e;
+    e.load_tuning(toml, h);
+    CHECK(e.tuning.per_kill == 7);
+    CHECK(e.tuning.start == 0);       // floored
+    CHECK(e.tuning.refund == 100);    // capped
+    CHECK(e.tuning.price_base == 5);  // untouched
+    CHECK(h.notes.size() == 1);
+    CHECK(h.notes[0] == "towerdefense.toml: economy kill 7, start 0, bonus 10, "
+                        "turret 5+2, upgrades 10/30, refund 100%");
+}
+
 }  // namespace
 
 int main() {
     economy();
     scorebook();
+    tuning();
     if (failures == 0) std::printf("feature_test: all passed\n");
     return failures == 0 ? 0 : 1;
 }

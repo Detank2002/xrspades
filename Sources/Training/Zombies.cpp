@@ -1,5 +1,7 @@
 #include "Zombies.h"
 
+#include <algorithm>
+
 #include "ObjectiveZone.h"
 #include "Turrets.h"
 #include "Waves.h"
@@ -2765,6 +2767,145 @@ int Zombies::tank_hide(Player& p, int value) {
 }
 
 // The World's way to the walkers: nothing without the feature.
+void Zombies::load_tuning(const Toml& toml) {
+    for (const auto& e : toml.section("specials")) {
+        const std::string& key = e.first;
+        const double value = e.second.number;
+        // The brutes of the wave, said by their own words: one
+        // table stands, six names read, each field its fence.
+        // A hole in the table would send a null word to the
+        // scan and fall the server, so the boomer is named too.
+        static const char* const kWords[kSpecialCount] = {
+            "spitter", "tank", "healer", "leaper", "breaker",
+            "boomer"};
+        int kind = -1;
+        for (int k = 0; k < kSpecialCount; ++k)
+            if (key.rfind(kWords[k], 0) == 0) {
+                kind = k;
+                break;
+            }
+        // The lone keys stand apart from the brute words: the
+        // scan above would name a brute off their prefix and
+        // swallow them unread, so they step out of the scan.
+        if (key == "healer_with_tank_wave" || key == "healer_reach" ||
+            key == "breaker_stroke" ||
+            key == "breaker_dig_range" || key == "leaper_hunt_chance" ||
+            key == "leaper_leap_every" || key == "leaper_leap_hold" ||
+            key == "leaper_leap_perch" ||
+            key == "leaper_leap_country" ||
+            key == "boomer_wave_first" ||
+            key == "boomer_wave_every" || key == "boomer_wave_scale" ||
+            key == "boomer_fuse" || key == "boomer_red_lead" ||
+            key == "boomer_arm" || key == "boomer_core_hurt" ||
+            key == "boomer_chase")
+            kind = -1;
+        if (kind >= 0) {
+            // What the key still holds after the name: the field.
+            const std::string field =
+                key.substr(std::string(kWords[kind]).size());
+            SpecialTuning& s = w.specials[static_cast<size_t>(kind)];
+            const int n = static_cast<int>(value);
+            if (field == "bounty") {
+                s.bounty = std::max(0, n);
+            } else if (field == "first_wave") {
+                s.first_wave = std::max(1, n);
+            } else if (field == "chance") {
+                s.chance = std::min(100, std::max(0, n));
+            } else if (field == "chance_grow") {
+                s.chance_grow = std::max(0, n);
+            } else if (field == "rolls_wave") {
+                s.rolls_wave = std::max(0, n);
+            } else if (field == "rolls_every") {
+                s.rolls_every = std::max(0, n);
+            } else if (field == "every_wave") {
+                s.every_wave = std::max(0, n);
+            } else if (field == "grow_wave") {
+                s.grow_wave = std::max(0, n);
+            } else if (field == "grow_every") {
+                s.grow_every = std::max(0, n);
+            } else if (field == "grows_to") {
+                s.grows_to = std::max(0, n);
+            } else if (field == "keeps") {
+                s.keeps = std::min(100, std::max(1, n));
+            } else if (kind == kSpitter && field == "_spit_every") {
+                spitter.every = std::max(0.1, value);
+            } else if (kind == kSpitter && field == "_spit_range") {
+                spitter.range = std::max(1, n);
+            } else if (kind == kSpitter && field == "_spit_min") {
+                spitter.min_range =
+                    std::min(spitter.range - 1, std::max(0, n));
+            } else if (kind == kSpitter && field == "_spit_lag") {
+                spitter.lag = std::min(
+                    std::max(0.0, value), kPastKeep);
+            } else if (kind == kSpitter && field == "_spit_speed") {
+                spitter.speed = std::max(0.5, value);
+            } else if (kind == kSpitter &&
+                       field == "_acid_to_people") {
+                spitter.to_people = std::max(0.0, value);
+            } else if (kind == kSpitter && field == "_acid_melt") {
+                spitter.melt = std::max(0.0, value);
+            } else if (kind == kSpitter && field == "_acid_pool") {
+                spitter.pool = std::min(3, std::max(0, n));
+            }
+        } else if (key == "healer_with_tank_wave") {
+            // The wave the two bullies of the count may share.
+            w.healer_tank_together = std::max(0, static_cast<int>(value));
+        } else if (key == "healer_reach") {
+            healer_reach = std::max(4.0f, static_cast<float>(value));
+        } else if (key == "breaker_stroke") {
+            breaker_stroke = std::max(0.05, value);
+        } else if (key == "breaker_dig_range") {
+            breaker_dig_range = std::max(0.0, value);
+        } else if (key == "leaper_hunt_chance") {
+            leaper_hunt_chance = std::min(
+                100, std::max(0, static_cast<int>(value)));
+        } else if (key == "leaper_leap_every") {
+            leap_every = std::max(0.5, value);
+        } else if (key == "leaper_leap_hold") {
+            leap_hold = std::max(0.1, value);
+        } else if (key == "leaper_leap_perch") {
+            leap_perch = std::min(128, std::max(
+                10, static_cast<int>(value)));
+        } else if (key == "leaper_leap_country") {
+            leap_country = std::min(128, std::max(
+                20, static_cast<int>(value)));
+        } else if (key == "boomer_wave_first") {
+            w.boomer_wave_first = std::max(1, static_cast<int>(value));
+        } else if (key == "boomer_wave_every") {
+            w.boomer_wave_every = std::max(0, static_cast<int>(value));
+        } else if (key == "boomer_wave_scale") {
+            w.boomer_wave_scale = std::min(100, std::max(
+                5, static_cast<int>(value)));
+        } else if (key == "boomer_fuse") {
+            boomer_fuse = std::max(0.5, value);
+        } else if (key == "boomer_chase") {
+            w.boomer_chase = std::max(0.0, value);
+        } else if (key == "boomer_red_lead") {
+            boomer_red_lead = std::max(0.5, value);
+        } else if (key == "boomer_arm") {
+            boomer_arm = std::max(1.0, value);
+        } else if (key == "boomer_core_hurt") {
+            boomer_core_hurt = std::max(0, static_cast<int>(value));
+        }
+    }
+    const SpecialTuning* specials = w.specials;
+    w.log("towerdefense.toml: specials first waves %d/%d/%d/%d/%d/%d, "
+          "bounties %d/%d/%d/%d/%d/%d",
+          specials[0].first_wave, specials[1].first_wave,
+          specials[2].first_wave, specials[3].first_wave,
+          specials[4].first_wave, specials[5].first_wave,
+          specials[0].bounty, specials[1].bounty,
+          specials[2].bounty, specials[3].bounty,
+          specials[4].bounty, specials[5].bounty);
+    w.log("towerdefense.toml: spitter spit every %.1f, span %d-%d, "
+          "lag %.1f, speed %.1f, acid %.2f of a hurt, melts in %.1f, "
+          "pool %d",
+          static_cast<double>(spitter.every), spitter.range,
+          spitter.min_range, static_cast<double>(spitter.lag),
+          spitter.speed, spitter.to_people, spitter.melt,
+          spitter.pool);
+}
+
 }  // namespace feature
 
 void World::add_zombie(const horde::SpawnAt& at, int special, bool off_ledger) {
