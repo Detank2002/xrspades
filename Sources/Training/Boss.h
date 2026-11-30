@@ -4,12 +4,20 @@
 // The brains only: the composition, the rolling walk and the ground it keeps
 // to. Players, packets and commands stay in Server.cpp, which spawns one of
 // these by /boss and ticks it beside the horde; the wire it speaks is the
-// Smoke extension's own (subs 7 and 8), drawn by the client's BossEntity.
+// Smoke extension's own channel (subs 7, 8 and 9 below, owned here so the
+// module carries it wherever it goes), drawn by the client's BossEntity.
+//
+// The module is its own suitcase: it asks nothing of any other file of the
+// mode it stands in. The words it needs of its host are the two interfaces
+// below - Host (the wire and the kitchen) and Nav (the field it walks) - and
+// everything else it touches is the base game's own: Protocol.h's writer,
+// the solid map and the vector. A mode that wants the ball implements the
+// two interfaces, ticks and feeds it, and ports the client side with it.
 //
 // The prototype's walk: the ball is a centre and a radius, and the ground is
 // a surface the centre hangs above - the bottom of the ball rests on the top
 // face of the column under it, exactly as a walker's feet do. On the way in
-// it asks the horde's own field where to step, so it rolls the same road the
+// it asks the host's own field where to step, so it rolls the same road the
 // pack walks, around walls and over stairs; a person within kChaseRange
 // turns it loose - a straight bearing at them, walls notwithstanding until
 // its own attacks are stood up. It climbs a step of kMaxClimb in one roll
@@ -25,11 +33,17 @@
 
 class SolidMap;
 
-namespace horde {
-class Horde;
-}
-
 namespace boss {
+
+// --- the wire the module owns: the Smoke extension's subs 7, 8 and 9 --
+// The whole ball (7), the light rolling state (8) and one ball's hurt (9),
+// the three said by write_full/write_move/write_damage below. The Smoke
+// extension's own enum knows them not; a mode that stands no boss in
+// simply never says them, and a client that knows them not drops them,
+// as any unknown sub.
+constexpr std::uint8_t kSubFull = 7;
+constexpr std::uint8_t kSubMove = 8;
+constexpr std::uint8_t kSubDamage = 9;
 
 // --- the prototype's numbers: tune them in play, then freeze the winners --
 // The radius is shared with the client's BossEntity, which draws its pieces
@@ -121,6 +135,71 @@ public:
                             std::uint8_t fade) = 0;
 };
 
+// The host's own legs: the one word the boss brain asks of the mode's
+// navigation field on the way in - where a walker starting at the column
+// (x, y, z) steps next, the field's own answer. The tower defense mode
+// answers with the horde's field; a mode with another field answers its
+// own way, and the ball rolls the road that mode's walkers roll.
+class Nav {
+public:
+    virtual ~Nav() = default;
+    virtual bool next_step(int x, int y, int z, int& tx, int& ty, int& tz) = 0;
+};
+
+// --- the wire's own words: the structs the writes below pack ----------------
+// One torn-off part hanging on the ball: which zombie outfit it was torn
+// from (variant), which of the six parts it is, whether it still hangs on,
+// and its place on the ball as three angles - theta_pack counts 256 steps
+// round the vertical from +Y toward +X, phi_pack counts 255 steps from the
+// -90 of the south pole to the +90 of the north (smaller z the higher, as
+// everywhere here), and orient_pack counts 256 steps of the piece's own
+// tilt round its outward axis, so the parts lie on the ball at every
+// angle: an agglomerate, not a shell. A client needs no other word to
+// draw the piece.
+struct BossPieceState {
+    std::uint8_t variant = 0;   // 0..8: Grunt1 Grunt2 Grunt3 Boomer Leaper
+                                // Purple Spitter Tank Yellow
+    std::uint8_t part = 0;      // 0..5: Torso Head Arm ArmRight Leg LegRight
+    std::uint8_t alive = 1;
+    std::uint8_t theta_pack = 0;
+    std::uint8_t phi_pack = 0;
+    std::uint8_t orient_pack = 0;
+};
+// One ball as the wire says it: its own id, the centre (x and y in eighths
+// of a block, z in quarters), the bearing it rolls on quantized as the
+// turret's aim, the roll's angular speed in 32ths of a radian a second,
+// whether it hunts a player, and its health. The piece list rides the
+// whole-truth packets only.
+struct BossState {
+    std::uint8_t id = 0;         // the wire's own name for it, 1..255
+    std::int16_t x = 0, y = 0;   // the centre, in eighths of a block
+    std::uint8_t z = 0;          // the centre, in quarters of a block
+    std::uint8_t yaw_pack = 0;   // the bearing, 128 steps round from +Y
+    std::uint8_t roll_pack = 0;  // the roll speed, 32ths of a radian a second
+    std::uint8_t chase = 0;      // 1 while it hunts a player
+    std::uint16_t hp = 0, hp_max = 0;
+    std::vector<BossPieceState> pieces;  // the whole-truth packets only
+};
+// The whole packet, id included: every ball whole (kSubFull) - the piece
+// list replaces everything sent before, and a count of 0 says none stand.
+// Said at once when a ball stands or falls and whole again every five
+// seconds, the guns' own economy, so a client that finishes loading
+// mid-game is never left staring at a ball it cannot see.
+void write_full(proto::ByteWriter& bw, const std::vector<BossState>& bosses);
+// The whole packet, id included: every ball's light state (kSubMove), said
+// while they roll - the place, the bearing, the roll speed, the health -
+// at a tenth of a second a word.
+void write_move(proto::ByteWriter& bw, const std::vector<BossState>& bosses);
+// The whole packet, id included: one ball's hurt (kSubDamage), said to the
+// shooter alone - the number the server itself applied, at the place the
+// shot met the ball (the centre said as the move says a place: x and y in
+// eighths of a block, z in quarters), so the client owes no prediction of
+// its own on a hide only the server reads. The damage is a uint16 and
+// never negative: a heal is the ball's own word, not a shooter's. Only
+// ever sent to a connection that claimed the extension.
+void write_damage(proto::ByteWriter& bw, std::uint8_t id, int damage,
+                  const Vec3& at);
+
 // One torn-off part hanging on the ball. The variant is the outfit it was
 // torn from, in the wire's own fixed order: 0 ZombieGrunt1, 1 ZombieGrunt2,
 // 2 ZombieGrunt3, 3 ZombieBoomer, 4 ZombieLeaper, 5 ZombiePurple,
@@ -207,11 +286,11 @@ public:
     // the crush run, the stand-off burst, the fury, the flee - then the
     // wall's own veto, the ground's own keep and the roll itself.
     // `people` are the positions of the living the host counts huntable;
-    // the ball picks its own nearest. The horde is handed in mutably, for
+    // the ball picks its own nearest. The nav is handed in mutably, for
     // its next_step reads (and so in this codebase is) a living field,
     // not a const one. The host speaks the wire: the bolts, the crush,
     // the strokes and the smoke of every tell are asked of it.
-    void tick(horde::Horde& horde, const SolidMap& map,
+    void tick(Nav& nav, const SolidMap& map,
               const std::vector<Vec3>& people, Host& host, double now,
               double dt);
 
@@ -221,7 +300,7 @@ public:
     void hurt(int id, int amount, double now);
 
     // The whole of it as the wire says it, balls and pieces and all.
-    std::vector<proto::BossState> wire_state() const;
+    std::vector<BossState> wire_state() const;
 
     std::vector<Boss> bosses;
 };

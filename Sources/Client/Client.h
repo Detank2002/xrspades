@@ -67,8 +67,6 @@ namespace spades {
 		class IRenderer;
 		struct SceneDefinition;
 		struct ServerTurret; // SentryEntity.h: the wire's own sentry gun
-		struct ServerBoss;  // BossEntity.h: the wire's boss ball, whole
-		struct ServerBossMove; // BossEntity.h: the same, rolling light state
 		class GameMap;
 		class GameMapWrapper;
 		class World;
@@ -1383,15 +1381,6 @@ namespace spades {
 			void ApplyTurrets(std::vector<ServerTurret> guns);
 			void ServerTurretFired(std::uint8_t id);
 
-			/** The boss ball, the Smoke extension's own next word: every
-			 * ball applied whole - what the list does not name is not
-			 * standing - and the light rolling state that steers the
-			 * standing ones between the wholes. Only drawn; whether the
-			 * ball hits, what it hits and when is the server's own.
-			 * Defined in BossEntity.cpp, like the turret apply beside
-			 * it in the protocol. */
-			void ApplyBoss(std::vector<ServerBoss> bosses);
-			void ApplyBossMoves(std::vector<ServerBossMove> moves);
 			/** One ball's hurt, said to the shooter alone over the Smoke
 			 * wire: the damage number's own source - the server's word
 			 * on what it applied, at the place the shot met the ball,

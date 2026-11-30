@@ -1,15 +1,14 @@
 // The boss ball's own two halves: what it is made of, and how it rolls. The
 // spawn composes the ball once and the wire carries the whole of it; the
 // walk is a centre that keeps the ground's surface under its bottom, asks
-// the horde's field for the way in and takes a straight bearing at the
-// hunt. See Boss.h for the shape of it.
+// its host's nav field for the way in and takes a straight bearing at the
+// hunt. See Boss.h for the shape of it and the suitcase it travels in.
 
 #include "Boss.h"
 
 #include <algorithm>
 #include <cmath>
 
-#include "Horde.h"
 #include "SolidMap.h"
 
 namespace boss {
@@ -19,7 +18,7 @@ namespace {
 // The stand plane of the column under a bottom at world z. Z counts down:
 // the sky sits at the low z, a run's surface is its own top voxel (the
 // smallest z of the run, the plane the dead stand on, the same value the
-// horde's own field walks), so the ball's bottom resting is exactly that
+// walkers' own field keeps), so the ball's bottom resting is exactly that
 // index. Two cases: the bottom's own layer is solid - sunk into a step, or
 // resting on its plane - and the answer is the run's own top, however deep
 // the bottom sank into it (a stair one block up answers the stair's face,
@@ -104,7 +103,7 @@ void BossWorld::spawn(const SolidMap& map, const Vec3& at, int hp_max) {
     bosses.push_back(b);
 }
 
-void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
+void BossWorld::tick(Nav& nav, const SolidMap& map,
                      const std::vector<Vec3>& people, Host& host,
                      double now, double dt) {
     // the phases' own doors, each setting its own clocks
@@ -346,7 +345,7 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
                 const int cx = static_cast<int>(b.pos.x);
                 const int cy = static_cast<int>(b.pos.y);
                 const int foot = static_cast<int>(std::lround(b.pos.z + kRadius));
-                if (horde.next_step(cx, cy, foot, tx, ty, tz)) {
+                if (nav.next_step(cx, cy, foot, tx, ty, tz)) {
                     b.step_tx = static_cast<float>(tx) + 0.5F;
                     b.step_ty = static_cast<float>(ty) + 0.5F;
                     b.step_valid = true;
@@ -538,10 +537,10 @@ void BossWorld::hurt(int id, int amount, double now) {
     }
 }
 
-std::vector<proto::BossState> BossWorld::wire_state() const {
-    std::vector<proto::BossState> list;
+std::vector<BossState> BossWorld::wire_state() const {
+    std::vector<BossState> list;
     for (const Boss& b : bosses) {
-        proto::BossState s;
+        BossState s;
         s.id = b.id;
         long qx = std::lround(static_cast<double>(b.pos.x) * 8.0);
         long qy = std::lround(static_cast<double>(b.pos.y) * 8.0);
@@ -575,7 +574,7 @@ std::vector<proto::BossState> BossWorld::wire_state() const {
         // and the piece's own tilt in 256ths of its own circle
         s.pieces.reserve(b.pieces.size());
         for (const Piece& p : b.pieces) {
-            proto::BossPieceState w;
+            BossPieceState w;
             w.variant = p.variant;
             w.part = p.part;
             w.alive = p.alive ? 1 : 0;
@@ -600,6 +599,81 @@ std::vector<proto::BossState> BossWorld::wire_state() const {
         list.push_back(s);
     }
     return list;
+}
+
+// --- the module's own wire: moved out of Protocol.cpp, subs and all -------
+// The writes pack the structs above onto the Smoke extension's channel:
+// the packet id is the channel's own, the subs are the module's.
+
+void write_full(proto::ByteWriter& bw, const std::vector<BossState>& bosses) {
+    bw.write_u8(static_cast<uint8_t>(proto::PacketId::Smoke));
+    bw.write_u8(kSubFull);
+    // A ball past the byte is the ball it is sent as: a world with that
+    // many bosses rolling at once has other problems first.
+    const uint8_t count = static_cast<uint8_t>(
+        bosses.size() > 255 ? 255 : bosses.size());
+    bw.write_u8(count);
+    for (uint8_t k = 0; k < count; ++k) {
+        const BossState& b = bosses[k];
+        bw.write_u8(b.id);
+        bw.write_u16(static_cast<uint16_t>(b.x));
+        bw.write_u16(static_cast<uint16_t>(b.y));
+        bw.write_u8(b.z);
+        bw.write_u8(b.yaw_pack);
+        bw.write_u8(b.roll_pack);
+        bw.write_u8(b.chase);
+        bw.write_u16(b.hp);
+        bw.write_u16(b.hp_max);
+        const uint8_t pieces = static_cast<uint8_t>(
+            b.pieces.size() > 255 ? 255 : b.pieces.size());
+        bw.write_u8(pieces);
+        for (uint8_t j = 0; j < pieces; ++j) {
+            const BossPieceState& p = b.pieces[j];
+            bw.write_u8(static_cast<uint8_t>((p.variant << 4) |
+                                             (p.part << 1) |
+                                             (p.alive ? 1 : 0)));
+            bw.write_u8(p.theta_pack);
+            bw.write_u8(p.phi_pack);
+            bw.write_u8(p.orient_pack);
+        }
+    }
+}
+
+void write_move(proto::ByteWriter& bw, const std::vector<BossState>& bosses) {
+    bw.write_u8(static_cast<uint8_t>(proto::PacketId::Smoke));
+    bw.write_u8(kSubMove);
+    const uint8_t count = static_cast<uint8_t>(
+        bosses.size() > 255 ? 255 : bosses.size());
+    bw.write_u8(count);
+    for (uint8_t k = 0; k < count; ++k) {
+        const BossState& b = bosses[k];
+        bw.write_u8(b.id);
+        bw.write_u16(static_cast<uint16_t>(b.x));
+        bw.write_u16(static_cast<uint16_t>(b.y));
+        bw.write_u8(b.z);
+        bw.write_u8(b.yaw_pack);
+        bw.write_u8(b.roll_pack);
+        bw.write_u8(b.chase);
+        bw.write_u16(b.hp);
+    }
+}
+
+void write_damage(proto::ByteWriter& bw, uint8_t id, int damage,
+                  const Vec3& at) {
+    bw.write_u8(static_cast<uint8_t>(proto::PacketId::Smoke));
+    bw.write_u8(kSubDamage);
+    bw.write_u8(id);
+    bw.write_u16(static_cast<uint16_t>(
+        damage < 0 ? 0 : (damage > 65535 ? 65535 : damage)));
+    // the place the shot met the ball, said as the move says a place
+    const int px = static_cast<int>(at.x * 8.0f + (at.x >= 0.0f ? 0.5f : -0.5f));
+    const int py = static_cast<int>(at.y * 8.0f + (at.y >= 0.0f ? 0.5f : -0.5f));
+    const int pz = static_cast<int>(at.z * 4.0f + 0.5f);
+    bw.write_u16(static_cast<uint16_t>(
+        px < -32768 ? -32768 : (px > 32767 ? 32767 : px)));
+    bw.write_u16(static_cast<uint16_t>(
+        py < -32768 ? -32768 : (py > 32767 ? 32767 : py)));
+    bw.write_u8(static_cast<uint8_t>(pz < 0 ? 0 : (pz > 255 ? 255 : pz)));
 }
 
 } // namespace boss

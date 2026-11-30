@@ -872,11 +872,13 @@ struct StorePrice {
     int price = 0;
 };
 
-// The boss brain's own hands live here: Server::Impl speaks the four
-// words Boss.cpp asks of its host - the spitter's bolt, the crush of
-// the melee, the breaker's stroke and every tell's smoke - for the wire
-// and the kitchen belong to this file alone, and the brain owns neither.
-struct Server::Impl : public boss::Host {
+// The boss brain's own hands live here: Server::Impl speaks the words
+// Boss.cpp asks of its host - the spitter's bolt, the crush of
+// the melee, the breaker's stroke and every tell's smoke - and answers
+// the one word its nav asks, the field's own next step - for the wire,
+// the kitchen and the field belong to this file alone, and the brain
+// owns none of them.
+struct Server::Impl : public boss::Host, public boss::Nav {
     HostConfig cfg;
     ENetHost* host = nullptr;
     bool enet_up = false;
@@ -3109,11 +3111,11 @@ struct Server::Impl : public boss::Host {
     // finishes loading mid-game is never left staring at a ball it cannot
     // see. An empty list is owed once too - the balls all came down.
     void boss_full_send() {
-        const std::vector<proto::BossState> list = bosses.wire_state();
+        const std::vector<boss::BossState> list = bosses.wire_state();
         if (list.empty() && !bosses_sent_any) return;
         bosses_sent_any = !list.empty();
         ByteWriter bw;
-        proto::write_boss_full(bw, list);
+        boss::write_full(bw, list);
         for (auto& o : players)
             if (o && o->peer && !o->loading && o->ext_smoke &&
                 o->playing()) send(*o, bw);
@@ -3203,6 +3205,15 @@ struct Server::Impl : public boss::Host {
             at_pos.y > 512 || at_pos.z < 0 || at_pos.z > 63)
             return false;   // off the world: the bolt was never thrown
         return true;
+    }
+
+    // The nav's one word: the way in reads the same living field the
+    // pack walks, so the ball rolls the road the horde rolls. The boss
+    // brain knows neither the horde nor this file's field: it asks the
+    // interface alone.
+    bool next_step(int x, int y, int z, int& tx, int& ty,
+                   int& tz) override {
+        return horde && horde->next_step(x, y, z, tx, ty, tz);
     }
 
     // One acid bolt on the spitter's own arc: no hand owns it, the
@@ -3335,7 +3346,7 @@ struct Server::Impl : public boss::Host {
             if (q && q->alive && !q->zombie && q->playing() &&
                 q->team == kPeople)
                 people.push_back(q->body.pos);
-        bosses.tick(*horde, phys_map, people, *this, world_time, kTick);
+        bosses.tick(*this, phys_map, people, *this, world_time, kTick);
         // The guns' own word on the ball: the eye's ray pays the ball's
         // hide at the gun's own cadence - one read a shot, the line of
         // it walked by the solid map the sim itself keeps. The crosshair
@@ -3393,7 +3404,7 @@ struct Server::Impl : public boss::Host {
                 // shooter alone - the turret has no one to tell, and
                 // its shots stay the ball's own ledger.
                 ByteWriter bw;
-                proto::write_boss_damage(
+                boss::write_damage(
                     bw, b.id, boss_dmg,
                     Vec3{eye.x + dir.x * proj, eye.y + dir.y * proj,
                          eye.z + dir.z * proj});
@@ -3408,10 +3419,10 @@ struct Server::Impl : public boss::Host {
         }
         if (world_time >= boss_move_next) {
             boss_move_next = world_time + 0.1;
-            const std::vector<proto::BossState> list = bosses.wire_state();
+            const std::vector<boss::BossState> list = bosses.wire_state();
             if (!list.empty()) {
                 ByteWriter bw;
-                proto::write_boss_move(bw, list);
+                boss::write_move(bw, list);
                 for (auto& o : players)
                     if (o && o->peer && !o->loading && o->ext_smoke &&
                         o->playing()) send(*o, bw);
@@ -7483,8 +7494,8 @@ struct Server::Impl : public boss::Host {
             if (owner->peer && !owner->loading && owner->ext_smoke &&
                 owner->playing()) {
                 ByteWriter bw;
-                proto::write_boss_damage(bw, b.id,
-                                         static_cast<int>(dmg), b.pos);
+                boss::write_damage(bw, b.id,
+                                   static_cast<int>(dmg), b.pos);
                 send(*owner, bw);
             }
         }
@@ -7990,7 +8001,7 @@ struct Server::Impl : public boss::Host {
                 // five-second whole keeps it current after.
                 if (!bosses.empty()) {
                     ByteWriter ball;
-                    proto::write_boss_full(ball, bosses.wire_state());
+                    boss::write_full(ball, bosses.wire_state());
                     if (p.loading) p.saved.push_back(ball.data);
                     else send(p, ball);
                 }

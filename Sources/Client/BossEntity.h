@@ -32,6 +32,7 @@ namespace spades {
 		class Client;
 		class GameMap;
 		class IModel;
+		class NetPacketReader;
 
 		/** One torn-off part of the boss ball as the Smoke wire says it,
 		 * its angles already decoded: the outfit it was torn from
@@ -43,8 +44,9 @@ namespace spades {
 		 * on, its place on the ball as theta (round the vertical from
 		 * +Y toward +X) and phi (the latitude, positive up), and its own
 		 * tilt orient (round its outward axis), so the parts lie on
-		 * the ball at every angle. Parsed by Smoke.cpp's Boss case,
-		 * applied whole by Client::ApplyBoss. */
+		 * the ball at every angle. Parsed by the module's own
+		 * HandleSmokeSub (below), applied whole by
+		 * BossEntity::ApplyServerBosses. */
 		struct ServerBossPiece {
 			std::uint8_t variant = 0;
 			std::uint8_t part = 0;
@@ -77,6 +79,24 @@ namespace spades {
 			bool chase = false;
 			std::uint16_t hp = 0;
 		};
+
+		// The module's own words on the Smoke channel: the client half of
+		// the boss module's suitcase, the subs the server half (Training/
+		// Boss.h) owns. Smoke.cpp knows only these names; the parsing is
+		// the module's own, below.
+		namespace boss {
+			constexpr std::uint8_t kSubFull = 7;    // the whole set, pieces
+			constexpr std::uint8_t kSubMove = 8;    // the light rolling state
+			constexpr std::uint8_t kSubDamage = 9; // the shooter's own number
+
+			/** The module's own three words, parsed in one place: the
+			 * packet id and the sub byte are eaten by the Smoke
+			 * dispatcher already, so what is read here is the body alone
+			 * - the balls whole, the rolling state, the hurt said to the
+			 * shooter alone. Defined in BossEntity.cpp. */
+			void HandleSmokeSub(std::uint8_t sub, NetPacketReader &reader,
+			                    Client &client);
+		}
 
 		/** The boss ball: an agglomerate of zombie parts the server
 		 * rolls down the way in, drawn as one tumbling sphere of

@@ -35,6 +35,7 @@
 #include "GameMap.h"
 #include "IModel.h"
 #include "IRenderer.h"
+#include "NetProtocol.h"
 #include "ParticleSpriteEntity.h"
 #include "World.h"
 #include <Core/Debug.h>
@@ -268,14 +269,154 @@ namespace spades {
 			}
 		}
 
-		// the Client's own halves of the wire, as Smoke.cpp reads them
-		void Client::ApplyBoss(std::vector<ServerBoss> bosses) {
-			BossEntity::ApplyServerBosses(*this, std::move(bosses));
+		// the module's own reader of its own three words. The packet id
+		// and the sub byte are eaten by the Smoke dispatcher already;
+		// what is read here is the body alone, each word as the server
+		// half (Training/Boss.h) writes it - so a mode ports the boss by
+		// porting these files, and Smoke.cpp needs no word of the ball.
+		namespace boss {
+		void HandleSmokeSub(std::uint8_t sub, NetPacketReader &r,
+		                    Client &client) {
+			switch (sub) {
+			case kSubFull: {
+				// count then each ball as its own whole: id x y z
+				// yaw roll chase hp hp_max, a piece count, and
+				// every piece as 4 bytes - the variant, part and
+				// life packed in one, then the three angles of
+				// its place and tilt on the ball. The whole set
+				// of the server's balls, replacing everything
+				// sent before: count 0 is a whole truth too -
+				// none stand.
+				if (r.GetNumRemainingBytes() < 1) {
+					SPLog("Dropped a Boss of the wrong size");
+					return;
+				}
+				const int count = r.ReadByte();
+				std::vector<ServerBoss> list;
+				list.reserve(count);
+				for (int k = 0; k < count; ++k) {
+					if (r.GetNumRemainingBytes() < 11) {
+						SPLog("Dropped a Boss truncated in the middle of its balls");
+						return;
+					}
+					ServerBoss b;
+					b.id = static_cast<std::uint8_t>(r.ReadByte());
+					const auto x = static_cast<std::int16_t>(r.ReadShort());
+					const auto y = static_cast<std::int16_t>(r.ReadShort());
+					b.z = static_cast<float>(r.ReadByte()) / 4.0F;
+					b.x = static_cast<float>(x) / 8.0F;
+					b.y = static_cast<float>(y) / 8.0F;
+					const std::uint8_t yaw_pack =
+					  static_cast<std::uint8_t>(r.ReadByte());
+					const std::uint8_t roll_pack =
+					  static_cast<std::uint8_t>(r.ReadByte());
+					b.yaw = static_cast<float>(yaw_pack) *
+					          ((float)kTwoPi / 128.0F) -
+					        (float)kPi;
+					b.omega = static_cast<float>(roll_pack) / 32.0F;
+					b.chase = (r.ReadByte() & 1) != 0;
+					b.hp = static_cast<std::uint16_t>(r.ReadShort());
+					b.hp_max = static_cast<std::uint16_t>(r.ReadShort());
+					const int pcount = r.ReadByte();
+					if (r.GetNumRemainingBytes() < 4 * pcount) {
+						SPLog("Dropped a Boss truncated in the middle of its parts");
+						return;
+					}
+					b.pieces.reserve(pcount);
+					for (int j = 0; j < pcount; ++j) {
+						ServerBossPiece p;
+						const int spec = r.ReadByte();
+							p.variant = static_cast<std::uint8_t>((spec >> 4) & 15);
+							p.part = static_cast<std::uint8_t>((spec >> 1) & 7);
+							p.alive = (spec & 1) != 0;
+						const std::uint8_t theta_pack =
+							  static_cast<std::uint8_t>(r.ReadByte());
+							const std::uint8_t phi_pack =
+							  static_cast<std::uint8_t>(r.ReadByte());
+							const std::uint8_t orient_pack =
+							  static_cast<std::uint8_t>(r.ReadByte());
+							p.theta = static_cast<float>(theta_pack) *
+							            ((float)kTwoPi / 256.0F);
+							p.phi = ((static_cast<float>(phi_pack) *
+							            (180.0F / 255.0F)) -
+							         90.0F) * ((float)kPi / 180.0F);
+							p.orient = static_cast<float>(orient_pack) *
+							             ((float)kTwoPi / 256.0F);
+							b.pieces.push_back(p);
+					}
+					list.push_back(b);
+				}
+				BossEntity::ApplyServerBosses(client, std::move(list));
+			} break;
+			case kSubMove: {
+				// count then each ball's light state, 10 bytes
+				// apiece: id x y z yaw roll chase hp. The bearing
+				// and the roll speed are the client's own to turn
+				// into the tumble between the wholes.
+				if (r.GetNumRemainingBytes() < 1) {
+					SPLog("Dropped a Boss Move of the wrong size");
+					return;
+				}
+				const int count = r.ReadByte();
+				if (r.GetNumRemainingBytes() < 10 * count) {
+					SPLog("Dropped a Boss Move truncated in the middle of its balls");
+					return;
+				}
+				std::vector<ServerBossMove> list;
+				list.reserve(count);
+				for (int k = 0; k < count; ++k) {
+					ServerBossMove m;
+					m.id = static_cast<std::uint8_t>(r.ReadByte());
+					const auto x = static_cast<std::int16_t>(r.ReadShort());
+					const auto y = static_cast<std::int16_t>(r.ReadShort());
+					m.z = static_cast<float>(r.ReadByte()) / 4.0F;
+					m.x = static_cast<float>(x) / 8.0F;
+					m.y = static_cast<float>(y) / 8.0F;
+					const std::uint8_t yaw_pack =
+					  static_cast<std::uint8_t>(r.ReadByte());
+					const std::uint8_t roll_pack =
+					  static_cast<std::uint8_t>(r.ReadByte());
+					m.yaw = static_cast<float>(yaw_pack) *
+					          ((float)kTwoPi / 128.0F) -
+					        (float)kPi;
+					m.omega = static_cast<float>(roll_pack) / 32.0F;
+					m.chase = (r.ReadByte() & 1) != 0;
+					m.hp = static_cast<std::uint16_t>(r.ReadShort());
+					list.push_back(m);
+				}
+				BossEntity::ApplyServerBossMoves(client, std::move(list));
+			} break;
+			case kSubDamage: {
+				// the shooter's own number: id(1) damage(2) then
+				// the place the shot met the ball, said as the
+				// move says a place - x(2) y(2) z(1)
+				if (r.GetNumRemainingBytes() < 8) {
+					SPLog("Dropped a Boss Damage of the wrong size");
+					return;
+				}
+				const std::uint8_t id =
+				  static_cast<std::uint8_t>(r.ReadByte());
+				const int damage =
+				  static_cast<int>(
+				    static_cast<std::uint16_t>(r.ReadShort()));
+				const auto x =
+				  static_cast<std::int16_t>(r.ReadShort());
+				const auto y =
+				  static_cast<std::int16_t>(r.ReadShort());
+				const float z =
+				  static_cast<float>(r.ReadByte()) / 4.0F;
+				client.ApplyBossDamage(
+				  id, damage,
+				  MakeVector3(static_cast<float>(x) / 8.0F,
+				              static_cast<float>(y) / 8.0F, z));
+			} break;
+			default:
+				SPLog("Ignoring an unknown boss Smoke sub packet %d",
+				      static_cast<int>(sub));
+				break;
+			}
 		}
-
-		void Client::ApplyBossMoves(std::vector<ServerBossMove> moves) {
-			BossEntity::ApplyServerBossMoves(*this, std::move(moves));
-		}
+		} // namespace boss
 
 		// the ball's own number: the server's word on the hurt it
 		// applied, said to the shooter alone. The wire owes it - the

@@ -122,20 +122,6 @@ namespace spades {
 			static constexpr std::uint8_t kSubPath = 2;
 			static constexpr std::uint8_t kSubTurret = 3;
 			static constexpr std::uint8_t kSubTurretShot = 4;
-			/** The boss ball: the whole of it (sub 7, every piece's
-			 * place on the ball) and its rolling light state (sub 8,
-			 * the place and the bearing at a tenth of a second a
-			 * word). A client that knows neither ignores them on
-			 * arrival, as any unknown sub. */
-			static constexpr std::uint8_t kSubBoss = 7;
-			static constexpr std::uint8_t kSubBossMove = 8;
-			/** One ball's hurt (sub 9), said to the shooter alone: the
-			 * number the server itself applied, at the place the shot
-			 * met the ball. The damage numbers' own source - the client
-			 * owes no prediction of its own on the ball, whose hide
-			 * only the server reads. A client that knows it not
-			 * ignores it on arrival, as any unknown sub. */
-			static constexpr std::uint8_t kSubBossDamage = 9;
 			/** The core's standing place, said again at once when it moves
 			 * (the /core server command) and whole on the same five seconds
 			 * the guns are - a client that finished loading mid game is
