@@ -494,6 +494,10 @@ struct Server::Impl final : public World {
     bool tower_defense_mode() const {
         return cfg.mode == training::Mode::TowerDefense;
     }
+    // The war lets no stock run out: rounds, grenades and bricks are
+    // refilled without a word (the range restocks its own, with one).
+    // The waves are what make a war of the world.
+    bool stock_is_endless() const { return waves != nullptr; }
     // The spawn sites the map settings list, when they list any (the
     // zombie_spawn_position key): the fronts come from these cells, in
     // the order the file lists them, and no site is added beyond them.
@@ -559,8 +563,8 @@ struct Server::Impl final : public World {
         write_color(bw, team_color[0]);
         write_color(bw, team_color[1]);
         bw.write_fixed_string("Blue", 10);
-        bw.write_fixed_string(tower_defense_mode() ? "Zombies" : "Green", 10);
-        if (tower_defense_mode()) {
+        bw.write_fixed_string(zombies ? "Zombies" : "Green", 10);
+        if (zone) {
             bw.write_u8(0);                    // Capture the Flag
             bw.write_u8(0);                    // captures: team 0
             bw.write_u8(0);                    // captures: the horde
@@ -721,7 +725,7 @@ struct Server::Impl final : public World {
     void keep_stocked(Player& p) {
         // The war hands its grenades out by the wave alone and keeps no
         // nurse on the field: the range restocks its own, the war does not.
-        if (tower_defense_mode()) return;
+        if (stock_is_endless()) return;
         if (!p.peer || !p.alive || p.aim_bot || p.zombie || p.gun.reloading) return;
         const bool low = p.gun.stock <= p.gun.spec().clip || p.grenades <= 0 || p.blocks <= 10;
         if (!low || world_time - p.last_restock < 1.5) return;
@@ -737,7 +741,7 @@ struct Server::Impl final : public World {
     Vec3 spawn_location(Player& p) {
         if (p.zombie && p.has_spawn_at) return p.spawn_at;
         if (p.aim_bot && p.has_spawn_at) return p.spawn_at;
-        if (tower_defense_mode())
+        if (zone)
             return random_location(horde_cfg.core_x - 2, horde_cfg.core_y - 2,
                                    horde_cfg.core_x + 3, horde_cfg.core_y + 3);
         if (aim_mode() && !p.aim_bot)
@@ -757,7 +761,7 @@ struct Server::Impl final : public World {
         // The purse opens once: the first rise of a person - never a
         // walker, never a range target - is where the opening hand of
         // the economy lands.
-        if (tower_defense_mode() && econ && p.playing() && !p.zombie &&
+        if (econ && p.playing() && !p.zombie &&
             econ->open(p.id))
             system_chat(std::to_string(purse(p)) + " Zedcreds in hand.", p.id);
         // The ladder's free dresses (the Shop) and the like.
@@ -837,7 +841,7 @@ struct Server::Impl final : public World {
             // A brute stands out of the crowd from the door, its
             // silhouette flared the colour of its skin - and the mark
             // dies with the body, the slot free for the next walker.
-            if (p.brute >= 0 && tower_defense_mode())
+            if (p.brute >= 0 && zombies)
                 send_mark(p, feature::Zombies::brute_flare(p.brute), 1);
         }
     }
@@ -1136,6 +1140,36 @@ struct Server::Impl final : public World {
         zombies->load_tuning(toml);
     }
 
+    // The tower defense is these features and nothing else: the order they
+    // are added in is the order of their hooks - a tick's words to the
+    // clients (the guns, the core, then the store), the chat lines, a
+    // spawn's - so a feature that must follow another is added after it.
+    // Another mode adds the ones it wants, in an order of its own.
+    void add_tower_defense_features() {
+        // The money, the record book the game keeps for it, the sentry
+        // guns and the core.
+        econ = &features.add<feature::Economy>();
+        scores = &features.add<feature::ScoreBook>(score_name_of());
+        scores->read = cfg.read_scores;
+        scores->write = cfg.write_scores;
+        // The guns before the core: each tick they say their word to
+        // the clients in this order.
+        sentries = &features.add<feature::Turrets>(*this);
+        zone = &features.add<feature::ObjectiveZone>(*this);
+        // The store last of those: its word to the clients follows the guns'
+        // and the core's each tick.
+        shop = &features.add<feature::Shop>(*this);
+        waves = &features.add<feature::Waves>(*this);
+        zombies = &features.add<feature::Zombies>(*this);
+        // The host's own word for the guns' tables, when it wrote one:
+        // towerdefense.toml in the directory the server runs in, seen
+        // again at every start of a tower defense world.
+        load_turrets_tuning();
+        // The store's words for its prices, from the same file the pak
+        // ships: what the shelf says is what the purse pays.
+        shop->load_store_items_txt(cfg.store_items);
+    }
+
     // One block's worth of the pillar, aired to the clients as the work of
     // the server's own nobody: a block built by a player that is not one
     // is drawn in the last colour the nobody was said to wear, so the
@@ -1388,7 +1422,7 @@ struct Server::Impl final : public World {
                 // Tower Defense never runs out of rounds: the reserve is
                 // topped back up behind every answer, so the count the
                 // packet carries never falls.
-                if (tower_defense_mode()) p.gun.restock();
+                if (stock_is_endless()) p.gun.restock();
                 send_gun_state(p);
             }
             if (!p.alive) {
@@ -1421,7 +1455,7 @@ struct Server::Impl final : public World {
             if (p.body.pos.z > 64.0f || !finite3(p.body.pos)) kill(p, nullptr, kFallKill);
         }
         if (aim_mode()) aim_tick(dt);
-        else if (tower_defense_mode()) {
+        else if (!features.empty()) {
             const auto th = std::chrono::steady_clock::now();
             features.step(*this);
             if (cfg.timing) tm.horde.add(ms_since(th));
@@ -1577,8 +1611,13 @@ struct Server::Impl final : public World {
                 // word. Anywhere else the wheel keeps its own.
                 ByteWriter bw;
                 bw.write_u8(static_cast<uint8_t>(PacketId::ExtensionInfo));
-                bw.write_u8(tower_defense_mode() ? 8 : 5);
-                if (tower_defense_mode()) {
+                // What is offered follows the features the mode added: the
+                // wheel with the Shop, the outfit with the Zombies, the
+                // smoke with any feature that draws in it.
+                const bool smoky = sentries || waves || zombies;
+                bw.write_u8(static_cast<uint8_t>(5 + (shop ? 1 : 0) + (zombies ? 1 : 0) +
+                                                 (smoky ? 1 : 0)));
+                if (shop) {
                     bw.write_u8(static_cast<uint8_t>(proto::Extension::PieMenu));
                     bw.write_u8(1);
                 }
@@ -1592,9 +1631,11 @@ struct Server::Impl final : public World {
                 bw.write_u8(1);
                 bw.write_u8(static_cast<uint8_t>(proto::Extension::DaytimeWeather));
                 bw.write_u8(1);
-                if (tower_defense_mode()) {
+                if (zombies) {
                     bw.write_u8(static_cast<uint8_t>(proto::Extension::PlayerOutfit));
                     bw.write_u8(1);
+                }
+                if (smoky) {
                     bw.write_u8(static_cast<uint8_t>(proto::Extension::Smoke));
                     bw.write_u8(3);   // paths that draw a way in, sentry guns over their blocks
                 }
@@ -1638,7 +1679,7 @@ struct Server::Impl final : public World {
                     // its player's next spawn, and every wave the horde
                     // raises is one. The training's targets stand on the
                     // same team number and stay in the usual parts.
-                    if (tower_defense_mode()) {
+                    if (zombies) {
                         ByteWriter outfits_bytes;
                         proto::write_team_outfit(outfits_bytes, 1, proto::kOutfitZombie);
                         // The specials already standing are said again, so a
@@ -1684,7 +1725,7 @@ struct Server::Impl final : public World {
                 // owed at once - held with the state for a client still
                 // loading the map - rings and slices whole, for a client
                 // that claimed it opens the server wheel or none at all.
-                p.ext_piemenu = tower_defense_mode() &&
+                p.ext_piemenu = shop &&
                                 m.offers(proto::Extension::PieMenu);
                 if (p.ext_piemenu && shop) shop->send_pie_menu(p);
             } break;
@@ -1699,7 +1740,7 @@ struct Server::Impl final : public World {
                 // A gun the store has not sold is not a gun this player may
                 // hold: the rifle is always theirs, and the rest are bought
                 // with Zedcreds one way or another.
-                if (tower_defense_mode() && !weapon_open(p, w)) {
+                if (shop && !weapon_open(p, w)) {
                     const int index = w == 1 ? 1 : 2;   // SMG, Shotgun
                     const std::string label =
                         store::kItems[static_cast<size_t>(index)].label;
@@ -1892,7 +1933,7 @@ struct Server::Impl final : public World {
                 if (o && o->aim_bot && o->alive) send_mark(*o);
         // The brutes of a field in play stand flaring for the new eye
         // as well, the same colours the field wears them in.
-        if (tower_defense_mode())
+        if (zombies)
             for (auto& o : players)
                 if (o && o->alive && o->zombie && o->brute >= 0)
                     send_mark(*o, feature::Zombies::brute_flare(o->brute), 1);
@@ -2032,11 +2073,11 @@ struct Server::Impl final : public World {
             }
             // Tower Defense spends no block: the range stands its
             // builders in a standing fifty, refilled without a word.
-            p.blocks -= tower_defense_mode() ? 0 : 1;
+            p.blocks -= stock_is_endless() ? 0 : 1;
             if (p.blocks < -kBuildTolerance || !within(kMaxBlockDistance)) return;
             if (horde && !horde->can_build(x, y, z)) {
                 // a refusal spends no block
-                p.blocks += tower_defense_mode() ? 0 : 1;
+                p.blocks += stock_is_endless() ? 0 : 1;
                 system_chat("That block would seal the last way in.", p.id);
                 return;
             }
@@ -2120,7 +2161,7 @@ struct Server::Impl final : public World {
         }
         touched(built, true);
         // A line of blocks spends none on the Tower Defense range either.
-        p.blocks -= tower_defense_mode() ? 0 : static_cast<int>(pts.size());
+        p.blocks -= stock_is_endless() ? 0 : static_cast<int>(pts.size());
         ByteWriter bw;
         bw.write_u8(static_cast<uint8_t>(PacketId::BlockLine));
         bw.write_u8(static_cast<uint8_t>(p.id));
@@ -2241,8 +2282,7 @@ struct Server::Impl final : public World {
             else if (text == "/restart" && aim_mode()) {
                 reset_run();
                 if (p.alive) spawn(p);
-            } else if (tower_defense_mode() &&
-                       text.rfind("/dosh", 0) == 0) {
+            } else if (econ && text.rfind("/dosh", 0) == 0) {
                 dosh_command(p, text);
             }
             else if (text.rfind("/pingmark", 0) == 0)
@@ -2525,28 +2565,7 @@ bool Server::start(std::string& err) {
                 s.horde_cfg.spawn_y[k] = y;
             }
         }
-        // The host's own word for the guns' tables, when it wrote one:
-        // towerdefense.toml in the directory the server runs in, seen
-        // again at every start of a tower defense world.
-        // Tower defense's features: the money, the record book the game
-        // keeps for it, the sentry guns and the core.
-        s.econ = &s.features.add<feature::Economy>();
-        s.scores = &s.features.add<feature::ScoreBook>(s.score_name_of());
-        s.scores->read = s.cfg.read_scores;
-        s.scores->write = s.cfg.write_scores;
-        // The guns before the core: each tick they say their word to
-        // the clients in this order.
-        s.sentries = &s.features.add<feature::Turrets>(s);
-        s.zone = &s.features.add<feature::ObjectiveZone>(s);
-        // The store last: its word to the clients follows the guns' and the
-        // core's each tick.
-        s.shop = &s.features.add<feature::Shop>(s);
-        s.waves = &s.features.add<feature::Waves>(s);
-        s.zombies = &s.features.add<feature::Zombies>(s);
-        s.load_turrets_tuning();
-        // The store's words for its prices, from the same file the pak
-        // ships: what the shelf says is what the purse pays.
-        s.shop->load_store_items_txt(s.cfg.store_items);
+        s.add_tower_defense_features();
         s.zone->build_core_column();
         s.map.to_solid_map(s.phys_map);
         s.horde = std::make_unique<horde::Horde>(s.phys_map, s.horde_cfg);
