@@ -48,10 +48,10 @@
 // Models that cannot reach a shadow cascade are left out of it (1), or every
 // model is drawn into all three (0), as it was.
 DEFINE_SPADES_SETTING(r_modelShadowCull, "1");
-// A model at least this far into the fog, as a fraction of the fog
-// distance, is drawn from its half-resolution mesh, one cell for each 2x2x2
-// voxels; the fog hides most of the difference there. 0 always draws the full one.
-DEFINE_SPADES_SETTING(r_modelLodFog, "0.7");
+// A model drawn so small that one of its voxels covers fewer pixels than this
+// (on the render target's height) is drawn from its half-resolution mesh, one
+// cell for each 2x2x2 voxels; 0 always draws the full one.
+DEFINE_SPADES_SETTING(r_modelLodPixels, "2");
 
 namespace spades {
 	namespace draw {
@@ -430,40 +430,28 @@ namespace spades {
 				for (int y = 0; y < h; y++)
 					for (int z = 0; z < d; z++) {
 						// Solid if any of its voxels is, so nothing thin goes
-						// missing. Its colour is the one most of its surface
-						// voxels have (all of them when none shows): a blend
-						// would mix in colours from inside and smear a face's
-						// details into tints the model never had.
-						uint32_t surface[8], all[8];
-						int ns = 0, na = 0;
+						// missing; the colour is theirs averaged, the material
+						// the first one's
+						int n = 0, r = 0, g = 0, b = 0;
+						uint32_t material = 0;
 						for (int i = 0; i < 8; i++) {
 							const int fx = x * 2 + (i & 1), fy = y * 2 + ((i >> 1) & 1),
 							          fz = z * 2 + (i >> 2);
 							if (!m->IsSolid(fx, fy, fz))
 								continue;
 							const uint32_t c = m->GetColor(fx, fy, fz);
-							all[na++] = c;
-							if (!m->IsSolid(fx + 1, fy, fz) || !m->IsSolid(fx - 1, fy, fz) ||
-							    !m->IsSolid(fx, fy + 1, fz) || !m->IsSolid(fx, fy - 1, fz) ||
-							    !m->IsSolid(fx, fy, fz + 1) || !m->IsSolid(fx, fy, fz - 1))
-								surface[ns++] = c;
+							if (n == 0)
+								material = c & 0xFF000000U;
+							r += c & 0xFF;
+							g += (c >> 8) & 0xFF;
+							b += (c >> 16) & 0xFF;
+							n++;
 						}
-						if (na == 0)
-							continue;
-						const uint32_t* pick = ns > 0 ? surface : all;
-						const int n = ns > 0 ? ns : na;
-						int bestCount = 0;
-						uint32_t best = pick[0];
-						for (int i = 0; i < n; i++) {
-							int count = 0;
-							for (int j = 0; j < n; j++)
-								count += pick[j] == pick[i];
-							if (count > bestCount) {
-								bestCount = count;
-								best = pick[i];
-							}
-						}
-						coarse->SetSolid(x, y, z, best);
+						if (n > 0)
+							coarse->SetSolid(x, y, z,
+							                 material | (uint32_t)(r / n) |
+							                   ((uint32_t)(g / n) << 8) |
+							                   ((uint32_t)(b / n) << 16));
 					}
 
 			const size_t vertexCount = vertices.size();
@@ -482,16 +470,18 @@ namespace spades {
 		bool VulkanOptimizedVoxelModel::UseLod(const Matrix4& matrix) const {
 			if (lodIndexCount == 0)
 				return false;
-			const float fraction = (float)r_modelLodFog;
-			const float fogDist = renderer.GetFogDistance();
-			if (fraction <= 0.0F || fogDist <= 0.0F)
+			const float minPixels = (float)r_modelLodPixels;
+			if (minPixels <= 0.0F)
 				return false;
-			// Measured as the fog is: across the ground, from the eye
-			const Vector3 eye = renderer.GetSceneDef().viewOrigin;
-			const Vector3 at = matrix.GetOrigin();
-			const float dx = at.x - eye.x, dy = at.y - eye.y;
-			const float reach = fraction * fogDist;
-			return dx * dx + dy * dy >= reach * reach;
+			const client::SceneDefinition& def = renderer.GetSceneDef();
+			const float dist = (matrix.GetOrigin() - def.viewOrigin).GetLength();
+			const float tanHalf = tanf(def.fovY * 0.5F);
+			if (dist <= 0.0F || tanHalf <= 0.0F)
+				return false;
+			// A voxel's size in pixels: its world size over the view's height there
+			const float voxel = matrix.GetAxis(0).GetLength();
+			const float pixels = voxel * (float)renderer.GetRenderHeight() / (2.0F * dist * tanHalf);
+			return pixels < minPixels;
 		}
 
 		void VulkanOptimizedVoxelModel::Prerender(VkCommandBuffer commandBuffer,
