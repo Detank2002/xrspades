@@ -5,6 +5,7 @@
 #include "Grenade.h"
 #include "Horde.h"
 #include "MapGen.h"
+#include "ObjectiveZone.h"
 #include "Physics.h"
 #include "Protocol.h"
 #include "ScoreBook.h"
@@ -77,16 +78,10 @@ double thread_cpu_ms() {
 }
 }  // namespace
 
-struct Server::Impl : public feature::Host {
-    // The mode's features (Feature.h): set up by Server::start for the
-    // mode, empty for the modes that use none. econ and scores point into
-    // it, null when the mode has no money or no record book.
-    feature::FeatureSet features;
-    feature::Economy* econ = nullptr;
-    feature::ScoreBook* scores = nullptr;
+// The server: the World its features share (ServerWorld.h), and the rest.
+struct Server::Impl final : public World {
     void say(const std::string& text, int player) override { system_chat(text, player); }
     void note(const std::string& text) override { log("%s", text.c_str()); }
-    int purse(const Player& p) const { return econ ? econ->balance(p.id) : 0; }
 
     HostConfig cfg;
     // Timing: one pass of pump, the enet read, the world ticks (and the
@@ -101,10 +96,7 @@ struct Server::Impl : public feature::Host {
     } tm;
     ENetHost* host = nullptr;
     bool enet_up = false;
-    VoxelMap map;
-    SolidMap phys_map;
     std::mt19937 rng{std::random_device{}()};
-    std::array<std::unique_ptr<Player>, kSlots> players{};
     std::vector<Grenade> grenades;
     // The melts owed: every cell an acid pool holds, booked to come down
     // when its clock runs out. A fresh world tears the whole host down,
@@ -210,7 +202,6 @@ struct Server::Impl : public feature::Host {
         int head = 0, n = 0;
     };
     PastPlace past[kSlots];
-    double world_time = 0;      // the physics clock: advanced in fixed ticks
     // When the next world update is due: a deadline, not "a period since the
     // last", so a 60Hz update on a 120Hz loop goes out every second pass.
     double next_network = 0;
@@ -237,7 +228,7 @@ struct Server::Impl : public feature::Host {
     double next_tutorial_check = 0;
     const uint32_t fog = 0x80E8FF;
 
-    void log(const char* fmt, ...) {
+    void log(const char* fmt, ...) override {
         if (!cfg.log) return;
         char buf[512];
         va_list ap;
@@ -248,7 +239,7 @@ struct Server::Impl : public feature::Host {
     }
 
     // --- sending ----------------------------------------------------------
-    void send(Player& p, const ByteWriter& bw, bool reliable = true) {
+    void send(Player& p, const ByteWriter& bw, bool reliable = true) override {
         if (!p.peer) return;
         ENetPacket* pkt = make_packet(bw, reliable);
         if (enet_peer_send(p.peer, 0, pkt) < 0) enet_packet_destroy(pkt);
@@ -266,7 +257,7 @@ struct Server::Impl : public feature::Host {
     // `save`, and never otherwise. One packet for everybody: ENet counts its
     // references, so a relay is not a copy per recipient.
     void broadcast(const ByteWriter& bw, bool save, int sender = -1, int team = -2,
-                   bool reliable = true) {
+                   bool reliable = true) override {
         ENetPacket* pkt = nullptr;
         for (auto& pp : players) {
             if (!pp || pp->id == sender) continue;
@@ -280,7 +271,7 @@ struct Server::Impl : public feature::Host {
         }
         if (pkt && pkt->referenceCount == 0) enet_packet_destroy(pkt);
     }
-    void system_chat(const std::string& text, int to = -1) {
+    void system_chat(const std::string& text, int to = -1) override {
         ByteWriter bw;
         bw.write_u8(static_cast<uint8_t>(PacketId::ChatMessage));
         bw.write_u8(255);
@@ -607,137 +598,10 @@ struct Server::Impl : public feature::Host {
         if (map_probe)
             log("map settings: the zombie debug probe speaks for the pinned");
     }
-    // The nearest land column to (x, y): the one asked for when its bedrock
-    // layer is solid, and the first land found scanning rings out otherwise
-    // - a core or a spawn offshore would stand in the water.
-    void nearest_land(int& x, int& y) const {
-        const auto land = [this](int cx, int cy) { return map.solid(cx, cy, 62); };
-        const int cx = std::min(std::max(x, 2), 509), cy = std::min(std::max(y, 2), 509);
-        x = cx;
-        y = cy;
-        if (land(cx, cy)) return;
-        for (int r = 1; r <= 509; ++r) {
-            for (int dx = -r; dx <= r; ++dx) {
-                const int px = cx + dx;
-                if (px < 0 || px > 511 || cx != px && false) continue;
-                if (cy - r >= 0 && land(px, cy - r)) { x = px; y = cy - r; return; }
-                if (cy + r <= 511 && land(px, cy + r)) { x = px; y = cy + r; return; }
-            }
-            for (int dy = -r + 1; dy <= r - 1; ++dy) {
-                const int py = cy + dy;
-                if (py < 0 || py > 511) continue;
-                if (cx - r >= 0 && land(cx - r, py)) { x = cx - r; y = py; return; }
-                if (cx + r <= 511 && land(cx + r, py)) { x = cx + r; y = py; return; }
-            }
-        }
-    }
     bool aim_mode() const { return cfg.mode == training::Mode::Aim; }
     bool tower_defense_mode() const {
         return cfg.mode == training::Mode::TowerDefense;
     }
-    // The core's column, built at the start: the cells out of the ground it
-    // stands on, and the ground cell it stands over, which all belong to it.
-    int core_top_z = 0, core_ground_z = 0, core_height = 3;
-    bool core_column_cell(int x, int y, int z) const {
-        if (!tower_defense_mode()) return false;
-        if (x != horde_cfg.core_x || y != horde_cfg.core_y) return false;
-        return z >= core_top_z && z <= core_ground_z - 1;
-    }
-    // The marker's own ground: a sphere of kCoreZoneRadius voxels
-    // around the column, held off the players' bricks and spades
-    // both - no tower walls the marker in, no trench buries the
-    // stairs the waves walk to it, and no pit undermines the
-    // floor it stands on. The horde keeps the older word: its
-    // strokes and its acid hold off the column alone.
-    static constexpr int kCoreZoneRadius = 5;
-    bool core_zone_cell(int x, int y, int z) const {
-        if (!tower_defense_mode()) return false;
-        const int dx = x - horde_cfg.core_x;
-        const int dy = y - horde_cfg.core_y;
-        int dz = 0;
-        if (z < core_top_z) dz = core_top_z - z;
-        if (z > core_ground_z - 1) dz = z - (core_ground_z - 1);
-        return dx * dx + dy * dy + dz * dz <=
-               kCoreZoneRadius * kCoreZoneRadius;
-    }
-    // The core stands out of the ground in the colour of its team, a
-    // column three blocks tall read off the real ground at its cell:
-    // everything a client needs to see where to defend. The intel drawn
-    // on top of it, and the blue tent the client draws for the base at
-    // the core's own cell, both come from StateData, and the dig and
-    // blast vetoes below keep the column standing.
-    //
-    // Where the foot is named, the column stands on the layer beneath it
-    // instead and two blocks tall: the map's own z at the map's own cell
-    // (a room inside the hill, whose floor no get_z can read - it names
-    // the first solid from above, the hill itself), or the third number
-    // of a /core word. The layer the word names is the core's own foot
-    // block, the bottom of its column; the rock below is its ground.
-    void build_core_column(int foot_z = -1) {
-        const int x = horde_cfg.core_x, y = horde_cfg.core_y;
-        int ground = 0;
-        if (foot_z >= 1 && foot_z <= 62) {
-            ground = foot_z + 1;
-        } else if (x == map_core_x && y == map_core_y && map_core_z >= 1 && map_core_z <= 62) {
-            ground = map_core_z + 1;
-        }
-        core_height = ground ? 2 : 3;
-        core_ground_z = ground ? ground : map.get_z(x, y);
-        for (int k = 1; k <= core_height; ++k)
-            map.set(x, y, core_ground_z - k, 0x7F3080FFu);
-        core_top_z = core_ground_z - core_height;
-        horde_cfg.core_top_z = core_top_z;
-    }
-
-    // The column of the old column: whatever of it stands is taken down and
-    // the wire told, so a core that moved mid game leaves no stub behind.
-    // The where of a fresh one is named by the caller; this only erases.
-    void erase_core_column() {
-        const int x = horde_cfg.core_x, y = horde_cfg.core_y;
-        std::vector<Cell> removed;
-        auto unstand = [&](int bx, int by, int bz) {
-            ByteWriter bw;
-            bw.write_u8(static_cast<uint8_t>(PacketId::BlockAction));
-            bw.write_u8(kTurretBlockId);
-            bw.write_u8(static_cast<uint8_t>(kDestroyBlock));
-            bw.write_i32(bx);
-            bw.write_i32(by);
-            bw.write_i32(bz);
-            broadcast(bw, true);
-            map.clear(bx, by, bz);
-            removed.push_back(Cell{bx, by, bz});
-        };
-        for (int k = 1; k <= core_height; ++k) {
-            const int z = core_ground_z - k;
-            if (map.solid(x, y, z)) unstand(x, y, z);
-        }
-        touched(removed, false);
-    }
-    // The same, said on the wire: the blocks the column is, worn in the
-    // core's colour, the works placed as the guns are placed - in front of
-    // the eyes a SetColor, so the colour is said before the blocks that
-    // wear it, and a client still loading keeps both.
-    void air_core_column() {
-        turret_colour_said(0x3080FFu);
-        std::vector<Cell> built;
-        const int x = horde_cfg.core_x, y = horde_cfg.core_y;
-        for (int k = 1; k <= core_height; ++k) {
-            const int z = core_ground_z - k;
-            if (!map.solid(x, y, z)) continue;
-            turret_block_built(x, y, z);
-            built.push_back(Cell{x, y, z});
-        }
-        touched(built, true);
-    }
-    // The horde's brain, and what its host remembers between its ticks.
-    horde::Config horde_cfg;
-    // The cell the map's own settings .txt named, or -1 when it did not:
-    // a map that knows where its towns stand overrides the cell the
-    // settings would have it at - and the layer it may name besides is
-    // the one the core's foot block stands in at that place, above the
-    // bedrock of the room its town hides in, named so the core can stand
-    // inside and not on the hill above it.
-    int map_core_x = -1, map_core_y = -1, map_core_z = -1;
     // The map asking for the pinned walkers to say their piece in the
     // log, one ladder a walker a probe beat: the settings of the map
     // carry the switch, for the stuck a map cannot see stays stuck
@@ -750,10 +614,8 @@ struct Server::Impl : public feature::Host {
     // The person the hunters all walk to, the one the hunt field floods
     // from - named afresh by the hunting horde each tick it ticks.
     Player* hunt_focus_ = nullptr;
-    std::unique_ptr<horde::Horde> horde;
     horde::Phase horde_told = horde::Phase::Prep;
     int horde_wave_told = 0;
-    double core_alarm_at = 0.0;   // "under attack": one line every few seconds
     // The packs: one per spawn point, a single path each - the last joined
     // zombie of a point is the one the next of its pack follows.
     int pack_tail[horde::Config::kSpawnSites] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
@@ -813,12 +675,6 @@ struct Server::Impl : public feature::Host {
     double turret_resend_next = 0.0;
     std::vector<proto::TurretState> turrets_sent;
     bool turrets_sent_any = false;
-    // The core as the wire last said it, and when its word is owed whole
-    // again: the flag the clients draw as the core moves with it (/core),
-    // and the smoke's fifth word is the only packet that can say a move
-    // without telling of a game of capture nobody played.
-    int core_sent_x = -1, core_sent_y = -1, core_sent_z = -1;
-    double core_resend_next = 0.0;
     void serve_maps() {
         if (job_running && job_done.load()) {
             map_job.join();
@@ -851,7 +707,7 @@ struct Server::Impl : public feature::Host {
         start.write_u32(static_cast<uint32_t>(p.map_data->size()));
         send(p, start);
     }
-    void touched(const std::vector<Cell>& cells, bool solid) {
+    void touched(const std::vector<Cell>& cells, bool solid) override {
         for (const Cell& c : cells) phys_map.set_block(c.x, c.y, c.z, solid);
         if (cells.empty()) return;
         ++map_rev;
@@ -872,31 +728,6 @@ struct Server::Impl : public feature::Host {
     // server never picks an intel up, so it stands there the whole game.
     // The client draws an intel - Models/MapObjects/Intel.kv6 - at the
     // flag's place, which is what the core is drawn as.
-    Vec3 core_intel_pos() const {
-        // The plane the column was built to the top of, read off the
-        // built thing and not off the ground: get_z would survey the
-        // hill above the room a core stands in and plant the flag on the
-        // roof.
-        return Vec3{static_cast<float>(horde_cfg.core_x) + 0.5f,
-                    static_cast<float>(horde_cfg.core_y) + 0.5f,
-                    static_cast<float>(core_top_z)};
-    }
-    // The blue tent the client draws for team 0's base: the checkpoint
-    // model its own scene stands at the base's cell, one plane beneath
-    // the column's top - the bottom block of the core, whose feet share
-    // the ground it stands on. The zombies' side keeps its buried
-    // nothing: only the dress of the defence is drawn.
-    Vec3 core_base_pos() const {
-        return Vec3{static_cast<float>(horde_cfg.core_x) + 0.5f,
-                    static_cast<float>(horde_cfg.core_y) + 0.5f,
-                    static_cast<float>(core_top_z + 1)};
-    }
-    Vec3 under_core() const {
-        // Inside the bedrock the core stands on, where nothing sees it: the
-        // rest of the mode's list, which a client would draw at its zero.
-        return Vec3{static_cast<float>(horde_cfg.core_x) + 0.5f,
-                    static_cast<float>(horde_cfg.core_y) + 0.5f, 62.9f};
-    }
     ByteWriter state_data(int player_id) {
         ByteWriter bw;
         bw.write_u8(static_cast<uint8_t>(PacketId::StateData));
@@ -912,10 +743,10 @@ struct Server::Impl : public feature::Host {
             bw.write_u8(0);                    // captures: the horde
             bw.write_u8(10);                   // captures to win: never reached
             bw.write_u8(0);                    // nobody holds an intel
-            bw.write_vec(core_intel_pos());    // team 0's flag: the core
-            bw.write_vec(under_core());        // team 1's flag, buried
-            bw.write_vec(core_base_pos());    // team 0's base: the tent
-            bw.write_vec(under_core());        // team 1's base, buried
+            bw.write_vec(zone->core_intel_pos());    // team 0's flag: the core
+            bw.write_vec(zone->under_core());        // team 1's flag, buried
+            bw.write_vec(zone->core_base_pos());    // team 0's base: the tent
+            bw.write_vec(zone->under_core());        // team 1's base, buried
         } else {
             bw.write_u8(1);
             bw.write_u8(0);
@@ -1992,14 +1823,14 @@ struct Server::Impl : public feature::Host {
     // is drawn in the last colour the nobody was said to wear, so the
     // level's colour is said - the SetColor - before the builds that wear
     // it, and the packets a loading client keeps go out in that order.
-    void turret_colour_said(uint32_t rgb) {
+    void turret_colour_said(uint32_t rgb) override {
         ByteWriter c;
         c.write_u8(static_cast<uint8_t>(PacketId::SetColor));
         c.write_u8(kTurretBlockId);
         write_color(c, rgb);
         broadcast(c, true);
     }
-    void turret_block_built(int x, int y, int z) {
+    void turret_block_built(int x, int y, int z) override {
         ByteWriter bw;
         bw.write_u8(static_cast<uint8_t>(PacketId::BlockAction));
         bw.write_u8(kTurretBlockId);
@@ -2158,29 +1989,6 @@ struct Server::Impl : public feature::Host {
             if (o && o->peer && !o->loading && o->ext_turrets && o->playing()) send(*o, bw);
     }
 
-    // The core's own word, the smoke's fifth: the cell the core's column
-    // stands on and the plane of its top, so the flag a client draws from
-    // its StateData and the flag a client hears about mid game are the
-    // same flag. Said at once when the core moved and whole again every
-    // five seconds, the guns' own economy - a client that finishes
-    // loading mid game is owed it too.
-    void core_state_send() {
-        if (!tower_defense_mode() || !horde) return;
-        const int x = horde_cfg.core_x, y = horde_cfg.core_y;
-        const int z = core_top_z;
-        const bool again = world_time >= core_resend_next;
-        if (again) core_resend_next = world_time + kTrailResend;
-        if (!again && x == core_sent_x && y == core_sent_y && z == core_sent_z) return;
-        core_sent_x = x;
-        core_sent_y = y;
-        core_sent_z = z;
-        ByteWriter bw;
-        proto::write_core(bw, static_cast<uint16_t>(x), static_cast<uint16_t>(y),
-                          static_cast<uint8_t>(z));
-        for (auto& o : players)
-            if (o && o->peer && !o->loading && o->ext_turrets && o->playing()) send(*o, bw);
-    }
-
     // The store's own word, the smoke's sixth: one player's purse, the wave
     // and core the world stands at, and what they have bought. Sent to
     // EACH player on their own - a purse differs between two hands - and
@@ -2241,8 +2049,8 @@ struct Server::Impl : public feature::Host {
             // holds its own predictions to them.
             s.core_x = static_cast<uint16_t>(horde_cfg.core_x);
             s.core_y = static_cast<uint16_t>(horde_cfg.core_y);
-            s.core_top_z = static_cast<uint8_t>(core_top_z);
-            s.core_ground_z = static_cast<uint8_t>(core_ground_z);
+            s.core_top_z = static_cast<uint8_t>(zone->core_top_z);
+            s.core_ground_z = static_cast<uint8_t>(zone->core_ground_z);
         }
         const bool again = world_time >= store_resend_next;
         if (again) store_resend_next = world_time + kStoreResend;
@@ -2395,7 +2203,7 @@ struct Server::Impl : public feature::Host {
             ++i;
         }
         turret_state_send();
-        core_state_send();
+        zone->core_state_send();
         store_state_send();
     }
 
@@ -2878,70 +2686,6 @@ struct Server::Impl : public feature::Host {
         const std::string stood =
             lowered(std::string(specials[static_cast<size_t>(kind)].name));
         system_chat("The " + stood + " stands with the waves.", p.id);
-    }
-
-    // The core's own word: /core x y stands it at a new cell, however the
-    // game runs - the old column goes, the fresh one is read off the ground
-    // there the same way the first was, and everything that follows the
-    // core follows at once: the zombies' field walks to it at its own next
-    // reading (the same debounce an edit of the map has), the flag the
-    // clients draw moves on the wire's fifth word, and the dig and blast
-    // vetoes keep whatever the column is now. A third number names the
-    // layer the core's foot block stands in - 61, say, on the bedrock of
-    // a cave - and with it the column stands two blocks tall, the same
-    // reading the map's own z has; without it, the walk to land speaks.
-    void core_command(Player& p, const std::string& text) {
-        if (!tower_defense_mode() || !horde) {
-            system_chat("The core only stands in a tower defense world.", p.id);
-            return;
-        }
-        std::vector<double> ns;
-        const std::string cut = trimmed(lowered(text).substr(5));
-        size_t from = 0;
-        for (;;) {
-            const size_t sp = cut.find(' ', from);
-            const std::string one = sp == std::string::npos
-                                        ? cut.substr(from)
-                                        : cut.substr(from, sp - from);
-            if (!one.empty()) ns.push_back(std::strtod(one.c_str(), nullptr));
-            if (sp == std::string::npos) break;
-            from = sp + 1;
-        }
-        const bool bad = ns.size() < 2 || std::isnan(ns[0]) || std::isnan(ns[1]);
-        if (bad) {
-            system_chat("usage: /core x y [z] (the cell; z, the layer its foot stands in)",
-                        p.id);
-            return;
-        }
-        int x = static_cast<int>(ns[0]), y = static_cast<int>(ns[1]);
-        int foot_z = 0;
-        if (ns.size() >= 3 && ns[2] >= 1.0 && ns[2] <= 62.0)
-            foot_z = static_cast<int>(ns[2]);
-        if (foot_z) {
-            // A named layer is trusted where it stands; the walk to land
-            // reads the surface, and the foot of a core in a room is not
-            // sitting on it.
-            x = std::min(std::max(x, 2), 509);
-            y = std::min(std::max(y, 2), 509);
-        } else {
-            nearest_land(x, y);
-        }
-        if (x == horde_cfg.core_x && y == horde_cfg.core_y) {
-            system_chat("The core already stands at " + std::to_string(x) + ", " +
-                             std::to_string(y) + ".", p.id);
-            return;
-        }
-        erase_core_column();
-        horde_cfg.core_x = x;
-        horde_cfg.core_y = y;
-        build_core_column(foot_z);
-        air_core_column();
-        horde->move_core(x, y, core_top_z);
-        core_resend_next = 0.0;
-        core_state_send();
-        system_chat("The core stands at " + std::to_string(x) + ", " +
-                         std::to_string(y) + ".");
-        log("the core moved to %d, %d by %s's word", x, y, p.name.c_str());
     }
 
     // /va: the map after this one, of those the game files carry. A world
@@ -4078,7 +3822,7 @@ struct Server::Impl : public feature::Host {
         // one comes down, and a gentle slope is walked, not canyoned
         // a flight a stroke.
         const bool core_above =
-            fz + 1 - core_ground_z > horde::Config::kWalkClimb;
+            fz + 1 - zone->core_ground_z > horde::Config::kWalkClimb;
         int climb = 0;
         if (core_above && foot) {
             int z0 = fz - 1;
@@ -4856,8 +4600,8 @@ struct Server::Impl : public feature::Host {
     // ate through the rock by standing over it. Now it digs, it comes
     // down, and the teeth meet the core standing on its own ground.
     bool zombie_at_core(int cx, int cy, int fz) const {
-        return horde->near_core(cx, cy, 2) && fz > core_ground_z - 3 &&
-               fz <= core_ground_z + 1;
+        return horde->near_core(cx, cy, 2) && fz > zone->core_ground_z - 3 &&
+               fz <= zone->core_ground_z + 1;
     }
     // Teeth: the core first, any person in reach second. A bite a second.
     void zombie_bite(Player& p) {
@@ -4869,8 +4613,8 @@ struct Server::Impl : public feature::Host {
         if (zombie_at_core(cx, cy, fz)) {
             horde->on_core_damaged(10);
             bit = true;
-            if (world_time >= core_alarm_at) {
-                core_alarm_at = world_time + 4.0;
+            if (world_time >= zone->core_alarm_at) {
+                zone->core_alarm_at = world_time + 4.0;
                 char text[96];
                 std::snprintf(text, sizeof text, "The core is under attack! Core %d",
                              horde->core_hp());
@@ -5468,7 +5212,7 @@ struct Server::Impl : public feature::Host {
                 ++down;
             }
         horde->clear_wave(world_time);
-        if (tower_defense_mode() && !cfg.map_file.empty()) build_core_column();
+        if (tower_defense_mode() && !cfg.map_file.empty()) zone->build_core_column();
         char text[96];
         std::snprintf(text, sizeof text, "%d down; the core mends to %d",
                       down, horde->core_hp());
@@ -7291,8 +7035,6 @@ struct Server::Impl : public feature::Host {
             } else if (tower_defense_mode() &&
                        text.rfind("/brute", 0) == 0) {
                 brute_command(p, text);
-            } else if (tower_defense_mode() && text.rfind("/core", 0) == 0) {
-                core_command(p, text);
             } else if (tower_defense_mode() && text.rfind("/buy", 0) == 0) {
                 store_command(p, text);
             } else if (tower_defense_mode() && text.rfind("/store", 0) == 0) {
@@ -7576,17 +7318,18 @@ bool Server::start(std::string& err) {
         // The host's own word for the guns' tables, when it wrote one:
         // towerdefense.toml in the directory the server runs in, seen
         // again at every start of a tower defense world.
-        // Tower defense's features: the money, and the record book the
-        // game keeps for it.
+        // Tower defense's features: the money, the record book the game
+        // keeps for it, and the core.
         s.econ = &s.features.add<feature::Economy>();
         s.scores = &s.features.add<feature::ScoreBook>(s.score_name_of());
         s.scores->read = s.cfg.read_scores;
         s.scores->write = s.cfg.write_scores;
+        s.zone = &s.features.add<feature::ObjectiveZone>(s);
         s.load_turrets_tuning();
         // The store's words for its prices, from the same file the pak
         // ships: what the shelf says is what the purse pays.
         s.load_store_items_txt();
-        s.build_core_column();
+        s.zone->build_core_column();
         s.map.to_solid_map(s.phys_map);
         s.horde = std::make_unique<horde::Horde>(s.phys_map, s.horde_cfg);
     } else {

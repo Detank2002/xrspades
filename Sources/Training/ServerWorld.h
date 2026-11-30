@@ -866,4 +866,80 @@ struct StorePrice {
     int price = 0;
 };
 
+namespace feature {
+class ObjectiveZone;
+}
+
+// What the server shares with its features: the state more than one of
+// them reads, and the services they call, which the server (Server::Impl)
+// provides. A feature holds a World& and reaches the server only here.
+struct World : feature::Host {
+    // The mode's features (Feature.h): set up by Server::start for the
+    // mode, empty for the modes that use none. The pointers below point
+    // into it, null when the mode lacks that feature.
+    feature::FeatureSet features;
+    feature::Economy* econ = nullptr;
+    feature::ScoreBook* scores = nullptr;
+    feature::ObjectiveZone* zone = nullptr;
+
+    VoxelMap map;
+    SolidMap phys_map;
+    std::array<std::unique_ptr<Player>, kSlots> players{};
+    double world_time = 0;      // the physics clock: advanced in fixed ticks
+    // The horde's brain, and what its host remembers between its ticks.
+    horde::Config horde_cfg;
+    std::unique_ptr<horde::Horde> horde;
+    // The cell the map's own settings .txt named, or -1 when it did not:
+    // a map that knows where its towns stand overrides the cell the
+    // settings would have it at - and the layer it may name besides is
+    // the one the core's foot block stands in at that place, above the
+    // bedrock of the room its town hides in, named so the core can stand
+    // inside and not on the hill above it.
+    int map_core_x = -1, map_core_y = -1, map_core_z = -1;
+
+    int purse(const Player& p) const { return econ ? econ->balance(p.id) : 0; }
+
+    // The nearest land column to (x, y): the one asked for when its bedrock
+    // layer is solid, and the first land found scanning rings out otherwise
+    // - a core or a spawn offshore would stand in the water.
+    void nearest_land(int& x, int& y) const {
+        const auto land = [this](int cx, int cy) { return map.solid(cx, cy, 62); };
+        const int cx = std::min(std::max(x, 2), 509), cy = std::min(std::max(y, 2), 509);
+        x = cx;
+        y = cy;
+        if (land(cx, cy)) return;
+        for (int r = 1; r <= 509; ++r) {
+            for (int dx = -r; dx <= r; ++dx) {
+                const int px = cx + dx;
+                if (px < 0 || px > 511 || cx != px && false) continue;
+                if (cy - r >= 0 && land(px, cy - r)) { x = px; y = cy - r; return; }
+                if (cy + r <= 511 && land(px, cy + r)) { x = px; y = cy + r; return; }
+            }
+            for (int dy = -r + 1; dy <= r - 1; ++dy) {
+                const int py = cy + dy;
+                if (py < 0 || py > 511) continue;
+                if (cx - r >= 0 && land(cx - r, py)) { x = cx - r; y = py; return; }
+                if (cx + r <= 511 && land(cx + r, py)) { x = cx + r; y = py; return; }
+            }
+        }
+    }
+
+    // The core's cells, asked of the ObjectiveZone; false without one.
+    // Defined in ObjectiveZone.cpp.
+    bool core_column_cell(int x, int y, int z) const;
+    bool core_zone_cell(int x, int y, int z) const;
+
+    // --- services the server provides -----------------------------------
+    virtual void log(const char* fmt, ...) = 0;
+    virtual void send(Player& p, const ByteWriter& bw, bool reliable = true) = 0;
+    virtual void broadcast(const ByteWriter& bw, bool save, int sender = -1, int team = -2,
+                           bool reliable = true) = 0;
+    virtual void system_chat(const std::string& text, int to = -1) = 0;
+    // Cells of the map changed: the physics and the horde's field follow.
+    virtual void touched(const std::vector<Cell>& cells, bool solid) = 0;
+    // A block placed by the server's own nobody, its colour said first.
+    virtual void turret_colour_said(uint32_t rgb) = 0;
+    virtual void turret_block_built(int x, int y, int z) = 0;
+};
+
 }  // namespace host
