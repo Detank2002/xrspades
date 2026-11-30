@@ -3146,16 +3146,23 @@ struct Server::Impl : public boss::Host {
     // head by it and lets the landing burst the way a grenade bursts.
     static constexpr uint8_t kBossHeadThrower = 255;
 
-    // The arc the ball's own bolts ride: the aim is the person's own
-    // place, exactly as they stand it - no walk-down to the ground
-    // under the feet, for the bolt is owed the body, not the floor.
-    // The ride is solved onto it and the sim flies it there; a wall
-    // met along the way takes the landing where it stands. False
-    // says the world holds no place for the bolt to land, and none
-    // is thrown.
-    bool boss_arc(const Vec3& from, const Vec3& aim, Vec3& at_pos,
-                  Vec3& vel, float& rode) {
-        const Vec3 land = aim;
+    // The arc the ball's own bolts ride. Two landings, two words: the
+    // acid bolt's is the person's own place, exactly as they stand
+    // it - the body, never the floor - while the boomer head's is
+    // the ground the person stands on, walked down under the feet:
+    // the head owes the world an impact and its own wick, a steep
+    // arc that comes down standing by them, never a flat ride that
+    // detonates in the body's own place. A wall met along the way
+    // takes the landing either way. False says the world holds no
+    // place for the ride to land, and none is thrown.
+    bool boss_arc(const Vec3& from, const Vec3& aim, bool to_ground,
+                  Vec3& at_pos, Vec3& vel, float& rode) {
+        Vec3 land = aim;
+        if (to_ground) {
+            const int stand_z =
+                static_cast<int>(std::floor(aim.z + 2.25f));
+            land.z = static_cast<float>(stand_z + 1.5f);
+        }
         const float dx = land.x - from.x, dy = land.y - from.y;
         const float d = std::sqrt(dx * dx + dy * dy);
         const float flight = std::min(kSpitMaxFlight,
@@ -3167,6 +3174,7 @@ struct Server::Impl : public boss::Host {
         at_pos = from;
         Vec3 at_vel = vel;
         rode = flight;
+        bool touched = false;
         for (int tick = 1; tick <= 240; ++tick) {
             const float left =
                 flight - static_cast<float>(tick - 1) * nade::kTickDt;
@@ -3182,13 +3190,25 @@ struct Server::Impl : public boss::Host {
             if (phys_map.solid(lx, ly, lz)) {
                 at_pos = last;
                 rode = static_cast<float>(tick) * nade::kTickDt;
+                touched = true;
                 break;
             }
         }
-        // A ride that never met the world was owed a body, and the
-        // landing keeps the debt exactly: the burst is served where
-        // the person stands, the ground under them no concern of
-        // the arc's.
+        // A ride aimed at the ground that never met the world was
+        // thrown at a body mid leap, and no wick holds in the open
+        // sky: the column under it answers, and the top of its solid
+        // takes the landing the arc missed. The body's own ride
+        // keeps the body's place exactly - the burst is served where
+        // they stand, the floor no concern of the arc's.
+        if (to_ground && !touched) {
+            const int gx = static_cast<int>(std::floor(at_pos.x));
+            const int gy = static_cast<int>(std::floor(at_pos.y));
+            int gz = static_cast<int>(std::floor(at_pos.z)) + 1;
+            while (gz < 64 && !phys_map.solid(gx, gy, gz))
+                ++gz;
+            if (gz >= 64) return false;
+            at_pos.z = static_cast<float>(gz);
+        }
         if (at_pos.x < 0 || at_pos.x > 512 || at_pos.y < 0 ||
             at_pos.y > 512 || at_pos.z < 0 || at_pos.z > 63)
             return false;   // off the world: the bolt was never thrown
@@ -3202,7 +3222,7 @@ struct Server::Impl : public boss::Host {
         Vec3 at_pos;
         Vec3 vel;
         float rode;
-        if (!boss_arc(from, aim, at_pos, vel, rode)) return;
+        if (!boss_arc(from, aim, false, at_pos, vel, rode)) return;
         Grenade g{-1, kTargets, at_pos,
                   world_time + static_cast<double>(rode)};
         g.acid = true;
@@ -3217,15 +3237,17 @@ struct Server::Impl : public boss::Host {
         broadcast(bw, false);
     }
 
-    // The fury's own throw: a boomer's head on the same arc, thrown at
-    // a face the wire reads as no player's own - the client draws the
-    // head by it and lets the landing burst the way a grenade bursts,
-    // the whole show the head owes the world.
+    // The fury's own throw: a boomer's head on the ground's own arc,
+    // thrown at a face the wire reads as no player's own - the client
+    // draws the head by it and lets the landing burst the way a
+    // grenade bursts, the whole show the head owes the world. The
+    // head rides down to the ground the person stands on, never at
+    // the body itself: it lands, it sits its wick, it bursts.
     void boss_head(const Vec3& from, const Vec3& aim) override {
         Vec3 at_pos;
         Vec3 vel;
         float rode;
-        if (!boss_arc(from, aim, at_pos, vel, rode)) return;
+        if (!boss_arc(from, aim, true, at_pos, vel, rode)) return;
         // The head sits its own wick at the landing: a second of the
         // boomer's own pulse - the client's show - before the burst.
         // The wire's fuse carries the whole ride AND the wick: the
