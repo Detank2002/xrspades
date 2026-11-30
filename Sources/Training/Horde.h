@@ -311,8 +311,28 @@ public:
     // them: raised by every spawn taken, lowered by every kill the host
     // reports.
     int zombies_up() const { return up_; }
-    // Wave done when nothing waits and nothing walks.
-    bool wave_cleared() const { return pending_.empty() && up_ <= 0; }
+    // Wave done when nothing waits, nothing walks, and no outsider
+    // the host counts still stands.
+    bool wave_cleared() const {
+        return pending_.empty() && up_ <= 0 && hold_ <= 0;
+    }
+    // The ball's own tranches, the host's word alone: said before a
+    // wave is born, the coming wave stands that many balls and none
+    // of its own walkers - no special rides it either - and it clears
+    // only when the walkers it did stand and the balls the host still
+    // counts standing are all down. The standing count is the host's
+    // own every tick: whatever it says stands.
+    void ball_wave_next(int balls) { ball_next_ = balls; }
+    void balls_standing(int standing) { hold_ = standing; }
+    // The cell a front's leader births on, the anchor the scout
+    // holds: the host's own outsiders - the balls - stand there too,
+    // that a tranche of balls comes from the same doors the wave
+    // itself would.
+    void front_anchor(int rank, int& x, int& y) const {
+        const int corner = ranked_corner(rank);
+        x = anchor_x_[corner];
+        y = anchor_y_[corner];
+    }
     int core_hp() const { return core_hp_; }
     // How many zombies the last wave could truly stand up: a corner with no
     // way in the walk can take raises nothing, and the host says so when
@@ -618,6 +638,10 @@ private:
     // first), and how many zombies that wave truly stood up.
     int rank_corner_[Config::kSpawnSites] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
     int placed_ = 0;
+    int ball_next_ = 0;  // the balls the unborn wave stands, the host's word
+    int ball_now_ = 0;   // the balls the running wave stands, its own alone
+    int hold_ = 0;       // the outsiders still standing: the wave waits
+                         // them out, and clears not before
     // The asked-for centres the scout sweeps round and the veto reads:
     // the settings' own until the horde roams them (see roam()). The
     // deterministic tests get the settings' quarters; the game deals

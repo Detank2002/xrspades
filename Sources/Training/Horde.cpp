@@ -1490,7 +1490,10 @@ void Horde::scout() {
 void Horde::place_wave(double now) {
     if (!scouted_) scout();   // the reading only moves with the field
     if (cfg_.spawn_named) draw_lot();
-    const int n = cfg_.wave_zombies(wave_);
+    // A wave that stands balls stands no walkers of its own: the
+    // tranche is the balls' alone, and the host births them at the
+    // fronts' own doors.
+    const int n = ball_now_ > 0 ? 0 : cfg_.wave_zombies(wave_);
     const int nc = cfg_.wave_points(wave_);
     // The fronts the wave stands on: on a named pool the drawn lot
     // (draw_lot), elsewhere the first of the ranked ways, anchored.
@@ -1635,6 +1638,10 @@ void Horde::place_wave(double now) {
 void Horde::begin_wave(double now) {
     wave_ += 1;
     phase_ = Phase::Wave;
+    // The host's word of balls, taken by the birth: the wave stands
+    // what was said while it was unborn, and the word is spent.
+    ball_now_ = ball_next_;
+    ball_next_ = 0;
     // The net loads at birth: one generous clock the wave may not
     // outlive, none at all when the net is off.
     net_fired_ = false;

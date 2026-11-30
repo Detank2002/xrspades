@@ -6878,14 +6878,36 @@ struct Server::Impl : public boss::Host {
                (wave - boomer_wave_first) % boomer_wave_every == 0;
     }
 
+    // The ball's own tranches: from the twentieth wave, each tranche of
+    // ten stands the balls in place of every walker and special the
+    // wave would else have raised - one at 20, two at 30, three at 40,
+    // one more a tranche for as long as the clock keeps count.
+    static int ball_wave_count(int wave) {
+        if (wave < 20 || wave % 10 != 0) return 0;
+        return wave / 10 - 1;
+    }
+
     // The wave's announcements, its spawns, and its dead slots given back.
     void horde_tick() {
         if (tower_defense_mode() &&
-            horde->phase() != horde::Phase::Wave)
+            horde->phase() != horde::Phase::Wave) {
             horde->set_wave_scale(boomer_wave(horde->wave() + 1)
                                       ? boomer_wave_scale
                                       : 100);
+            // The unborn wave's own word, said before its birth, for
+            // the birth itself keeps it: a tranche of ten from the
+            // twentieth stands the balls alone - no walker, no
+            // special - and the wave is told so while it waits.
+            horde->ball_wave_next(
+                ball_wave_count(horde->wave() + 1));
+        }
         horde->tick(world_time);
+        // The balls the field still stands, said fresh every tick:
+        // the running wave waits its own walkers AND the balls out,
+        // and no tranche clears while a ball still rolls.
+        if (tower_defense_mode())
+            horde->balls_standing(
+                static_cast<int>(bosses.bosses.size()));
         // The focus of the hunt: the person the hunters hold nearest most
         // between them - one name for the one field every hunter walks,
         // read fresh every tick. Nobody hunting or nobody living means
@@ -6953,9 +6975,44 @@ struct Server::Impl : public boss::Host {
                             corner_ping_next[k] = 0.0;
                         }
                         route_smoke_next = 0.0;
-                        plan_specials();
+                        // The tranche's own birth: the balls stand in the
+                        // fronts' own doors, one a front, and no walker and
+                        // no special rides the wave - the tranche is the
+                        // balls' alone.
+                        const int balls = ball_wave_count(horde->wave());
+                        if (balls > 0) {
+                            const int pool = horde->spawn_pool();
+                            for (int k = 0; k < balls; ++k) {
+                                int ax = -1, ay = -1;
+                                horde->front_anchor(k % pool, ax, ay);
+                                if (ax < 0 || ay < 0) {
+                                    // the scout held no door here: the
+                                    // corner itself stands in
+                                    const int corner =
+                                        horde->ranked_corner(k % pool);
+                                    ax = horde->config().spawn_x[corner];
+                                    ay = horde->config().spawn_y[corner];
+                                }
+                                // z handed to the sky: the spawn itself
+                                // grounds the ball on the column's own
+                                // top surface
+                                const Vec3 at{static_cast<float>(ax) + 0.5F,
+                                              static_cast<float>(ay) + 0.5F,
+                                              0.0F};
+                                bosses.spawn(phys_map, at,
+                                             boss::kDefaultHp);
+                            }
+                            boss_full_next = 0.0;
+                        } else {
+                            plan_specials();
+                        }
                         char text[96];
-                        if (horde->placed() == 0) {
+                        if (balls > 0) {
+                            std::snprintf(text, sizeof text,
+                                          "Wave %d: %d boss%s coming",
+                                          horde->wave(), balls,
+                                          balls > 1 ? "es" : "");
+                        } else if (horde->placed() == 0) {
                             // The walk priced every corner and none of them
                             // stands on it: without a spade there is no way
                             // in, and saying so beats a wave that clears
