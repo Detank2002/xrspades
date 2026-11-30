@@ -159,7 +159,7 @@ void tuning() {
     const Toml toml = Toml::parse(
         "# a comment\n"
         "[Economy]\n"
-        "Zedcred_Per_Kill = 3 ; trailing comment\n"
+        "Zedcred_Per_Kill = 3 ; trailing comment\r\n"
         "zedcred_start = -5\n"
         "turret_refund = 250\n"
         "bogus = 1\n"
