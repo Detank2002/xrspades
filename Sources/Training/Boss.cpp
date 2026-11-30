@@ -129,6 +129,15 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
                         Vec3{b.pos.x, b.pos.y, b.pos.z}, 2,
                         0x00, 0xFF, 0x00, 0xFF, 1, 1);
     };
+    auto enter_fury = [&](Boss& b) {
+        b.phase = Boss::Phase::Fury;
+        b.phase_at = now;
+        b.next_spit = now + 0.5;  // a breath before the first throw
+        b.next_smoke = now;
+        b.next_dig = now;
+        b.next_heal_smoke = now;
+        b.fury_due = false;  // the word was heard: the fury stands
+    };
 
     for (Boss& b : bosses) {
         if (!b.alive) continue;  // the fallen owe the world nothing more
@@ -147,7 +156,8 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
 
         // --- the phases pick: the hurt's own thresholds first ---
         // The flee is owed its whole mend: no threshold drags it out
-        // halfway, and the fury never asks the flee's own door.
+        // halfway, and the fury never asks the flee's own door - a
+        // word the flee owes is a word unsaid.
         const float share = static_cast<float>(b.hp) /
                             static_cast<float>(b.hp_max > 0 ? b.hp_max : 1);
         if (b.phase != Boss::Phase::Flee && share > 0.0F &&
@@ -158,15 +168,13 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
             b.next_smoke = now;
             b.leaping = false;
             b.heal_acc = 0.0;
-        } else if (b.phase != Boss::Phase::Flee &&
-                   b.phase != Boss::Phase::Fury && share > 0.0F &&
-                   share <= kFuryHpShare) {
-            b.phase = Boss::Phase::Fury;
-            b.phase_at = now;
-            b.next_spit = now + 0.5;  // a breath before the first throw
-            b.next_smoke = now;
-            b.next_dig = now;
-            b.next_heal_smoke = now;
+            b.fury_due = false;  // the mend's half minute owes no fury
+        } else if (b.fury_due && b.phase != Boss::Phase::Flee &&
+                   b.phase != Boss::Phase::Fury) {
+            // the hurt's own word, and no other door: a burst of five
+            // hundred inside three seconds, or a share of the hp
+            // crossed by damage alone - the mend never says it
+            enter_fury(b);
         }
 
         // --- the way it wants to roll ---
@@ -232,51 +240,58 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
             }
         }
         if (b.phase == Boss::Phase::Fury) {
-            if (in_reach) {
-                b.chase = true;
-                dirx = (at->x - b.pos.x) / hunt_d;
-                diry = (at->y - b.pos.y) / hunt_d;
-                speed = kMeleeSpeed;  // the fury rides the crush run's own pace
-                // a head a second beside the crush: the fury's own throw,
-                // the boomer's head in place of the acid bolt
-                if (now >= b.next_spit) {
-                    b.next_spit = now + kFurySpitEvery;
-                    host.boss_head(Vec3{b.pos.x, b.pos.y, b.pos.z}, *at);
+            if (now - b.phase_at >= kFuryTime) {
+                // fifteen seconds said: the fury is spent, and the war
+                // takes its own course again - the crush run first,
+                // which hands itself to the way in when nobody shows
+                enter_melee(b);
+            } else {
+                if (in_reach) {
+                    b.chase = true;
+                    dirx = (at->x - b.pos.x) / hunt_d;
+                    diry = (at->y - b.pos.y) / hunt_d;
+                    speed = kMeleeSpeed;  // the fury rides the crush run's own pace
+                    // a head a second beside the crush: the fury's own throw,
+                    // the boomer's head in place of the acid bolt
+                    if (now >= b.next_spit) {
+                        b.next_spit = now + kFurySpitEvery;
+                        host.boss_head(Vec3{b.pos.x, b.pos.y, b.pos.z}, *at);
+                    }
+                    const float dz = std::fabs(at->z - b.pos.z);
+                    if (hunt_d <= kCrushRange && dz <= 5.0F &&
+                        now >= b.next_crush) {
+                        b.next_crush = now + kCrushEvery;
+                        host.boss_crush(b.pos, kCrushRange + 1.0F);
+                    }
                 }
-                const float dz = std::fabs(at->z - b.pos.z);
-                if (hunt_d <= kCrushRange && dz <= 5.0F &&
-                    now >= b.next_crush) {
-                    b.next_crush = now + kCrushEvery;
-                    host.boss_crush(b.pos, kCrushRange + 1.0F);
-                }
-            }
-            // the red word, said at its own beat all the while
-            if (now >= b.next_smoke) {
-                b.next_smoke = now + kFurySmokeEvery;
-                host.boss_smoke(proto::SmokeStyle::Cloud,
-                                Vec3{b.pos.x, b.pos.y,
-                                     b.pos.z - kRadius},
-                                3, 0xFF, 0x20, 0x20, 0xE8, 1, 2);
-            }
-            // the mend begins at its own threshold: from three
-            // tenths the healer's work runs while the war runs, the
-            // blue bed saying it at its own beat beside the red word
-            if (share <= kHealHpShare && b.hp < b.hp_max) {
-                b.heal_acc += static_cast<double>(b.hp_max) /
-                              kHealSeconds * dt;
-                const int whole = static_cast<int>(b.heal_acc);
-                if (whole > 0) {
-                    b.heal_acc -= whole;
-                    b.hp = b.hp < b.hp_max - whole ? b.hp + whole
-                                                   : b.hp_max;
-                }
-                if (now >= b.next_heal_smoke) {
-                    b.next_heal_smoke = now + kHealSmokeEvery;
-                    // the healer's own word, told from the ball's own
-                    // middle as a hanging cloud, wide enough to read
+                // the red word, said at its own beat all the while
+                if (now >= b.next_smoke) {
+                    b.next_smoke = now + kFurySmokeEvery;
                     host.boss_smoke(proto::SmokeStyle::Cloud,
-                                    Vec3{b.pos.x, b.pos.y, b.pos.z},
-                                    4, 0xA8, 0xC8, 0xFF, 0xE8, 1, 2);
+                                    Vec3{b.pos.x, b.pos.y,
+                                         b.pos.z - kRadius},
+                                    3, 0xFF, 0x20, 0x20, 0xE8, 1, 2);
+                }
+                // the mend begins at its own threshold: from three
+                // tenths the healer's work runs while the war runs, the
+                // blue bed saying it at its own beat beside the red word
+                if (share <= kHealHpShare && b.hp < b.hp_max) {
+                    b.heal_acc += static_cast<double>(b.hp_max) /
+                                  kHealSeconds * dt;
+                    const int whole = static_cast<int>(b.heal_acc);
+                    if (whole > 0) {
+                        b.heal_acc -= whole;
+                        b.hp = b.hp < b.hp_max - whole ? b.hp + whole
+                                                       : b.hp_max;
+                    }
+                    if (now >= b.next_heal_smoke) {
+                        b.next_heal_smoke = now + kHealSmokeEvery;
+                        // the healer's own word, told from the ball's own
+                        // middle as a hanging cloud, wide enough to read
+                        host.boss_smoke(proto::SmokeStyle::Cloud,
+                                        Vec3{b.pos.x, b.pos.y, b.pos.z},
+                                        4, 0xA8, 0xC8, 0xFF, 0xE8, 1, 2);
+                    }
                 }
             }
         }
@@ -466,17 +481,60 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
                  bosses.end());
 }
 
-void BossWorld::hurt(int id, int amount) {
+void BossWorld::hurt(int id, int amount, double now) {
     if (amount <= 0) return;
     for (Boss& b : bosses) {
         if (b.id != static_cast<std::uint8_t>(id) || !b.alive)
             continue;
+        const int was = b.hp;
         b.hp -= amount;
         if (b.phase == Boss::Phase::Melee)
             b.melee_taken += amount;
         if (b.hp <= 0) {
             b.hp = 0;
             b.alive = false;  // the wire owes the empty whole on its own
+            break;
+        }
+        // --- the fury's own doors: the hurt's word alone opens them ---
+        // The burst's ledger first: the hurt of the last window, kept
+        // whole by its own times, and a burst of five hundred inside
+        // three seconds says the fury.
+        b.hurt_log.emplace_back(now, amount);
+        while (!b.hurt_log.empty() &&
+               now - b.hurt_log.front().first > kFuryBurstWindow)
+            b.hurt_log.pop_front();
+        int window = 0;
+        for (const auto& h : b.hurt_log)
+            window += h.second;
+        // The shares: damage crossing one spends it, each but once -
+        // the mend never re-arms a spent share, and never opens one
+        // itself. A share crossed while the fury already stands is
+        // spent in silence: the war owes it no second word.
+        if (b.hp_max > 0) {
+            const float was_share =
+                static_cast<float>(was) / static_cast<float>(b.hp_max);
+            const float now_share =
+                static_cast<float>(b.hp) / static_cast<float>(b.hp_max);
+            for (size_t i = 0; i < sizeof(kFuryShares) /
+                                    sizeof(kFuryShares[0]); ++i) {
+                const std::uint8_t bit =
+                    static_cast<std::uint8_t>(1u << i);
+                if (b.fury_said & bit) continue;
+                if (now_share <= kFuryShares[i] &&
+                    was_share > kFuryShares[i]) {
+                    b.fury_said |= bit;
+                    if (b.phase == Boss::Phase::Seek ||
+                        b.phase == Boss::Phase::Melee ||
+                        b.phase == Boss::Phase::Ranged)
+                        b.fury_due = true;
+                }
+            }
+        }
+        if (b.phase == Boss::Phase::Seek ||
+            b.phase == Boss::Phase::Melee ||
+            b.phase == Boss::Phase::Ranged) {
+            if (static_cast<float>(window) >= kFuryBurst)
+                b.fury_due = true;
         }
         break;
     }

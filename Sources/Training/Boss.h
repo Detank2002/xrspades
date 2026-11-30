@@ -16,6 +16,8 @@
 // and refuses a taller face; it pours off any ledge under it, for the dead
 // fear no landing.
 #include <cstdint>
+#include <deque>
+#include <utility>
 #include <vector>
 
 #include "Protocol.h"
@@ -58,7 +60,18 @@ constexpr float kRangedBand = 30.0F;      // blocks it holds the ranged war at
 constexpr double kTellTime = 1.5;        // the green tell before the burst
 constexpr int kRangedShots = 5;          // bolts in one burst
 constexpr double kRangedGap = 0.2;       // between the burst's bolts (five a second)
-constexpr float kFuryHpShare = 0.40F;    // of hp_max: at or under, the fury
+// The fury's own doors: the war keeps its course until the hurt's word
+// alone opens one - never the mend's. A burst of kFuryBurst hurt taken
+// inside kFuryBurstWindow seconds opens it, and so does the damage that
+// crosses any share of kFuryShares, each spent but once (the heal never
+// re-arms a spent share). However it opened, the fury stands kFuryTime
+// seconds and hands the war back to the crush run.
+constexpr float kFuryBurst = 500.0F;      // hurt in the window that opens it
+constexpr double kFuryBurstWindow = 3.0; // s the window's hurt counts in
+constexpr float kFuryShares[] = {        // of hp_max: damage crossing one
+    0.80F, 0.60F, 0.50F, 0.40F, 0.30F}; // spends it, each its own once
+constexpr double kFuryTime = 15.0;       // s the fury stands, then the war
+                                         // takes its own course again
 constexpr double kFurySpitEvery = 1.0;   // a head a second in the fury
 constexpr double kFurySmokeEvery = 0.5; // the red word's beat
 constexpr double kFuryDigEvery = 0.6;    // the breaker stroke's pace in the fury
@@ -148,7 +161,8 @@ struct Boss {
         Seek,    // nobody near: the way in on the horde's own field
         Melee,   // the crush run at the person the war named
         Ranged,  // the stand-off: the green tell, then the burst of bolts
-        Fury,    // at or under kFuryHpShare: the crush and a bolt a second,
+        Fury,    // the hurt's own word alone: a burst of hurt, or a
+                 // share crossed by damage - the crush and a bolt a second,
                  // the breaker's stroke through what stands in the way,
                  // the red word said at its own beat
         Flee     // at or under kFleeHpShare: bounds away, the blue bed
@@ -167,6 +181,12 @@ struct Boss {
     double next_leap = 0.0; // the flee's bounds, their own cadence
     bool leaping = false;   // mid-bound: the arc owns it, the ground lands it
     double heal_acc = 0.0;  // the mend's whole points, carried whole
+    bool fury_due = false;  // the hurt's word: the fury is owed, and the
+                            // next tick alone hears it
+    std::uint8_t fury_said = 0;  // the shares damage has already spent, a
+                                 // bit a share, never re-armed by the mend
+    std::deque<std::pair<double, int>> hurt_log;  // the burst window's own
+                                                  // ledger, its times kept
 };
 
 class BossWorld {
@@ -197,8 +217,8 @@ public:
 
     // The host's word of hurt: the hp down, the melee's own ledger up,
     // and a ball paid out entirely is no longer standing. The phases
-    // read both on their own beats.
-    void hurt(int id, int amount);
+    // read both on their own beats; `now` is the burst window's clock.
+    void hurt(int id, int amount, double now);
 
     // The whole of it as the wire says it, balls and pieces and all.
     std::vector<proto::BossState> wire_state() const;

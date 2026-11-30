@@ -3238,6 +3238,10 @@ struct Server::Impl : public boss::Host {
         if (!boss_arc(from, aim, at_pos, vel, rode)) return;
         // The head sits its own wick at the landing: a second of the
         // boomer's own pulse - the client's show - before the burst.
+        // The wire's fuse carries the whole ride AND the wick: the
+        // client's own grenade bursts its fuse out at zero, so a fuse
+        // of the ride alone would burst the head on the impact - the
+        // wick must ride the fuse too, and both sides burst as one.
         Grenade g{-1, kTargets, at_pos,
                   world_time + static_cast<double>(rode) +
                       boss::kHeadArmTime};
@@ -3247,7 +3251,7 @@ struct Server::Impl : public boss::Host {
         ByteWriter bw;
         bw.write_u8(static_cast<uint8_t>(PacketId::GrenadePacket));
         bw.write_u8(kBossHeadThrower);
-        bw.write_f32(rode);
+        bw.write_f32(rode + static_cast<float>(boss::kHeadArmTime));
         bw.write_vec(from);
         bw.write_vec(vel);
         broadcast(bw, false);
@@ -3381,7 +3385,8 @@ struct Server::Impl : public boss::Host {
                 q->boss_hit_at = world_time;
                 bosses.hurt(b.id,
                             q->gun.spec().damage[0] +
-                                q->gun_damage_bonus[q->gun.type]);
+                                q->gun_damage_bonus[q->gun.type],
+                            world_time);
                 break;
             }
         }
@@ -3693,7 +3698,8 @@ struct Server::Impl : public boss::Host {
                             static_cast<size_t>(t.level) - 1];
                     bosses.hurt(b.id,
                                 turret_cfg.damage[
-                                    static_cast<size_t>(t.level) - 1]);
+                                    static_cast<size_t>(t.level) - 1],
+                                world_time);
                     ByteWriter bw;
                     proto::write_turret_shot(bw, t.id);
                     for (auto& o : players)
@@ -7401,7 +7407,7 @@ struct Server::Impl : public boss::Host {
             const float dmg =
                 nade::blast_damage(&phys_map, pos, b.pos, scale);
             if (static_cast<int>(dmg) <= 0) continue;
-            bosses.hurt(b.id, static_cast<int>(dmg));
+            bosses.hurt(b.id, static_cast<int>(dmg), world_time);
         }
         const int x = static_cast<int>(std::floor(pos.x));
         const int y = static_cast<int>(std::floor(pos.y));
