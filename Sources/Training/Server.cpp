@@ -3146,23 +3146,19 @@ struct Server::Impl : public boss::Host {
     // head by it and lets the landing burst the way a grenade bursts.
     static constexpr uint8_t kBossHeadThrower = 255;
 
-    // The arc the ball's own bolts ride. Two landings, two words: the
-    // acid bolt's is the person's own place, exactly as they stand
-    // it - the body, never the floor - while the boomer head's is
-    // the ground the person stands on, walked down under the feet:
-    // the head owes the world an impact and its own wick, a steep
-    // arc that comes down standing by them, never a flat ride that
-    // detonates in the body's own place. A wall met along the way
-    // takes the landing either way. False says the world holds no
-    // place for the ride to land, and none is thrown.
-    bool boss_arc(const Vec3& from, const Vec3& aim, bool to_ground,
-                  Vec3& at_pos, Vec3& vel, float& rode) {
-        Vec3 land = aim;
-        if (to_ground) {
-            const int stand_z =
-                static_cast<int>(std::floor(aim.z + 2.25f));
-            land.z = static_cast<float>(stand_z + 1.5f);
-        }
+    // The arc the ball's own projectiles ride: one bell, one word for
+    // both its passengers. The landing is the person's own place,
+    // exactly as they stand it when the throw leaves - the ride is
+    // solved onto it the mortar's way, up and over and down on the
+    // spot they hold: the acid bursts where they stand, the head sits
+    // its own wick there. A wall met along the way takes the landing
+    // where it stands; a ride that met no world at all (a body met
+    // mid leap, since gone) is served the top of the solid under it,
+    // for no burst holds in the open sky. False says the world holds
+    // no place for the bolt to land, and none is thrown.
+    bool boss_arc(const Vec3& from, const Vec3& aim, Vec3& at_pos,
+                  Vec3& vel, float& rode) {
+        const Vec3 land = aim;
         const float dx = land.x - from.x, dy = land.y - from.y;
         const float d = std::sqrt(dx * dx + dy * dy);
         const float flight = std::min(kSpitMaxFlight,
@@ -3194,13 +3190,7 @@ struct Server::Impl : public boss::Host {
                 break;
             }
         }
-        // A ride aimed at the ground that never met the world was
-        // thrown at a body mid leap, and no wick holds in the open
-        // sky: the column under it answers, and the top of its solid
-        // takes the landing the arc missed. The body's own ride
-        // keeps the body's place exactly - the burst is served where
-        // they stand, the floor no concern of the arc's.
-        if (to_ground && !touched) {
+        if (!touched) {
             const int gx = static_cast<int>(std::floor(at_pos.x));
             const int gy = static_cast<int>(std::floor(at_pos.y));
             int gz = static_cast<int>(std::floor(at_pos.z)) + 1;
@@ -3222,7 +3212,7 @@ struct Server::Impl : public boss::Host {
         Vec3 at_pos;
         Vec3 vel;
         float rode;
-        if (!boss_arc(from, aim, false, at_pos, vel, rode)) return;
+        if (!boss_arc(from, aim, at_pos, vel, rode)) return;
         Grenade g{-1, kTargets, at_pos,
                   world_time + static_cast<double>(rode)};
         g.acid = true;
@@ -3237,17 +3227,16 @@ struct Server::Impl : public boss::Host {
         broadcast(bw, false);
     }
 
-    // The fury's own throw: a boomer's head on the ground's own arc,
-    // thrown at a face the wire reads as no player's own - the client
-    // draws the head by it and lets the landing burst the way a
-    // grenade bursts, the whole show the head owes the world. The
-    // head rides down to the ground the person stands on, never at
-    // the body itself: it lands, it sits its wick, it bursts.
+    // The fury's own throw: a boomer's head on the same bell, thrown
+    // at a face the wire reads as no player's own - the client draws
+    // the head by it and lets the landing burst the way a grenade
+    // bursts, the whole show the head owes the world. The head lands
+    // on the person's own place and sits its wick there.
     void boss_head(const Vec3& from, const Vec3& aim) override {
         Vec3 at_pos;
         Vec3 vel;
         float rode;
-        if (!boss_arc(from, aim, true, at_pos, vel, rode)) return;
+        if (!boss_arc(from, aim, at_pos, vel, rode)) return;
         // The head sits its own wick at the landing: a second of the
         // boomer's own pulse - the client's show - before the burst.
         // The wire's fuse carries the whole ride AND the wick: the
