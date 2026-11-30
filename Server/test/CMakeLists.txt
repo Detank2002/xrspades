@@ -56,6 +56,15 @@ zs_test_executable(horde_test
 target_include_directories(horde_test PRIVATE "${ZS_TEST_SOURCES}/Training")
 add_test(NAME horde COMMAND horde_test)
 
+# The training server's features (Sources/Training/Feature.h): the money and
+# the record book, each on its own.
+zs_test_executable(feature_test
+	"${CMAKE_CURRENT_SOURCE_DIR}/feature_test.cpp"
+	"${ZS_TEST_SOURCES}/Training/Economy.cpp"
+	"${ZS_TEST_SOURCES}/Training/ScoreBook.cpp")
+target_include_directories(feature_test PRIVATE "${ZS_TEST_SOURCES}/Training")
+add_test(NAME feature COMMAND feature_test)
+
 # A VR player's pose, as a client without a headset decodes it (what a macOS
 # build draws other players' VR from)
 find_package(Python3 COMPONENTS Interpreter)
@@ -67,5 +76,5 @@ endif()
 
 add_custom_target(zs_tests DEPENDS
 	vr_state_test xr_caps_test vr_pose_fixture update_package_test training_server_test
-	server_extension_key_test horde_test
+	server_extension_key_test horde_test feature_test
 	store_catalog_test store_server_test)

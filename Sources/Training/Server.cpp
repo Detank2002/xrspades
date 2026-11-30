@@ -1,10 +1,12 @@
 #include "Server.h"
 
+#include "Economy.h"
 #include "Grenade.h"
 #include "Horde.h"
 #include "MapGen.h"
 #include "Physics.h"
 #include "Protocol.h"
+#include "ScoreBook.h"
 #include "SolidMap.h"
 #include "StoreCatalog.h"
 #include "TrainingCourse.h"
@@ -558,10 +560,8 @@ struct Player {
     int tool = kToolWeapon;
     uint32_t color = 0x707070;   // 0xRRGGBB
     int kills = 0;
-    // The coin of the horde, the Zedcred: what a kill of the walking dead
-    // pays, what a sentry or its raising costs, kept plain on the player.
-    int zc = 0;                  // Zedcreds in hand
-    bool zc_staked = false;      // the purse opened once, at the first rise
+    // The coin of the horde, the Zedcred, is kept by the Economy feature
+    // (Economy.h), by player slot.
     // The store's own account: which gun a player has bought open, the
     // damage bands they have paid for, and the perks and plating that
     // stand. Levels are times bought, indexed by StoreCatalog::kItems.
@@ -780,15 +780,9 @@ struct TurretTuning {
 // buyable as long as the game runs - and a raising is a fixed price the
 // park never touches. towerdefense.toml says all of it again, by the same word
 // as the tables above.
-struct EconomyTuning {
-    int per_kill = 1;        // the bounty of a grunt; specials ask more
-    int start = 24;          // the purse a first rise: three guns deep
-    int wave_bonus = 10;     // plus the number of the wave, on a clear
-    int price_base = 5;      // a first gun, before the step
-    int price_step = 2;      // by each pillar the builder already stands
-    int upgrade[kTurretLevels - 1] = {10, 30};
-    int refund = 70;         // percent back at the word that takes down
-};
+using EconomyTuning = ::host::feature::EconomyTuning;
+static_assert(kTurretLevels - 1 == 2, "EconomyTuning::upgrade holds a price per raising");
+static_assert(kZedcredCap == ::host::feature::Economy::kCap, "the purse's cap is the wire's");
 
 // The brutes of the horde, six specials, each its own face and its own
 // toll. A special with a chance set rolls its percentile once a wave for
@@ -901,7 +895,17 @@ double thread_cpu_ms() {
 }
 }  // namespace
 
-struct Server::Impl {
+struct Server::Impl : public feature::Host {
+    // The mode's features (Feature.h): set up by Server::start for the
+    // mode, empty for the modes that use none. econ and scores point into
+    // it, null when the mode has no money or no record book.
+    feature::FeatureSet features;
+    feature::Economy* econ = nullptr;
+    feature::ScoreBook* scores = nullptr;
+    void say(const std::string& text, int player) override { system_chat(text, player); }
+    void note(const std::string& text) override { log("%s", text.c_str()); }
+    int purse(const Player& p) const { return econ ? econ->balance(p.id) : 0; }
+
     HostConfig cfg;
     // Timing: one pass of pump, the enet read, the world ticks (and the
     // horde's, the turrets' within), the send of the positions, the
@@ -1567,17 +1571,6 @@ struct Server::Impl {
     std::unique_ptr<horde::Horde> horde;
     horde::Phase horde_told = horde::Phase::Prep;
     int horde_wave_told = 0;
-    // The record book: the best wave a map has stood, kept in
-    // a file beside the server - one line a map, the same place
-    // the tuning file stands - and read again at every start of
-    // a world. A bare page holds no line: the first wave that
-    // rises writes the first one.
-    std::vector<std::pair<std::string, int>> score_book;
-    std::string score_own;   // the name this page owns its line
-    int score_best = -1;
-    int score_stand = -1; // the best this run began against
-    bool score_told = false; // the fall of the old best, said once
-    bool score_fouled = false; // the cheat words shut the run out
     double core_alarm_at = 0.0;   // "under attack": one line every few seconds
     // The packs: one per spawn point, a single path each - the last joined
     // zombie of a point is the one the next of its pack follows.
@@ -1607,7 +1600,6 @@ struct Server::Impl {
     // owed it by the same five-second refresh.
     std::vector<Turret> turrets;
     TurretTuning turret_cfg;
-    EconomyTuning economy;
     // The six brutes, as the table above reads them; the waves draw the
     // specials of a common wave from it. The boomer owns no place in
     // that plan - it walks only the rounds the tuning gives it whole.
@@ -1796,6 +1788,7 @@ struct Server::Impl {
         p->saved.push_back(state_data(id).data);
         p->need_rev = map_rev;
         players[id] = std::move(p);
+        features.join(*this, id);
         Player& pr = *players[id];
         // MapStart goes first, before anything but the handshake; it waits for
         // a map at least as new as this moment (serve_maps).
@@ -1868,10 +1861,8 @@ struct Server::Impl {
     // range keeps the three it always handed out.
     // Zedcreds earned or granted: the purse stops at the cap, so no sum of
     // bounties, bonuses and /dosh can grow it past what the wire holds.
-    static void earn_zc(Player& p, long amount) {
-        const long sum = static_cast<long>(p.zc) + amount;
-        p.zc = static_cast<int>(
-            (std::max)(0L, (std::min)(sum, static_cast<long>(kZedcredCap))));
+    void earn_zc(Player& p, long amount) {
+        if (econ) econ->earn(p.id, amount);
     }
 
     int grenade_allowance(Player& p) {
@@ -1947,11 +1938,9 @@ struct Server::Impl {
         // The purse opens once: the first rise of a person - never a
         // walker, never a range target - is where the opening hand of
         // the economy lands.
-        if (tower_defense_mode() && p.playing() && !p.zombie && !p.zc_staked) {
-            p.zc_staked = true;
-            p.zc = (std::min)((std::max)(economy.start, 0), kZedcredCap);
-            system_chat(std::to_string(p.zc) + " Zedcreds in hand.", p.id);
-        }
+        if (tower_defense_mode() && econ && p.playing() && !p.zombie &&
+            econ->open(p.id))
+            system_chat(std::to_string(purse(p)) + " Zedcreds in hand.", p.id);
         // The ladder's first rungs are free to every defender: a dress
         // that costs nothing is owned by all, granted here rather than
         // merely priced at zero so a player who never opens the store
@@ -2073,7 +2062,7 @@ struct Server::Impl {
             // A walker down pays its bounty to the hand that felled it -
             // the shooter, or the builder of a gun, when the gun spent
             // the round - and nothing to a fall of its own.
-            const int pay = p.bounty > 0 ? p.bounty : economy.per_kill;
+            const int pay = p.bounty > 0 ? p.bounty : econ->tuning.per_kill;
             if (by && by != &p && !by->zombie && !by->aim_bot)
                 earn_zc(*by, pay);
             // The pack does not lose its way with a fallen mate: whoever
@@ -2169,6 +2158,7 @@ struct Server::Impl {
             p->lane = lane;
             p->client_info = true; // nobody to send a handshake to
             players[id] = std::move(p);
+            features.join(*this, id);
             spawn(*players[id]);
         }
     }
@@ -2214,6 +2204,7 @@ struct Server::Impl {
             if (cfg.scenario == training::Scenario::LongRange) p->far_lane = k;
             p->client_info = true;
             players[id] = std::move(p);
+            features.join(*this, id);
             ++bot_count;
             place_aim_bot(*players[id], false);
             spawn(*players[id]);
@@ -2388,6 +2379,7 @@ struct Server::Impl {
         p->spawn_at = Vec3{static_cast<float>(at.x), static_cast<float>(at.y),
                            static_cast<float>(at.z)};
         players[id] = std::move(p);
+        features.join(*this, id);
         ++bot_count;
         spawn(*players[id]);
         // Every walker is told its face, the grunts no less than
@@ -2440,141 +2432,20 @@ struct Server::Impl {
                     static_cast<float>(t.z) - 1.0f};
     }
 
-    // The record book of the tower defense: the best wave each map
-    // has stood, one line a map, kept by the game in the user's folder
-    // (cfg.read_scores / cfg.write_scores) and read whole again at
-    // every start of a world. A map owns its line by the name the map
-    // menu knows - the file sans folder and suffix - a map played
-    // straight off the disk names itself the same way, the course the
-    // paks carry when no map is named keeps the name it ships with,
-    // and the bare course the game draws when there is none of them
-    // keeps a word of its own, that no two pages share a line.
+    // The record book (ScoreBook.h): the line a map owns is the name the
+    // map menu knows it by, the shipped course's or the bare course's
+    // when it has none.
     std::string score_name_of() const {
-        const std::string* own = &cfg.map_name;
-        if (own->empty() && !cfg.map_file.empty()) own = &cfg.map_file;
-        std::string name;
-        if (own->empty()) {
-            name = cfg.map_data.empty() ? "TheCourse"
-                                       : "Termina_FieldsTD";
-        } else {
-            const size_t slash = own->rfind('/');
-            const size_t dot = own->rfind('.');
-            const size_t from = slash == std::string::npos ? 0 : slash + 1;
-            size_t till = own->size();
-            if (dot != std::string::npos && dot > from) till = dot;
-            if (till > from) name = own->substr(from, till - from);
-        }
-        if (name.empty()) name = "TheCourse";
-        for (char& c : name)
-            if (std::isalnum(static_cast<unsigned char>(c)) == 0 &&
-                c != '_' && c != '-')
-                c = '_';
-        return name;
+        const std::string& own = !cfg.map_name.empty() ? cfg.map_name : cfg.map_file;
+        return feature::ScoreBook::name_of(
+            own, cfg.map_data.empty() ? "TheCourse" : "Termina_FieldsTD");
     }
-
-    // The book opens with the world: a line a map and its best wave,
-    // said plain - the first word the name, the second the count, and
-    // any line that says less skipped without a word, a doubled name
-    // keeping the bigger of its counts. No book at all, or one the
-    // world cannot read, starts the page bare: the record is a
-    // welcome the book owes nobody.
-    void load_score_book() {
-        score_book.clear();
-        score_best = -1;
-        score_told = false;
-        score_fouled = false;
-        score_own = score_name_of();
-        if (!cfg.read_scores) return;
-        for (const auto& line : cfg.read_scores()) {
-            const std::string& name = line.first;
-            const long wave = line.second;
-            if (name.empty() || wave <= 0) continue;
-            bool placed = false;
-            for (auto& slot : score_book)
-                if (slot.first == name) {
-                    placed = true;
-                    if (wave > slot.second) slot.second = wave;
-                }
-            if (!placed)
-                score_book.push_back({name, static_cast<int>(wave)});
-        }
-        for (const auto& slot : score_book)
-            if (slot.first == score_own) score_best = slot.second;
-        score_stand = score_best;
-        if (score_best > 0)
-            log("the record book holds wave %d on %s",
-                score_best, score_own.c_str());
-    }
-
-    // The book writes whole, every line a map folded back in it
-    // again. A book the world cannot write costs a line and nothing
-    // else: the run keeps its word in mind either way, and the next
-    // world reads whatever the last one left standing.
-    void save_score_book() {
-        if (!cfg.write_scores) return;
-        cfg.write_scores(score_book);
-    }
-
-    // A wave the run stands past the book is a record the moment it
-    // rises, and the page turns then and there - whatever end the run
-    // comes to later, the waves it won stay won. The fall of a best
-    // that stood before this run is said to the world the first time
-    // this run alone, against the page as the run opened it; past it
-    // the book takes its leaves in quiet.
     void note_score_wave(int wave) {
-        if (score_fouled) return;   // the cheat words shut the run out
-        if (wave <= 0 || wave <= score_best) return;
-        if (score_stand >= 0 && !score_told) {
-            char text[96];
-            std::snprintf(text, sizeof text,
-                          "Wave %d: the record falls.", wave);
-            system_chat(text);
-            score_told = true;
-        }
-        score_best = wave;
-        bool placed = false;
-        for (auto& slot : score_book)
-            if (slot.first == score_own) {
-                placed = true;
-                slot.second = wave;
-            }
-        if (!placed) score_book.push_back({score_own, wave});
-        save_score_book();
+        if (scores) scores->note_wave(*this, wave);
     }
-
-    // The cheat words, /dosh and /clearwave, buy their help at the
-    // price of the run: from the first of them the book hears none of
-    // its waves, the page it opened with is stood back as it was, and
-    // a record that fell to the cheat is un-fallen with it. The word
-    // goes out once, and the rest of the run counts for nothing.
+    // The cheat words, /dosh and /clearwave, shut the run out of the book.
     void foul_score() {
-        if (score_fouled) return;
-        score_fouled = true;
-        if (score_stand >= 0) {
-            // The run opened on a page that held a best: it stands back.
-            if (score_best > score_stand)
-                score_best = score_stand;
-            bool placed = false;
-            for (auto& slot : score_book)
-                if (slot.first == score_own) {
-                    placed = true;
-                    slot.second = score_stand;
-                }
-            if (!placed)
-                score_book.push_back({score_own, score_stand});
-            save_score_book();
-        } else if (score_best >= 0) {
-            // The run opened on a page with no best of its own: the
-            // blank it rose from takes the page back.
-            for (auto it = score_book.begin(); it != score_book.end();)
-                if (it->first == score_own)
-                    it = score_book.erase(it);
-                else
-                    ++it;
-            score_best = -1;
-            save_score_book();
-        }
-        system_chat("The book turns its back on this run.");
+        if (scores) scores->foul(*this);
     }
 
     // /dosh: a fistful of Zedcreds out of thin air - at the price the
@@ -2656,20 +2527,20 @@ struct Server::Impl {
                 // its own fence, the floors and caps of the table above.
                 const int n = static_cast<int>(number(value));
                 if (key == "zedcred_per_kill") {
-                    economy.per_kill = std::max(0, n);
+                    econ->tuning.per_kill = std::max(0, n);
                 } else if (key == "zedcred_start") {
-                    economy.start = std::max(0, n);
+                    econ->tuning.start = std::max(0, n);
                 } else if (key == "wave_bonus_base") {
-                    economy.wave_bonus = std::max(0, n);
+                    econ->tuning.wave_bonus = std::max(0, n);
                 } else if (key == "turret_price_base") {
-                    economy.price_base = std::max(1, n);
+                    econ->tuning.price_base = std::max(1, n);
                 } else if (key == "turret_price_step") {
-                    economy.price_step = std::max(0, n);
+                    econ->tuning.price_step = std::max(0, n);
                 } else if (key == "upgrade1_price" || key == "upgrade2_price") {
                     const int i = key == "upgrade1_price" ? 0 : 1;
-                    economy.upgrade[i] = std::max(0, n);
+                    econ->tuning.upgrade[i] = std::max(0, n);
                 } else if (key == "turret_refund") {
-                    economy.refund = std::min(100, std::max(0, n));
+                    econ->tuning.refund = std::min(100, std::max(0, n));
                 }
                 continue;
             }
@@ -2843,9 +2714,9 @@ struct Server::Impl {
             turret_cfg.interval[0], turret_cfg.interval[1], turret_cfg.interval[2]);
         log("towerdefense.toml: economy kill %d, start %d, bonus %d, "
             "turret %d+%d, upgrades %d/%d, refund %d%%",
-            economy.per_kill, economy.start, economy.wave_bonus,
-            economy.price_base, economy.price_step,
-            economy.upgrade[0], economy.upgrade[1], economy.refund);
+            econ->tuning.per_kill, econ->tuning.start, econ->tuning.wave_bonus,
+            econ->tuning.price_base, econ->tuning.price_step,
+            econ->tuning.upgrade[0], econ->tuning.upgrade[1], econ->tuning.refund);
         log("towerdefense.toml: store prices said for %d of %d cards",
             static_cast<int>(store_prices.size()),
             static_cast<int>(store::kItemCount));
@@ -3150,7 +3021,7 @@ struct Server::Impl {
             if (!players[i]) continue;
             Player& o = *players[i];
             proto::StoreState& s = states[i];
-            s.zedcred = static_cast<uint16_t>(clamp_to(o.zc, 65535));
+            s.zedcred = static_cast<uint16_t>(clamp_to(purse(o), 65535));
             s.wave = static_cast<uint8_t>(
                 clamp_to(horde ? horde->wave() : 0, 255));
             s.phase = static_cast<uint8_t>(clamp_to(
@@ -3363,15 +3234,15 @@ struct Server::Impl {
         if (standing >= 0) {
             const Turret& t = turrets[static_cast<size_t>(standing)];
             for (int l = t.level; l < level; ++l)
-                price += economy.upgrade[static_cast<size_t>(l - 1)];
+                price += econ->tuning.upgrade[static_cast<size_t>(l - 1)];
             return price;
         }
         int owned = 0;
         for (const Turret& t : turrets)
             if (t.owner == p.id) ++owned;
-        price = economy.price_base + economy.price_step * owned;
+        price = econ->tuning.price_base + econ->tuning.price_step * owned;
         for (int l = 1; l < level; ++l)
-            price += economy.upgrade[static_cast<size_t>(l - 1)];
+            price += econ->tuning.upgrade[static_cast<size_t>(l - 1)];
         return price;
     }
 
@@ -3403,12 +3274,12 @@ struct Server::Impl {
             // A raising is a fixed price each level passed, whatever the
             // park around it - the word that takes it down refunds part.
             const int price = turret_price_for(p, level, standing);
-            if (p.zc < price) {
+            if (purse(p) < price) {
                 reply = "Not enough Zedcreds: " + std::to_string(price) +
-                        " asked, " + std::to_string(p.zc) + " in hand.";
+                        " asked, " + std::to_string(purse(p)) + " in hand.";
                 return;
             }
-            p.zc -= price;
+            econ->spend(p.id, price);
             t.spent += price;
             t.level = level;
             turret_repaint(t);
@@ -3418,7 +3289,7 @@ struct Server::Impl {
                                      : "Not yours, but raised all the same: ";
             reply = raised + std::to_string(level) + " for " +
                     std::to_string(price) + " Zedcreds; " +
-                    std::to_string(p.zc) + " in hand.";
+                    std::to_string(purse(p)) + " in hand.";
             return;
         }
         if (hz < 2 || hz > 62 || map.solid(hx, hy, hz - 1) || map.solid(hx, hy, hz - 2)) {
@@ -3439,9 +3310,9 @@ struct Server::Impl {
         // is asked before the blocks stand: a purse too thin leaves the
         // ground as it was, and no half bought pillar stays behind.
         const int price = turret_price_for(p, level, -1);
-        if (p.zc < price) {
+        if (purse(p) < price) {
             reply = "Not enough Zedcreds: " + std::to_string(price) +
-                    " asked, " + std::to_string(p.zc) + " in hand.";
+                    " asked, " + std::to_string(purse(p)) + " in hand.";
             return;
         }
         const uint32_t rgb = kTurretColour[static_cast<size_t>(level) - 1];
@@ -3484,10 +3355,10 @@ struct Server::Impl {
         t.next_scan = world_time + 0.1;  // a fresh gun looks around at once
         turrets.push_back(t);
         turret_resend_next = 0.0;
-        p.zc -= price;
+        econ->spend(p.id, price);
         reply = "Sentry level " + std::to_string(level) + " placed for " +
                 std::to_string(price) + " Zedcreds; " +
-                std::to_string(p.zc) + " in hand.";
+                std::to_string(purse(p)) + " in hand.";
     }
 
     // A builder's own pillars taken back down: only their own, the rest
@@ -3502,7 +3373,7 @@ struct Server::Impl {
                 ++i;
                 continue;
             }
-            back += turrets[i].spent * economy.refund / 100;
+            back += turrets[i].spent * econ->tuning.refund / 100;
             turret_erase(i);
             ++down;
         }
@@ -3551,9 +3422,9 @@ struct Server::Impl {
             return;
         }
         const int price = store_price(static_cast<int>(index));
-        if (p.zc < price) {
+        if (purse(p) < price) {
             system_chat("Not enough Zedcreds: " + std::to_string(price) +
-                            " asked, " + std::to_string(p.zc) + " in hand.",
+                            " asked, " + std::to_string(purse(p)) + " in hand.",
                         p.id);
             return;
         }
@@ -3569,7 +3440,7 @@ struct Server::Impl {
             --p.store_level[static_cast<size_t>(index)];
             return;
         }
-        p.zc -= price;
+        econ->spend(p.id, price);
         // A dress that moved the held gun's rung hands it over loaded:
         // the new magazine is filled and told at once, without a reload
         // asked. The ammo card fills too; until now its fill went
@@ -3580,7 +3451,7 @@ struct Server::Impl {
             send_gun_state(p);
         system_chat(std::string(item.label) + " bought for " +
                         std::to_string(price) + " Zedcreds; " +
-                        std::to_string(p.zc) + " in hand.", p.id);
+                        std::to_string(purse(p)) + " in hand.", p.id);
         store_state_send();
     }
 
@@ -3740,7 +3611,7 @@ struct Server::Impl {
             system_chat(down > 0
                             ? std::to_string(down) + " sentries taken down; " +
                                   std::to_string(back) + " Zedcreds back, " +
-                                  std::to_string(p.zc) + " in hand."
+                                  std::to_string(purse(p)) + " in hand."
                             : "You have no sentries.", p.id);
             return;
         }
@@ -6614,7 +6485,7 @@ struct Server::Impl {
                     system_chat(text);
                     // The pay of the wave: a bonus that climbs with it,
                     // every hand still in the world the richer for it.
-                    const int bonus = economy.wave_bonus + horde->wave();
+                    const int bonus = econ->tuning.wave_bonus + horde->wave();
                     for (auto& o : players) {
                         if (!o || o->zombie || o->aim_bot || !o->playing())
                             continue;
@@ -6626,7 +6497,7 @@ struct Server::Impl {
                         o->grenades = std::max(o->grenades, pouch);
                         system_chat("Wave bonus: +" + std::to_string(bonus) +
                                     " Zedcreds; " +
-                                    std::to_string(o->zc) + " in hand.", o->id);
+                                    std::to_string(purse(*o)) + " in hand.", o->id);
                     }
                     break;
                 }
@@ -6636,12 +6507,12 @@ struct Server::Impl {
                     break;
                 case horde::Phase::Defeat:
                     system_chat("The core has fallen. Defeat.");
-                    if (score_best > 0) {
+                    if (scores && scores->best() > 0) {
                         char page[96];
                         std::snprintf(page, sizeof page,
                                       "The record book holds wave %d"
                                       " on this map.",
-                                      score_best);
+                                      scores->best());
                         system_chat(page);
                     }
                     trail_resend_next = 0.0;   // and on defeat no less: the war is over
@@ -8215,7 +8086,9 @@ struct Server::Impl {
         }
         if (text.size() > 108) text.resize(108);
         if (!text.empty() && text[0] == '/') {
-            if (text == "/kill" && p.alive) kill(p, nullptr, kFallKill);
+            if (features.chat(*this, p.id, text)) {
+                // a feature answered it (Feature.h)
+            } else if (text == "/kill" && p.alive) kill(p, nullptr, kFallKill);
             else if (text == "/restart" && aim_mode()) {
                 reset_run();
                 if (p.alive) spawn(p);
@@ -8226,9 +8099,6 @@ struct Server::Impl {
                        text.rfind("/dosh", 0) == 0) {
                 dosh_command(p, text);
             }
-            else if ((text == "/money" || text == "/credits") &&
-                     tower_defense_mode())
-                system_chat(std::to_string(p.zc) + " Zedcreds in hand.", p.id);
             else if (text.rfind("/pingmark", 0) == 0)
                 ping_mark_command(p, text);
             else if (text.rfind("/pm", 0) == 0)
@@ -8524,6 +8394,12 @@ bool Server::start(std::string& err) {
         // The host's own word for the guns' tables, when it wrote one:
         // towerdefense.toml in the directory the server runs in, seen
         // again at every start of a tower defense world.
+        // Tower defense's features: the money, and the record book the
+        // game keeps for it.
+        s.econ = &s.features.add<feature::Economy>();
+        s.scores = &s.features.add<feature::ScoreBook>(s.score_name_of());
+        s.scores->read = s.cfg.read_scores;
+        s.scores->write = s.cfg.write_scores;
         s.load_turrets_tuning();
         // The store's words for its prices, from the same file the pak
         // ships: what the shelf says is what the purse pays.
@@ -8561,12 +8437,12 @@ bool Server::start(std::string& err) {
     if (s.horde) {
         s.horde->restart(s.world_time);
         s.system_chat("Build while it is quiet: the first wave comes in twenty seconds.");
-        s.load_score_book();
-        if (s.score_best > 0) {
+        s.features.start(s);
+        if (s.scores && s.scores->best() > 0) {
             char page[96];
             std::snprintf(page, sizeof page,
                           "The record book holds wave %d on this map.",
-                          s.score_best);
+                          s.scores->best());
             s.system_chat(page);
         }
     }
