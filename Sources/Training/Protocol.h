@@ -302,7 +302,7 @@ void write_set_outfit(ByteWriter& bw, uint8_t player, uint8_t outfit);
 // that claimed the extension.
 enum class SmokeSub : uint8_t {
     Smoke = 0, Clear = 1, Path = 2, Turret = 3, TurretShot = 4, Core = 5,
-    Store = 6, Boss = 7, BossMove = 8
+    Store = 6, Boss = 7, BossMove = 8, BossDamage = 9
 };
 enum class SmokeStyle : uint8_t { Cloud = 0, Column = 1, Ground = 2,
                                   Blast = 3, Spray = 4 };
@@ -401,6 +401,15 @@ void write_boss_full(ByteWriter& bw, const std::vector<BossState>& bosses);
 // while they roll - the place, the bearing, the roll speed, the health -
 // at a tenth of a second a word.
 void write_boss_move(ByteWriter& bw, const std::vector<BossState>& bosses);
+// The whole packet, id included: one ball's hurt (sub 9), said to the
+// shooter alone - the number the server itself applied, at the place the
+// shot met the ball (the centre said as the move says a place: x and y in
+// eighths of a block, z in quarters), so the client owes no prediction of
+// its own on a hide only the server reads. The damage is a uint16 and
+// never negative: a heal is the ball's own word, not a shooter's. Only
+// ever sent to a connection that claimed the extension.
+void write_boss_damage(ByteWriter& bw, uint8_t id, int damage,
+                       const struct Vec3& at);
 
 // One placed selected cell of the map and the plane of the column standing
 // on it (as write_turrets carries a gun's lower block, smaller z the

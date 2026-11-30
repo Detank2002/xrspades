@@ -498,6 +498,30 @@ namespace spades {
 					}
 					client.ApplyBossMoves(std::move(list));
 				} break;
+				case SmokeRegistry::kSubBossDamage: {
+					// the shooter's own number: id(1) damage(2) then
+					// the place the shot met the ball, said as the
+					// move says a place - x(2) y(2) z(1)
+					if (r.GetNumRemainingBytes() < 8) {
+						SPLog("Dropped a Boss Damage of the wrong size");
+						return;
+					}
+					const std::uint8_t id =
+					  static_cast<std::uint8_t>(r.ReadByte());
+					const int damage =
+					  static_cast<int>(
+					    static_cast<std::uint16_t>(r.ReadShort()));
+					const auto x =
+					  static_cast<std::int16_t>(r.ReadShort());
+					const auto y =
+					  static_cast<std::int16_t>(r.ReadShort());
+					const float z =
+					  static_cast<float>(r.ReadByte()) / 4.0F;
+					client.ApplyBossDamage(
+					  id, damage,
+					  MakeVector3(static_cast<float>(x) / 8.0F,
+					              static_cast<float>(y) / 8.0F, z));
+				} break;
 				default:
 					SPLog("Ignoring an unknown Smoke sub packet %d", sub);
 					break;

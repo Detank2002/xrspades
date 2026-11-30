@@ -382,6 +382,24 @@ void write_boss_move(ByteWriter& bw, const std::vector<BossState>& bosses) {
     }
 }
 
+void write_boss_damage(ByteWriter& bw, uint8_t id, int damage,
+                       const struct Vec3& at) {
+    bw.write_u8(static_cast<uint8_t>(PacketId::Smoke));
+    bw.write_u8(static_cast<uint8_t>(SmokeSub::BossDamage));
+    bw.write_u8(id);
+    bw.write_u16(static_cast<uint16_t>(
+        damage < 0 ? 0 : (damage > 65535 ? 65535 : damage)));
+    // the place the shot met the ball, said as the move says a place
+    const int px = static_cast<int>(at.x * 8.0f + (at.x >= 0.0f ? 0.5f : -0.5f));
+    const int py = static_cast<int>(at.y * 8.0f + (at.y >= 0.0f ? 0.5f : -0.5f));
+    const int pz = static_cast<int>(at.z * 4.0f + 0.5f);
+    bw.write_u16(static_cast<uint16_t>(
+        px < -32768 ? -32768 : (px > 32767 ? 32767 : px)));
+    bw.write_u16(static_cast<uint16_t>(
+        py < -32768 ? -32768 : (py > 32767 ? 32767 : py)));
+    bw.write_u8(static_cast<uint8_t>(pz < 0 ? 0 : (pz > 255 ? 255 : pz)));
+}
+
 void write_core(ByteWriter& bw, uint16_t x, uint16_t y, uint8_t z) {
     bw.write_u8(static_cast<uint8_t>(PacketId::Smoke));
     bw.write_u8(static_cast<uint8_t>(SmokeSub::Core));

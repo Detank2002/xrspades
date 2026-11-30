@@ -51,7 +51,9 @@ DEFINE_SPADES_SETTING(cg_bossRagAmp, "0.55"); // the wobble's swing, radians
 DEFINE_SPADES_SETTING(cg_bossRagFreq, "2.6"); // the wobble's pace, rad/s
 DEFINE_SPADES_SETTING(cg_bossBlood, "1"); // 1 = blood pours out as it rolls
 DEFINE_SPADES_SETTING(cg_bossBloodRate, "80"); // drops per second it rolls
+DEFINE_SPADES_SETTING(cg_bossXray, "1"); // 1 = the silhouette shows through walls
 SPADES_SETTING(cg_particles); // the game's own particle gate, shared
+SPADES_SETTING(cg_damageIndicators); // the numbers, shared with the players'
 // ==========================================================================
 
 namespace spades {
@@ -207,6 +209,36 @@ namespace spades {
 
 		void Client::ApplyBossMoves(std::vector<ServerBossMove> moves) {
 			BossEntity::ApplyServerBossMoves(*this, std::move(moves));
+		}
+
+		// the ball's own number: the server's word on the hurt it
+		// applied, said to the shooter alone. The wire owes it - the
+		// ball's hide is the server's own to read, its hurt a ledger no
+		// client could predict - so the number is the server's alone,
+		// the same honesty the Damage Markers extension owes a player.
+		// One number a ball: the shots of a burst pile onto it the way
+		// a shotgun's pellets pile on a player, and it never waits the
+		// refusal delay a predicted number does - the server already
+		// said it.
+		void Client::ApplyBossDamage(std::uint8_t bossId, int damage,
+		                             const Vector3& position) {
+			if (damage == 0)
+				return;
+			if (!(bool)cg_damageIndicators)
+				return;
+			// a key no player ever wears: the ball's own wire id,
+			// lifted past every player slot
+			const int key = 0x100 + bossId;
+			for (DamageIndicator& ind : damageIndicators) {
+				if (ind.playerId == key) {
+					ind.Accumulate(damage, time);
+					ind.position = position;
+					return;
+				}
+			}
+			DamageIndicator ind =
+			  DamageIndicator::Make(key, damage, position, time, false);
+			damageIndicators.push_back(ind);
 		}
 
 		bool BossEntity::Update(float dt) {
@@ -442,6 +474,14 @@ namespace spades {
 				}
 				ModelRenderParam param;
 				param.matrix = mat;
+				// the silhouette: the ball shows through the walls the
+				// way the horde's own specials do, in black - the same
+				// xray the revealed players wear, always on, for a ball
+				// you cannot see coming is no fun to run from
+				if ((float)cg_bossXray) {
+					param.xray = true;
+					param.xrayColor = MakeVector3(0.0F, 0.0F, 0.0F);
+				}
 				r->RenderModel(*model, param);
 			}
 		}

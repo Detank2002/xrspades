@@ -3384,10 +3384,21 @@ struct Server::Impl : public boss::Host {
                 }
                 if (!clear) continue;
                 q->boss_hit_at = world_time;
-                bosses.hurt(b.id,
-                            q->gun.spec().damage[0] +
-                                q->gun_damage_bonus[q->gun.type],
-                            world_time);
+                const int boss_dmg =
+                    q->gun.spec().damage[0] +
+                    q->gun_damage_bonus[q->gun.type];
+                bosses.hurt(b.id, boss_dmg, world_time);
+                // The shooter's own number: the hurt the server itself
+                // applied, said by the ball's own Smoke word to the
+                // shooter alone - the turret has no one to tell, and
+                // its shots stay the ball's own ledger.
+                ByteWriter bw;
+                proto::write_boss_damage(
+                    bw, b.id, boss_dmg,
+                    Vec3{eye.x + dir.x * proj, eye.y + dir.y * proj,
+                         eye.z + dir.z * proj});
+                if (q->peer && !q->loading && q->ext_smoke && q->playing())
+                    send(*q, bw);
                 break;
             }
         }
@@ -7466,6 +7477,16 @@ struct Server::Impl : public boss::Host {
                 nade::blast_damage(&phys_map, pos, b.pos, scale);
             if (static_cast<int>(dmg) <= 0) continue;
             bosses.hurt(b.id, static_cast<int>(dmg), world_time);
+            // The thrower's own number, the guns' own honesty: the
+            // burst's word on the ball, said to the hand that threw
+            // it alone.
+            if (owner->peer && !owner->loading && owner->ext_smoke &&
+                owner->playing()) {
+                ByteWriter bw;
+                proto::write_boss_damage(bw, b.id,
+                                         static_cast<int>(dmg), b.pos);
+                send(*owner, bw);
+            }
         }
         const int x = static_cast<int>(std::floor(pos.x));
         const int y = static_cast<int>(std::floor(pos.y));
