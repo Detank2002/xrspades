@@ -18,6 +18,8 @@ public:
     const char* name() const override { return "core"; }
     // /core x y [z] moves the core.
     bool on_chat(Host&, int player, const std::string& text) override;
+    // The core's periodic word to the clients.
+    void on_tick(Host&) override { core_state_send(); }
 
     // The core's column, built at the start: the cells out of the ground it
     // stands on, and the ground cell it stands over, which all belong to it.

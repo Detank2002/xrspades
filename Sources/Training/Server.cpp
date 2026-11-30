@@ -13,6 +13,7 @@
 #include "StoreCatalog.h"
 #include "TrainingCourse.h"
 #include "TrainingModes.h"
+#include "Turrets.h"
 #include "Vec3.h"
 #include "VoxelMap.h"
 #include "WeaponTiers.h"
@@ -637,13 +638,6 @@ struct Server::Impl final : public World {
     bool trail_sent_any[horde::Config::kSpawnSites] = {};
     // When every path is said again whole, whatever happened to them.
     double trail_resend_next = 0.0;
-    // The sentry guns: the ones standing, the host's own tuning read for
-    // them, the next of the wire's names, and the wire's memory of what it
-    // last said - a set that changed is the only one worth saying, the
-    // trail's own economy, and a client that finishes loading mid-game is
-    // owed it by the same five-second refresh.
-    std::vector<Turret> turrets;
-    TurretTuning turret_cfg;
     // The six brutes, as the table above reads them; the waves draw the
     // specials of a common wave from it. The boomer owns no place in
     // that plan - it walks only the rounds the tuning gives it whole.
@@ -671,10 +665,6 @@ struct Server::Impl final : public World {
     // holds a walker either way, whatever its skin.
     std::vector<int> special_due;
     SpitterTuning spitter;
-    uint8_t turret_next_id = 1;
-    double turret_resend_next = 0.0;
-    std::vector<proto::TurretState> turrets_sent;
-    bool turrets_sent_any = false;
     void serve_maps() {
         if (job_running && job_done.load()) {
             map_job.join();
@@ -872,11 +862,6 @@ struct Server::Impl final : public World {
     // The war's own pouch: three grenades a wave, five once the rocket
     // launcher is bought, for its rounds come out of the same pouch. The
     // range keeps the three it always handed out.
-    // Zedcreds earned or granted: the purse stops at the cap, so no sum of
-    // bounties, bonuses and /dosh can grow it past what the wire holds.
-    void earn_zc(Player& p, long amount) {
-        if (econ) econ->earn(p.id, amount);
-    }
 
     int grenade_allowance(Player& p) {
         const int rpg = store::find_item("rpg");
@@ -1119,7 +1104,7 @@ struct Server::Impl final : public World {
         }
     }
 
-    void set_hp(Player& p, int value, Player* by, int kill_type, const Vec3* source) {
+    void set_hp(Player& p, int value, Player* by, int kill_type, const Vec3* source) override {
         // The tank's hide: each hurt leaves it standing a share of
         // itself, and the rounds a volley pays whole come a tenth at a
         // time, gathering on the hide until a whole rounds off. A heal
@@ -1427,23 +1412,6 @@ struct Server::Impl final : public World {
             }
         }
     }
-    // --- the sentry guns ---------------------------------------------------
-    // A pillar of two real blocks, placed on a block a builder looks at
-    // and aimed by the server: the blocks are the game's own map, walked
-    // on, shot at, torn down like any wall, and what stands on them is the
-    // server's own play upon them. To a client that has not learned the
-    // word for it the gun is its blocks: a coloured pillar that hurts,
-    // and that is a playable game all by itself. To a client that claimed
-    // the smoke's third version the works are drawn over the blocks: the
-    // list of guns and the aim the server holds said to it at once (sub
-    // 3), and every shot the moment its damage lands (sub 4).
-
-    // Where a gun's works are: the centre of its top block, one block
-    // above the ground it stands on.
-    Vec3 turret_muzzle(const Turret& t) const {
-        return Vec3{static_cast<float>(t.x) + 0.5f, static_cast<float>(t.y) + 0.5f,
-                    static_cast<float>(t.z) - 1.0f};
-    }
 
     // The record book (ScoreBook.h): the line a map owns is the name the
     // map menu knows it by, the shipped course's or the bare course's
@@ -1490,6 +1458,8 @@ struct Server::Impl final : public World {
             return;
         }
         const std::string& text = cfg.tuning_toml;
+        // The guns' section is the Turrets feature's tuning.
+        TurretTuning& turret_cfg = sentries->turret_cfg;
         auto number = [](const std::string& s) {
             return std::strtod(s.c_str(), nullptr);
         };
@@ -1873,122 +1843,6 @@ struct Server::Impl final : public World {
         acid_block_painted(x, y, z);
     }
 
-    // The block under the builder's eye, along the line they look down, out
-    // to the place's own reach: the gun goes ON that block, not in front of
-    // it - what the crosshair names is the ground the pillar stands on.
-    bool turret_aim_hit(const Player& p, int& hx, int& hy, int& hz) const {
-        const Vec3& o = p.body.pos;
-        const Vec3& d = p.body.ori;
-        for (float s = 0.5f; s <= turret_cfg.place_range; s += 0.1f) {
-            const int ix = static_cast<int>(std::floor(o.x + d.x * s));
-            const int iy = static_cast<int>(std::floor(o.y + d.y * s));
-            const int iz = static_cast<int>(std::floor(o.z + d.z * s));
-            if (!VoxelMap::valid(ix, iy, iz)) return false;
-            if (map.solid(ix, iy, iz)) {
-                hx = ix;
-                hy = iy;
-                hz = iz;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // The gun a pillar cell belongs to: both its blocks carry its name.
-    int turret_at(int x, int y, int z) const {
-        for (size_t i = 0; i < turrets.size(); ++i) {
-            const Turret& t = turrets[i];
-            if (t.x != x || t.y != y) continue;
-            if (z == t.z || z == t.z - 1) return static_cast<int>(i);
-        }
-        return -1;
-    }
-
-    // Whether the gun's own flight is clear to a body: sampled a quarter
-    // block a step, the first block and a half stepped over for the pillar
-    // the works stand on.
-    bool turret_sight(const Vec3& from, const Vec3& to) const {
-        const float dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
-        const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-        if (dist < 1.5f) return true;
-        const int steps = std::max(2, static_cast<int>(dist / 0.25f));
-        for (int k = 6; k < steps; ++k) {
-            const float s = static_cast<float>(k) / static_cast<float>(steps);
-            const int ix = static_cast<int>(std::floor(from.x + dx * s));
-            const int iy = static_cast<int>(std::floor(from.y + dy * s));
-            const int iz = static_cast<int>(std::floor(from.z + dz * s));
-            if (map.solid(ix, iy, iz)) return false;
-        }
-        return true;
-    }
-
-    // The aim, quantized for the wire: the word the smoke buries in its
-    // third version, so the client that draws the works needs no other.
-    // The climb is read with smaller z the higher, the same as everywhere
-    // here: a target above reads a negative pitch.
-    static uint8_t turret_yaw_pack(float dx, float dy) {
-        const double deg = std::atan2(static_cast<double>(dx), static_cast<double>(dy)) *
-                           (180.0 / 3.14159265358979323846);
-        const long q = std::lround((deg + 180.0) * 128.0 / 360.0);
-        return static_cast<uint8_t>(static_cast<unsigned long>(q) & 127UL);
-    }
-    static uint8_t turret_pitch_pack(float dx, float dy, float dz) {
-        const double ground = std::sqrt(static_cast<double>(dx) * dx +
-                                        static_cast<double>(dy) * dy);
-        const double deg = std::atan2(static_cast<double>(dz), ground) *
-                           (180.0 / 3.14159265358979323846);
-        long q = std::lround((deg + 80.0) * 127.0 / 160.0);
-        if (q < 0) q = 0;
-        if (q > 127) q = 127;
-        return static_cast<uint8_t>(q);
-    }
-
-    // The whole set, as the wire says it.
-    std::vector<proto::TurretState> turret_state_now() const {
-        std::vector<proto::TurretState> list;
-        for (const Turret& t : turrets) {
-            proto::TurretState s;
-            s.id = t.id;
-            s.level = static_cast<uint8_t>(t.level);
-            s.x = static_cast<int16_t>(t.x);
-            s.y = static_cast<int16_t>(t.y);
-            s.z = static_cast<uint8_t>(t.z);
-            s.locked = t.locked ? 1 : 0;
-            s.yaw_pack = t.yaw_pack;
-            s.pitch_pack = t.pitch_pack;
-            list.push_back(s);
-        }
-        return list;
-    }
-
-    // The whole set said again: at once when it changed, and whole every
-    // five seconds whatever happened, so a client that finished loading
-    // mid-game is never left staring at guns it cannot see. A set that
-    // is said and unchanged keeps its peace; an empty set that was never
-    // said owes nothing.
-    void turret_state_send() {
-        const std::vector<proto::TurretState> list = turret_state_now();
-        if (list.empty() && !turrets_sent_any) return;
-        const bool again = world_time >= turret_resend_next;
-        if (again) turret_resend_next = world_time + kTrailResend;
-        const bool same =
-            (list.empty() && turrets_sent.empty()) ||
-            (!list.empty() && turrets_sent_any && list.size() == turrets_sent.size() &&
-             std::equal(list.begin(), list.end(), turrets_sent.begin(),
-                        [](const proto::TurretState& a, const proto::TurretState& b) {
-                            return a.id == b.id && a.level == b.level && a.x == b.x &&
-                                   a.y == b.y && a.z == b.z && a.locked == b.locked &&
-                                   a.yaw_pack == b.yaw_pack && a.pitch_pack == b.pitch_pack;
-                        }));
-        if (same && !again) return;
-        turrets_sent = list;
-        turrets_sent_any = !list.empty();
-        ByteWriter bw;
-        proto::write_turrets(bw, list);
-        for (auto& o : players)
-            if (o && o->peer && !o->loading && o->ext_turrets && o->playing()) send(*o, bw);
-    }
-
     // The store's own word, the smoke's sixth: one player's purse, the wave
     // and core the world stands at, and what they have bought. Sent to
     // EACH player on their own - a purse differs between two hands - and
@@ -2071,305 +1925,6 @@ struct Server::Impl final : public World {
         }
         store_sent.swap(store_now);
         store_sent_any = true;
-    }
-
-    // A pillar taken down: whatever blocks of it still stand go with it,
-    // so no coloured stub of a dead gun is left floating, and the wire
-    // says the gun is gone by no longer saying it.
-    void turret_erase(size_t i) {
-        const Turret t = turrets[i];
-        std::vector<Cell> removed;
-        for (int j = 0; j < 2; ++j) {
-            const int z = t.z - j;
-            if (!map.solid(t.x, t.y, z)) continue;
-            ByteWriter bw;
-            bw.write_u8(static_cast<uint8_t>(PacketId::BlockAction));
-            bw.write_u8(kTurretBlockId);
-            bw.write_u8(static_cast<uint8_t>(kDestroyBlock));
-            bw.write_i32(t.x);
-            bw.write_i32(t.y);
-            bw.write_i32(z);
-            broadcast(bw, true);
-            map.destroy_point(t.x, t.y, z, &removed);
-        }
-        touched(removed, false);
-        turrets.erase(turrets.begin() + static_cast<long>(i));
-        turret_resend_next = 0.0;
-    }
-
-    // A pillar said at a new level: the same blocks, wearing the new
-    // tier's colour. A build aired over a standing block repaints it, so
-    // the blocks need no destroy to say a new colour.
-    void turret_repaint(Turret& t) {
-        const uint32_t rgb = kTurretColour[static_cast<size_t>(t.level) - 1];
-        turret_colour_said(rgb);
-        for (int j = 0; j < 2; ++j) {
-            const int z = t.z - j;
-            if (!map.solid(t.x, t.y, z)) continue;
-            map.set(t.x, t.y, z, 0x7F000000u | rgb);
-            turret_block_built(t.x, t.y, z);
-        }
-    }
-
-    // The walker the gun should be on: the nearest one whose body the
-    // works can see, the eye first, the chest a half block lower second -
-    // a crowd in the lane does not hide the one at its front.
-    bool turret_targets(const Turret& t, int& out) const {
-        const Vec3 muzzle = turret_muzzle(t);
-        const float r2 = turret_cfg.range * turret_cfg.range;
-        struct Cand {
-            float d2;
-            int id;
-        };
-        std::vector<Cand> candidates;
-        for (auto& q : players) {
-            if (!q || !q->zombie || !q->alive || q->spectator()) continue;
-            const float dx = q->body.pos.x - muzzle.x;
-            const float dy = q->body.pos.y - muzzle.y;
-            const float dz = q->body.pos.z - muzzle.z;
-            const float d2 = dx * dx + dy * dy + dz * dz;
-            if (d2 > r2) continue;
-            candidates.push_back(Cand{d2, q->id});
-        }
-        std::sort(candidates.begin(), candidates.end(),
-                  [](const Cand& a, const Cand& b) { return a.d2 < b.d2; });
-        for (const Cand& c : candidates) {
-            const Player& q = *players[static_cast<size_t>(c.id)];
-            if (turret_sight(muzzle, q.body.pos) ||
-                turret_sight(muzzle, Vec3{q.body.pos.x, q.body.pos.y,
-                                          q.body.pos.z + 0.6f})) {
-                out = c.id;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // Every gun's own moment: the pillars that were dug out from under
-    // them go first, then the ones that stand look around on the scan's
-    // clock, fire on the interval's, and say themselves when they changed.
-    void turret_tick() {
-        if (!tower_defense_mode()) return;
-        for (size_t i = 0; i < turrets.size();) {
-            Turret& t = turrets[i];
-            if (!map.solid(t.x, t.y, t.z) || !map.solid(t.x, t.y, t.z - 1)) {
-                turret_erase(i);
-                continue;
-            }
-            if (world_time >= t.next_scan) {
-                t.next_scan = world_time + turret_cfg.scan;
-                int target = -1;
-                const bool found = turret_targets(t, target);
-                if (found != t.locked) {
-                    t.locked = found;
-                    if (found) t.next_fire = world_time + 0.1;  // a blink to bring the works round
-                }
-                t.aim_id = found ? target : -1;
-                if (found) {
-                    const Player& q = *players[static_cast<size_t>(target)];
-                    const Vec3 muzzle = turret_muzzle(t);
-                    const float dx = q.body.pos.x - muzzle.x;
-                    const float dy = q.body.pos.y - muzzle.y;
-                    const float dz = q.body.pos.z - muzzle.z;
-                    t.yaw_pack = turret_yaw_pack(dx, dy);
-                    t.pitch_pack = turret_pitch_pack(dx, dy, dz);
-                }
-            }
-            if (t.aim_id >= 0) {
-                Player* q =
-                    t.aim_id < kSlots ? players[static_cast<size_t>(t.aim_id)].get() : nullptr;
-                if (q && q->zombie && q->alive && world_time >= t.next_fire) {
-                    t.next_fire =
-                        world_time + turret_cfg.interval[static_cast<size_t>(t.level) - 1];
-                    // The kill is the builder's: the gun only spends it,
-                    // and a builder long gone leaves it to the walker's
-                    // own fall.
-                    Player* credit = nullptr;
-                    if (t.owner >= 0 && t.owner < kSlots) {
-                        Player* op = players[static_cast<size_t>(t.owner)].get();
-                        if (op && op->named && !op->zombie && op->playing()) credit = op;
-                    }
-                    const Vec3 muzzle = turret_muzzle(t);
-                    set_hp(*q, q->hp -
-                                   turret_cfg.damage[static_cast<size_t>(t.level) - 1],
-                           credit, kWeaponKill, &muzzle);
-                    ByteWriter bw;
-                    proto::write_turret_shot(bw, t.id);
-                    for (auto& o : players)
-                        if (o && o->peer && !o->loading && o->ext_turrets && o->playing())
-                            send(*o, bw);
-                }
-            }
-            ++i;
-        }
-        turret_state_send();
-        zone->core_state_send();
-        store_state_send();
-    }
-
-    // The builder's word to the server made good: a pillar on the block
-    // the eye names, two cells of free air above it, the map's own rules
-    // obeyed, the core's column and the last way in alike. An aim that
-    // finds a pillar standing raises it instead, when the word named a
-    // higher level; a lower word does not undo a pillar: the way back is
-    // the spade, as with any build.
-    // What a pillar at `level` asks of this builder: the base and the step by
-    // each gun they already stand for a fresh one, or the fixed raisings
-    // for one already standing. The store and /turret both ask here, so a
-    // gun is one price however the word for it arrives. `standing` is the
-    // index of a pillar already on the aimed cell, or -1 for none.
-    int turret_price_for(const Player& p, int level, int standing) const {
-        level = level < 1 ? 1 : (level > kTurretLevels ? kTurretLevels : level);
-        int price = 0;
-        if (standing >= 0) {
-            const Turret& t = turrets[static_cast<size_t>(standing)];
-            for (int l = t.level; l < level; ++l)
-                price += econ->tuning.upgrade[static_cast<size_t>(l - 1)];
-            return price;
-        }
-        int owned = 0;
-        for (const Turret& t : turrets)
-            if (t.owner == p.id) ++owned;
-        price = econ->tuning.price_base + econ->tuning.price_step * owned;
-        for (int l = 1; l < level; ++l)
-            price += econ->tuning.upgrade[static_cast<size_t>(l - 1)];
-        return price;
-    }
-
-    void turret_place(Player& p, int level, std::string& reply) {
-        if (!tower_defense_mode()) {
-            reply = "Sentry guns are a thing of the tower defense.";
-            return;
-        }
-        if (!p.alive || !p.playing()) {
-            reply = "Spawn in before placing sentries.";
-            return;
-        }
-        int hx = 0, hy = 0, hz = 0;
-        if (!turret_aim_hit(p, hx, hy, hz)) {
-            reply = "Aim at a block to place the sentry on it.";
-            return;
-        }
-        const int standing = turret_at(hx, hy, hz);
-        if (standing >= 0) {
-            Turret& t = turrets[static_cast<size_t>(standing)];
-            if (t.level == level) {
-                reply = "That pillar already stands at level " + std::to_string(level) + ".";
-                return;
-            }
-            if (level < t.level) {
-                reply = "A pillar is not undone: dig the blocks out instead.";
-                return;
-            }
-            // A raising is a fixed price each level passed, whatever the
-            // park around it - the word that takes it down refunds part.
-            const int price = turret_price_for(p, level, standing);
-            if (purse(p) < price) {
-                reply = "Not enough Zedcreds: " + std::to_string(price) +
-                        " asked, " + std::to_string(purse(p)) + " in hand.";
-                return;
-            }
-            econ->spend(p.id, price);
-            t.spent += price;
-            t.level = level;
-            turret_repaint(t);
-            turret_resend_next = 0.0;
-            std::string raised = t.owner == p.id
-                                     ? "The pillar is raised to level "
-                                     : "Not yours, but raised all the same: ";
-            reply = raised + std::to_string(level) + " for " +
-                    std::to_string(price) + " Zedcreds; " +
-                    std::to_string(purse(p)) + " in hand.";
-            return;
-        }
-        if (hz < 2 || hz > 62 || map.solid(hx, hy, hz - 1) || map.solid(hx, hy, hz - 2)) {
-            reply = "Not enough room above that block.";
-            return;
-        }
-        if (core_column_cell(hx, hy, hz - 1) || core_column_cell(hx, hy, hz - 2)) {
-            reply = "The core's column is not for sentries.";
-            return;
-        }
-        if (horde && (!horde->can_build(hx, hy, hz - 1) || !horde->can_build(hx, hy, hz - 2))) {
-            reply = "That place would seal the last way in.";
-            return;
-        }
-        // A new gun is the base price plus the step by each pillar the
-        // builder already stands - a park means the next gun costs -
-        // and a level above the base adds its raisings on top. The toll
-        // is asked before the blocks stand: a purse too thin leaves the
-        // ground as it was, and no half bought pillar stays behind.
-        const int price = turret_price_for(p, level, -1);
-        if (purse(p) < price) {
-            reply = "Not enough Zedcreds: " + std::to_string(price) +
-                    " asked, " + std::to_string(purse(p)) + " in hand.";
-            return;
-        }
-        const uint32_t rgb = kTurretColour[static_cast<size_t>(level) - 1];
-        turret_colour_said(rgb);
-        std::vector<Cell> built;
-        if (map.build_point(hx, hy, hz - 1, 0x7F000000u | rgb)) {
-            built.push_back(Cell{hx, hy, hz - 1});
-            turret_block_built(hx, hy, hz - 1);
-        }
-        if (map.build_point(hx, hy, hz - 2, 0x7F000000u | rgb)) {
-            built.push_back(Cell{hx, hy, hz - 2});
-            turret_block_built(hx, hy, hz - 2);
-        }
-        touched(built, true);
-        if (built.empty()) {
-            reply = "Not enough room above that block.";
-            return;
-        }
-        // Its name: the next of the wire's own, never one in flight.
-        uint8_t id = turret_next_id;
-        for (;;) {
-            bool used = false;
-            for (const Turret& t : turrets)
-                if (t.id == id) {
-                    used = true;
-                    break;
-                }
-            if (!used) break;
-            if (++id == 0) id = 1;
-        }
-        turret_next_id = id == 255 ? 1 : static_cast<uint8_t>(id + 1);
-        Turret t;
-        t.id = id;
-        t.level = level;
-        t.x = hx;
-        t.y = hy;
-        t.z = hz - 1;
-        t.owner = p.id;
-        t.spent = price;
-        t.next_scan = world_time + 0.1;  // a fresh gun looks around at once
-        turrets.push_back(t);
-        turret_resend_next = 0.0;
-        econ->spend(p.id, price);
-        reply = "Sentry level " + std::to_string(level) + " placed for " +
-                std::to_string(price) + " Zedcreds; " +
-                std::to_string(purse(p)) + " in hand.";
-    }
-
-    // A builder's own pillars taken back down: only their own, the rest
-    // of the team's works are not theirs to unsettle.
-    // Each one returns a part of what was sunk into it, base and
-    // raisings alike.
-    int turret_remove_owned(Player& p, int& back) {
-        int down = 0;
-        back = 0;
-        for (size_t i = 0; i < turrets.size();) {
-            if (turrets[i].owner != p.id) {
-                ++i;
-                continue;
-            }
-            back += turrets[i].spent * econ->tuning.refund / 100;
-            turret_erase(i);
-            ++down;
-        }
-        if (down > 0)
-            earn_zc(p, back);
-        return down;
     }
 
     // The store's own word: /buy <sku> buys one card, /store lists what it
@@ -2564,8 +2119,9 @@ struct Server::Impl final : public World {
                 // its coin, so its own verdict is the store's: it says
                 // whether one stands where the eye looks, and takes what
                 // it asked. A refusal takes nothing.
+                if (!sentries) return false;
                 std::string reply;
-                turret_place(p, static_cast<int>(item.arg), reply);
+                sentries->turret_place(p, static_cast<int>(item.arg), reply);
                 if (reply.rfind("Sentry level", 0) != 0 &&
                     reply.rfind("The pillar is raised", 0) != 0 &&
                     reply.rfind("Not yours", 0) != 0)
@@ -2587,38 +2143,6 @@ struct Server::Impl final : public World {
             default:
                 return false;
         }
-    }
-
-    // The builder's own word for a gun: /turret places one of the level
-    // the word names, bare /turret the first, and a word that finds a
-    // pillar standing raises it instead; /turretremove takes the
-    // builder's own pillars down. /sentry says the same as /turret.
-    void turret_command(Player& p, const std::string& text) {
-        const std::string word = lowered(text);
-        if (word == "/turretremove" || word == "/sentryremove") {
-            int back = 0;
-            const int down = turret_remove_owned(p, back);
-            system_chat(down > 0
-                            ? std::to_string(down) + " sentries taken down; " +
-                                  std::to_string(back) + " Zedcreds back, " +
-                                  std::to_string(purse(p)) + " in hand."
-                            : "You have no sentries.", p.id);
-            return;
-        }
-        const std::string rest =
-            trimmed(word.size() < 7 ? word : word.substr(7));
-        int level = 1;
-        if (!rest.empty()) {
-            if (rest[0] >= '1' && rest[0] <= '3') {
-                level = rest[0] - '0';
-            } else {
-                system_chat("usage: /turret [1-3]", p.id);
-                return;
-            }
-        }
-        std::string reply;
-        turret_place(p, level, reply);
-        system_chat(reply, p.id);
     }
 
     // A brute by the word of a person: the kind named, stood at one of
@@ -4629,7 +4153,7 @@ struct Server::Impl final : public World {
         // height, the footing cell and two above it. A gun set on a
         // perch or beside the stream is never so much as looked at, and
         // that margin is the whole game of the placing.
-        for (auto& t : turrets) {
+        if (sentries) for (auto& t : sentries->turrets) {
             if (bit) break;
             const float gdx = static_cast<float>(t.x) + 0.5f - p.body.pos.x;
             const float gdy = static_cast<float>(t.y) + 0.5f - p.body.pos.y;
@@ -5764,10 +5288,12 @@ struct Server::Impl final : public World {
             const auto th = std::chrono::steady_clock::now();
             horde_tick();
             if (cfg.timing) tm.horde.add(ms_since(th));
-            // The guns' own beat, after the horde's, so a scan never
-            // looks at a wave before the wave takes its step.
+            // The features' own beat (the guns first, then the core's
+            // word), after the horde's, so a scan never looks at a wave
+            // before the wave takes its step; then the store's word.
             const auto tt = std::chrono::steady_clock::now();
-            turret_tick();
+            features.tick(*this);
+            store_state_send();
             if (cfg.timing) tm.turret.add(ms_since(tt));
         } else {
             tutorial_tick();
@@ -6107,6 +5633,8 @@ struct Server::Impl final : public World {
         }
         if (!any_healer) return;
         const float reach2 = healer_reach * healer_reach;
+        // The mend is the level 2 gun's own rate of hurt.
+        const TurretTuning turret_cfg = sentries ? sentries->turret_cfg : TurretTuning{};
         const int mend = static_cast<int>(
             turret_cfg.damage[1] /
             static_cast<double>(turret_cfg.interval[1]) * kHealBeat);
@@ -6289,9 +5817,9 @@ struct Server::Impl final : public World {
                 // finished loading mid-game is never left staring at guns
                 // it cannot see.
                 p.ext_turrets = m.version_of(proto::Extension::Smoke) >= 3;
-                if (p.ext_turrets && !turrets.empty()) {
+                if (p.ext_turrets && sentries && !sentries->turrets.empty()) {
                     ByteWriter guns;
-                    proto::write_turrets(guns, turret_state_now());
+                    proto::write_turrets(guns, sentries->turret_state_now());
                     if (p.loading) p.saved.push_back(guns.data);
                     else send(p, guns);
                 }
@@ -7030,10 +6558,7 @@ struct Server::Impl final : public World {
             else if (text.rfind("/pm", 0) == 0)
                 pm_command(p, text);
             else if (tower_defense_mode() &&
-                     (text.rfind("/turret", 0) == 0 || text.rfind("/sentry", 0) == 0)) {
-                turret_command(p, text);
-            } else if (tower_defense_mode() &&
-                       text.rfind("/brute", 0) == 0) {
+                     text.rfind("/brute", 0) == 0) {
                 brute_command(p, text);
             } else if (tower_defense_mode() && text.rfind("/buy", 0) == 0) {
                 store_command(p, text);
@@ -7319,11 +6844,14 @@ bool Server::start(std::string& err) {
         // towerdefense.toml in the directory the server runs in, seen
         // again at every start of a tower defense world.
         // Tower defense's features: the money, the record book the game
-        // keeps for it, and the core.
+        // keeps for it, the sentry guns and the core.
         s.econ = &s.features.add<feature::Economy>();
         s.scores = &s.features.add<feature::ScoreBook>(s.score_name_of());
         s.scores->read = s.cfg.read_scores;
         s.scores->write = s.cfg.write_scores;
+        // The guns before the core: each tick they say their word to
+        // the clients in this order.
+        s.sentries = &s.features.add<feature::Turrets>(s);
         s.zone = &s.features.add<feature::ObjectiveZone>(s);
         s.load_turrets_tuning();
         // The store's words for its prices, from the same file the pak

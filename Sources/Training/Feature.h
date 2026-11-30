@@ -39,6 +39,9 @@ public:
     // A player's chat line; true when the feature answered it, which ends
     // the line's handling.
     virtual bool on_chat(Host&, int /*player*/, const std::string& /*text*/) { return false; }
+    // A tick of the world, after the horde's: the feature's own beat, and
+    // its periodic word to the clients.
+    virtual void on_tick(Host&) {}
 };
 
 class FeatureSet {
@@ -62,6 +65,9 @@ public:
     }
     void join(Host& h, int player) {
         for (auto& f : list_) f->on_join(h, player);
+    }
+    void tick(Host& h) {
+        for (auto& f : list_) f->on_tick(h);
     }
     bool chat(Host& h, int player, const std::string& text) {
         for (auto& f : list_)

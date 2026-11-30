@@ -868,6 +868,7 @@ struct StorePrice {
 
 namespace feature {
 class ObjectiveZone;
+class Turrets;
 }
 
 // What the server shares with its features: the state more than one of
@@ -881,6 +882,7 @@ struct World : feature::Host {
     feature::Economy* econ = nullptr;
     feature::ScoreBook* scores = nullptr;
     feature::ObjectiveZone* zone = nullptr;
+    feature::Turrets* sentries = nullptr;
 
     VoxelMap map;
     SolidMap phys_map;
@@ -898,6 +900,11 @@ struct World : feature::Host {
     int map_core_x = -1, map_core_y = -1, map_core_z = -1;
 
     int purse(const Player& p) const { return econ ? econ->balance(p.id) : 0; }
+    // Zedcreds earned or granted: the purse stops at the cap, so no sum of
+    // bounties, bonuses and /dosh can grow it past what the wire holds.
+    void earn_zc(Player& p, long amount) {
+        if (econ) econ->earn(p.id, amount);
+    }
 
     // The nearest land column to (x, y): the one asked for when its bedrock
     // layer is solid, and the first land found scanning rings out otherwise
@@ -935,6 +942,9 @@ struct World : feature::Host {
     virtual void broadcast(const ByteWriter& bw, bool save, int sender = -1, int team = -2,
                            bool reliable = true) = 0;
     virtual void system_chat(const std::string& text, int to = -1) = 0;
+    // A body's health set: the hurt, the kill and its credit, as a hit does.
+    virtual void set_hp(Player& p, int value, Player* by, int kill_type,
+                        const Vec3* source) = 0;
     // Cells of the map changed: the physics and the horde's field follow.
     virtual void touched(const std::vector<Cell>& cells, bool solid) = 0;
     // A block placed by the server's own nobody, its colour said first.
