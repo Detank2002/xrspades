@@ -161,20 +161,10 @@ jobs:
     name: Build (macOS ${{ matrix.name }}, no VR) and test
     strategy:
       fail-fast: false
+      # Intel, and Apple Silicon unless a beta's release leaves it out
+      # (skip_macos_arm64: GitHub sometimes has no arm64 Mac to give).
       matrix:
-        include:
-          - name: Intel
-            runner: macos-15-intel
-            triplet: x64-osx
-            arch: x86_64
-            artifact: XRSpades-macos-intel
-          - name: Apple Silicon
-            runner: macos-15
-            triplet: arm64-osx
-            arch: arm64
-            artifact: XRSpades-macos-arm64
-        exclude:
-          - name: ${{ inputs.skip_macos_arm64 && 'Apple Silicon' || 'none' }}
+        include: ${{ fromJSON(inputs.skip_macos_arm64 && '[{"name":"Intel","runner":"macos-15-intel","triplet":"x64-osx","arch":"x86_64","artifact":"XRSpades-macos-intel"}]' || '[{"name":"Intel","runner":"macos-15-intel","triplet":"x64-osx","arch":"x86_64","artifact":"XRSpades-macos-intel"},{"name":"Apple Silicon","runner":"macos-15","triplet":"arm64-osx","arch":"arm64","artifact":"XRSpades-macos-arm64"}]') }}
     runs-on: ${{ matrix.runner }}
     env:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
