@@ -2103,7 +2103,9 @@ void Zombies::zombie_bite(Player& p) {
     if (zombie_at_core(cx, cy, fz)) {
         w.horde->on_core_damaged(10);
         bit = true;
-        if (w.world_time >= w.zone->core_alarm_at) {
+        // A fallen core has been said once ("The core has fallen"); the
+        // walkers still at it do not sound the alarm again every beat.
+        if (w.horde->core_hp() > 0 && w.world_time >= w.zone->core_alarm_at) {
             w.zone->core_alarm_at = w.world_time + 4.0;
             char text[96];
             std::snprintf(text, sizeof text, "The core is under attack! Core %d",
