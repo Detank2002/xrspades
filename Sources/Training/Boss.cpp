@@ -433,34 +433,32 @@ void BossWorld::tick(horde::Horde& horde, const SolidMap& map,
                                 b.pos.z + kRadius);
         const float surface = static_cast<float>(gz);
         const float bottom = b.pos.z + kRadius;
-        if (surface < bottom) {
-            // a step under it, or sunk into one: roll up onto the
-            // surface - save mid-bound, whose arc the ground answers
-            // for when it comes down
-            if (!b.leaping) {
+        if (b.leaping) {
+            // the bound's own arc: the climb the leap armed spends
+            // itself against the gravity, and the ground under it
+            // says nothing until the arc comes back down - the ball
+            // left the floor, and the floor waits for it
+            b.vel.z += kGravity * dt;
+            b.pos.z += b.vel.z * dt;
+            if (b.vel.z >= 0.0F && b.pos.z + kRadius >= surface) {
+                // the arc spent: the ground takes the ball back
                 b.pos.z = surface - kRadius;
+                b.vel.x = 0.0F;
+                b.vel.y = 0.0F;
                 b.vel.z = 0.0F;
+                b.leaping = false;
             }
+        } else if (surface < bottom) {
+            // a step under it, or sunk into one: roll up onto
+            // the surface
+            b.pos.z = surface - kRadius;
+            b.vel.z = 0.0F;
         } else if (surface > bottom + 1e-4F) {
             // a ledge under it: pour off, the dead fear no landing
             b.vel.z += kGravity * dt;
             b.pos.z += b.vel.z * dt;
             if (b.pos.z + kRadius >= surface) {
                 b.pos.z = surface - kRadius;
-                b.vel.z = 0.0F;
-                if (b.leaping) {
-                    b.leaping = false;
-                    b.vel.x = 0.0F;
-                    b.vel.y = 0.0F;
-                }
-            }
-        } else if (b.leaping) {
-            // flat ground under a bound: the arc spent ends it, the
-            // climb still owing keeps it
-            if (b.vel.z >= 0.0F) {
-                b.leaping = false;
-                b.vel.x = 0.0F;
-                b.vel.y = 0.0F;
                 b.vel.z = 0.0F;
             }
         } else {

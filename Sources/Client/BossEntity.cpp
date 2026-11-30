@@ -50,7 +50,7 @@ DEFINE_SPADES_SETTING(cg_bossRagdoll, "1"); // 1 = the limbs wobble like rags
 DEFINE_SPADES_SETTING(cg_bossRagAmp, "0.55"); // the wobble's swing, radians
 DEFINE_SPADES_SETTING(cg_bossRagFreq, "2.6"); // the wobble's pace, rad/s
 DEFINE_SPADES_SETTING(cg_bossBlood, "1"); // 1 = blood pours out as it rolls
-DEFINE_SPADES_SETTING(cg_bossBloodRate, "40"); // drops per second it rolls
+DEFINE_SPADES_SETTING(cg_bossBloodRate, "80"); // drops per second it rolls
 SPADES_SETTING(cg_particles); // the game's own particle gate, shared
 // ==========================================================================
 
