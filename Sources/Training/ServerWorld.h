@@ -864,6 +864,7 @@ class ObjectiveZone;
 class Turrets;
 class Shop;
 class Waves;
+class Zombies;
 }
 
 // What the server shares with its features: the state more than one of
@@ -880,6 +881,16 @@ struct World : feature::Host {
     feature::Turrets* sentries = nullptr;
     feature::Shop* shop = nullptr;
     feature::Waves* waves = nullptr;
+    feature::Zombies* zombies = nullptr;
+
+    HostConfig cfg;
+    std::vector<Grenade> grenades;
+    int bot_count = 0;
+    // The map asking for the pinned walkers to say their piece in the
+    // log, one ladder a walker a probe beat: the settings of the map
+    // carry the switch, for the stuck a map cannot see stays stuck
+    // until the one reading it learns why.
+    int map_probe = 0;
 
     VoxelMap map;
     SolidMap phys_map;
@@ -993,9 +1004,22 @@ struct World : feature::Host {
     // A walker of the wave raised at a spawn tread (a special when named; a
     // brute stood off the wave pays no toll of it), and the dead walkers'
     // slots given back.
-    virtual void add_zombie(const horde::SpawnAt& at, int special = -1,
-                            bool off_ledger = false) = 0;
-    virtual void free_dead_zombies() = 0;
+    // Defined in Zombies.cpp: nothing without the feature.
+    void add_zombie(const horde::SpawnAt& at, int special = -1, bool off_ledger = false);
+    void free_dead_zombies();
+    // A body raised in its place (its first spawn or a respawn).
+    virtual void spawn(Player& p) = 0;
+    // A body hurt by a hit of a kind of its own.
+    virtual void hit(Player& victim, int amount, Player* by, int kill_type) = 0;
+    // A bed of vapour said to the clients that claimed the smoke.
+    virtual void vapour(const uint8_t id, const proto::SmokeStyle style, const Vec3& at,
+                        const uint8_t radius, const uint8_t red, const uint8_t green,
+                        const uint8_t blue, const uint8_t opacity, const uint16_t stay,
+                        const uint8_t fade) = 0;
+    // A body's outline marked for the clients that claimed the marks.
+    virtual void send_mark(const Player& target, uint32_t rgb = 0x20FF60,
+                           uint8_t flags = 0) = 0;
+    float uniform(float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); }
     // A body killed outright.
     virtual void kill(Player& p, Player* by, int kill_type) = 0;
     // Whether the map is a file's or the built course (the core column is

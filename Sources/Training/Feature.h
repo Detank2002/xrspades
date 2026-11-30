@@ -16,6 +16,9 @@
 #include <vector>
 
 namespace host {
+
+struct Player;
+
 namespace feature {
 
 // What a feature may ask of the server it runs in.
@@ -47,6 +50,15 @@ public:
     virtual void on_tick(Host&) {}
     // A body rises into the world, before its birth is said to the clients.
     virtual void on_spawn(Host&, int /*player*/) {}
+    // A living body about to be stepped by the physics, in the player loop
+    // of a tick: its input is set (steer), then its own hand taken
+    // (before_step; after the server's own restock), and once it has
+    // stepped and still lives, what it does with the step (after_step).
+    virtual void on_steer(Host&, Player&) {}
+    virtual void on_before_step(Host&, Player&) {}
+    virtual void on_after_step(Host&, Player&) {}
+    // The last beat of a tick of the world, after the grenades.
+    virtual void on_settle(Host&) {}
 };
 
 class FeatureSet {
@@ -79,6 +91,18 @@ public:
     }
     void spawn(Host& h, int player) {
         for (auto& f : list_) f->on_spawn(h, player);
+    }
+    void steer(Host& h, Player& p) {
+        for (auto& f : list_) f->on_steer(h, p);
+    }
+    void before_step(Host& h, Player& p) {
+        for (auto& f : list_) f->on_before_step(h, p);
+    }
+    void after_step(Host& h, Player& p) {
+        for (auto& f : list_) f->on_after_step(h, p);
+    }
+    void settle(Host& h) {
+        for (auto& f : list_) f->on_settle(h);
     }
     bool chat(Host& h, int player, const std::string& text) {
         for (auto& f : list_)
