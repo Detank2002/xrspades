@@ -93,6 +93,41 @@ namespace spades {
 			};
 		}
 
+		void BodyBurstEntity::Preload(Client& client, const PlayerOutfits* models) {
+			IRenderer& r = client.GetRenderer();
+			for (const char* name : kChunkModels) {
+				try {
+					r.RegisterModel(name);
+				} catch (...) {
+					// model file missing: the burst skips it too
+				}
+			}
+			for (const char* name : kBurstSounds) {
+				try {
+					client.GetAudioDevice().RegisterSound(name);
+				} catch (...) {
+					// sound file missing: the burst stays silent too
+				}
+			}
+			if (!models || !cg_customPlayerModels)
+				return;
+			// Every zombie outfit, and the plain zombie's three faces
+			for (int outfit = PlayerOutfits::Zombie; outfit <= PlayerOutfits::Boomer; ++outfit) {
+				for (int variant = 0; variant < 3; ++variant) {
+					const std::string& set = PlayerOutfits::FolderOf(outfit, variant);
+					for (const char* part : {"ArmRight", "Arm", "LegRight", "Leg"}) {
+						const std::string usual =
+						  std::string("Models/Player/Zombie/") + part + ".kv6";
+						try {
+							r.RegisterModel(models->ResolvePart(set, part, usual).c_str());
+						} catch (...) {
+							// model file missing: the burst skips it too
+						}
+					}
+				}
+			}
+		}
+
 		BodyBurstEntity::BodyBurstEntity(Client& client, Player& victim,
 		                                 Vector3 origin, Vector3 blastDir,
 		                                 const PlayerOutfits* models)

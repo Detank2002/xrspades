@@ -76,6 +76,12 @@ namespace spades {
 			                Vector3 blastDir, const PlayerOutfits* models);
 			~BodyBurstEntity() override;
 
+			/** Loads what a burst draws and plays - the chunks, the burst
+			 *  sounds and every zombie outfit's limbs - so that the first
+			 *  burst of a game, or of a zombie kind, does not load them
+			 *  mid-fight (several milliseconds each on a headset). */
+			static void Preload(Client& client, const PlayerOutfits* models);
+
 			bool Update(float dt) override;
 			void Render3D() override;
 

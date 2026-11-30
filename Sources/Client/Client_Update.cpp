@@ -1320,6 +1320,8 @@ namespace spades {
 			}
 		}
 
+		void Client::PreloadBodyBursts() { BodyBurstEntity::Preload(*this, &playerOutfits); }
+
 		void Client::PlayerKilledPlayer(spades::client::Player& killer,
 			spades::client::Player& victim, KillType kt) {
 
@@ -1611,9 +1613,24 @@ namespace spades {
 				// An explosion in this mode takes the whole body apart: the
 			// four limbs fly with fat chunks of the rest, and no ragdoll
 			// stands in for the torso and the head it blew away.
+			// One blast can kill dozens. With its models loaded ahead
+			// (PreloadBodyBursts) a burst is cheap, but each one still adds its
+			// blood and pieces: past the frame's first few, the rest fall whole.
+#if defined(__ANDROID__)
+			constexpr int kBodyBurstsPerFrame = 6;
+#else
+			constexpr int kBodyBurstsPerFrame = 16;
+#endif
+			if (bodyBurstFrameTime != time) {
+				bodyBurstFrameTime = time;
+				bodyBurstsThisFrame = 0;
+			}
 			const bool bodyBurst = kt == KillTypeGrenade &&
 			                       GetStoreState().received && (bool)cg_gore &&
-			                       (bool)cg_bodyBurstGore;
+			                       (bool)cg_bodyBurstGore &&
+			                       bodyBurstsThisFrame < kBodyBurstsPerFrame;
+			if (bodyBurst)
+				++bodyBurstsThisFrame;
 			if (bodyBurst) {
 				Vector3 dir;
 				if (killerId != victimId) {

@@ -630,6 +630,14 @@ namespace spades {
 			std::list<std::unique_ptr<ILocalEntity>> localEntities;
 			std::list<std::unique_ptr<Corpse>> corpses;
 			Corpse* lastLocalCorpse;
+			// Body bursts begun this frame (PlayerKilledPlayer), and the frame
+			// they were counted in: a blast through a crowd bursts the first
+			// few, and the rest fall whole.
+			int bodyBurstsThisFrame = 0;
+			bool bodyBurstsPreloaded = false;
+			/** BodyBurstEntity::Preload for this game (Client_Update.cpp). */
+			void PreloadBodyBursts();
+			float bodyBurstFrameTime = -1.0F;
 			void RemoveCorpses();
 			void RemoveInvisibleCorpses();
 			void RemoveCorpseForPlayer(int playerId);
@@ -1414,6 +1422,12 @@ namespace spades {
 				// dress scripts, left out of the start-up build, load now.
 				if (state.received)
 					LoadWeaponDressScripts();
+				// and what an explosion's body burst draws, loaded once
+				// now rather than at the first one, mid-fight
+				if (state.received && !bodyBurstsPreloaded) {
+					bodyBurstsPreloaded = true;
+					PreloadBodyBursts();
+				}
 				ApplyWeaponTiers();
 			}
 			const StoreState& GetStoreState() const { return storeState; }
