@@ -400,8 +400,52 @@ namespace spades {
 			if (bandwidthMonitor)
 				bandwidthMonitor->Update();
 
+			// cg_tdTiming: break down a DoEvents call that takes over 12 ms.
+			struct DoEventsTimer {
+				bool on = tdtiming::GetState().on;
+				std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+				double serviceMs = 0, handlerMs = 0, handlerMax = 0;
+				int serviceCalls = 0, packets = 0, handlerMaxType = -1;
+				int perType[256] = {};
+				double perTypeMs[256] = {};
+				~DoEventsTimer() {
+					if (!on)
+						return;
+					const double total = std::chrono::duration<double, std::milli>(
+					                       std::chrono::steady_clock::now() - t0)
+					                       .count();
+					if (total <= 12.0)
+						return;
+					std::string types;
+					for (int i = 0; i < 256; i++) {
+						if (!perType[i])
+							continue;
+						char b[48];
+						snprintf(b, sizeof(b), " 0x%02x:%dx/%.1fms", i, perType[i], perTypeMs[i]);
+						types += b;
+					}
+					SPLog("[TdTiming] DoEvents %.1f ms: service %.1f ms in %d calls, "
+					      "%d packets, handlers %.1f ms (worst 0x%02x %.1f ms), other %.1f ms;%s",
+					      total, serviceMs, serviceCalls, packets, handlerMs, handlerMaxType & 0xff,
+					      handlerMax, total - serviceMs - handlerMs, types.c_str());
+				}
+			} dt_;
+
 			ENetEvent event;
-			while (enet_host_service(host, &event, timeout) > 0) {
+			while (true) {
+				int serviceResult;
+				if (dt_.on) {
+					const auto s0 = std::chrono::steady_clock::now();
+					serviceResult = enet_host_service(host, &event, timeout);
+					dt_.serviceMs += std::chrono::duration<double, std::milli>(
+					                   std::chrono::steady_clock::now() - s0)
+					                   .count();
+					dt_.serviceCalls++;
+				} else {
+					serviceResult = enet_host_service(host, &event, timeout);
+				}
+				if (serviceResult <= 0)
+					break;
 				if (event.type == ENET_EVENT_TYPE_DISCONNECT) {
 					if (GetWorld())
 						client->SetWorld(NULL);
@@ -555,6 +599,14 @@ namespace spades {
 								const double ms = std::chrono::duration<double, std::milli>(
 								                    std::chrono::steady_clock::now() - t0)
 								                    .count();
+								dt_.packets++;
+								dt_.handlerMs += ms;
+								dt_.perType[type & 0xff]++;
+								dt_.perTypeMs[type & 0xff] += ms;
+								if (ms > dt_.handlerMax) {
+									dt_.handlerMax = ms;
+									dt_.handlerMaxType = type;
+								}
 								if (ms > 4.0)
 									SPLog("[TdTiming] packet 0x%02x took %.1f ms", type, ms);
 							}
