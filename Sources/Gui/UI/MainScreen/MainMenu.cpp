@@ -361,9 +361,10 @@ namespace spades {
 				}
 
 				{
+					// It only draws a pop-up beside the hovered server row, so it needs
+					// no footer space: a sliver, so it covers none of the buttons.
 					Handle<ServerExtensionsHint> hint = Handle<ServerExtensionsHint>::New(manager);
-					hint->SetBounds(
-					    AABB2(contentsLeft + 410.0F, footerPos, contentsWidth - 410.0F, 30.0F));
+					hint->SetBounds(AABB2(contentsLeft + 400.0F, footerPos, 1.0F, 30.0F));
 					serverPanel->AddChild(hint.GetPointerOrNull());
 				}
 
@@ -377,10 +378,10 @@ namespace spades {
 				}
 
 				{
-					// Between the text filter and the Setup button, which starts at
-					// contentsWidth - 212. On a screen too narrow for it, it is left
-					// out and every list is shown.
-					const float left = 315.0F;
+					// After the Extensions button (which ends at 400) and before the
+					// Setup button, which starts at contentsWidth - 212. On a screen too
+					// narrow for it, it is left out and every list is shown.
+					const float left = 405.0F;
 					const float width = std::min(220.0F, contentsWidth - 217.0F - left);
 					Handle<Button> button = Handle<Button>::New(manager);
 					filterListButton = button.GetPointerOrNull();
@@ -1982,7 +1983,11 @@ namespace spades {
 			static bool debugSingleplayerShown = false;
 			if (!std::string(cg_debugSingleplayerPage).empty() && !debugSingleplayerShown) {
 				debugSingleplayerShown = true;
-				ShowTraining();
+				// "multiplayer": the server list instead (screenshots of its footer)
+				if (std::string(cg_debugSingleplayerPage) == "multiplayer")
+					ShowTab(0);
+				else
+					ShowTraining();
 				for (int i = 0; i < (int)spModes.size(); i++)
 					if (spModes[i].key == std::string(cg_debugSingleplayerPage))
 						SelectSingleplayerMode(i);

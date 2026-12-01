@@ -242,7 +242,8 @@ namespace spades {
 			stmp::optional<Player&> p = world->GetLocalPlayer();
 
 			if (!debugWindowOpened && !std::string(cg_debugOpenWindow).empty() && net && p &&
-			    p->IsAlive() && GetStoreState().received) {
+			    p->IsAlive() &&
+			    (GetStoreState().received || std::string(cg_debugOpenWindow) != "store")) {
 				static float windowWait = 4.0F;
 				windowWait -= dt;
 				if (windowWait <= 0.0F) {
