@@ -294,6 +294,13 @@ constexpr float kSpitOffShut = 3.0f;
 // ride is what the tuning slows.
 constexpr float kSpitMinFlight = 0.6f;
 constexpr float kSpitMaxFlight = nade::kMaxFuse;
+// The blink between hurts, the body's own moment: a person the war
+// just bit holds it, and no word the war says in that moment reaches
+// them - the second bite waits its own beat, and a heal rides
+// through untouched the way it always did. The horde and the range's
+// own walkers hold no such moment: only a person standing in the
+// war does.
+constexpr double kInvulnTime = 0.75;
 
 // A print stepped past at this width of its side is trodden too. The
 // half-pace disc catches a walker that comes to its print - but a heel at
@@ -585,6 +592,9 @@ struct Player {
     bool line_started = false;
     double respawn_at = -1;
     double last_ping = -1e9;
+    // The moment the last hurt landed: the blink under it is the
+    // body's own, and the war holds its tongue through it.
+    double hurt_at = -1.0;
 
     bool client_info = false;
     // A target the server owns and walks along this lane of the range itself
@@ -1964,6 +1974,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             p.stall_windows = 0;
             p.dig_watch_at = -1.0;
             p.detour_at = -1.0;
+            p.hurt_at = -1.0;   // a fresh rise owes the blink nothing
             p.alive = true;
             p.tool = kToolWeapon;
             if (p.zombie) p.tool = kToolSpade;   // it never fires a shot
@@ -2083,6 +2094,15 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     }
 
     void set_hp(Player& p, int value, Player* by, int kill_type, const Vec3* source) {
+        // The blink between hurts: only a person standing in the war
+        // holds it, and only a hurt opens it - the war says nothing
+        // that reaches them until the moment is spent, and a heal
+        // rides through untouched, the way it always did.
+        if (value < p.hp && !p.zombie && p.team == kPeople) {
+            if (p.hurt_at >= 0.0 && world_time - p.hurt_at < kInvulnTime)
+                return;
+            p.hurt_at = world_time;
+        }
         // The tank's hide: each hurt leaves it standing a share of
         // itself, and the rounds a volley pays whole come a tenth at a
         // time, gathering on the hide until a whole rounds off. A heal
