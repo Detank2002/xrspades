@@ -20,6 +20,16 @@ prompt; newer ones show them and a See all changes button for the rest.
 - New: the wheel has a Defence page to build, aim and clear turrets and waves
 - Fixed: no stutter when an explosion takes out a crowd of zombies
 - Fixed: the core alarm stops once the core has fallen
+- New: the Esc menu in two columns, with Team & Weapon on the game side
+- New: a player's gun falls from their hands when they die
+- New: the model editor gets a move, turn and scale handle, and scrolling toolbars
+- Improved: spent casings lie flat, and bodies settle under fallen blocks
+- Fixed: a disabled mod no longer stays on because its skin was picked
+- Fixed: a mod whose scripts fail no longer stops the game from starting
+- Fixed: the Extensions button is no longer hidden under Server List
+- Fixed: in VR, your own name no longer flashes up on a snap turn after joining
+- Fixed: in VR, the belt stays at your waist when you look down
+- Fixed: in VR, a line of blocks starts where you squeezed, not a moment later
 
 ## 0.5.1
 
