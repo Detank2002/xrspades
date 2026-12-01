@@ -130,12 +130,13 @@ ForEach ($Name in @("pak002-Base.pak", "pak005-Models.pak", "pak006-TowerDefense
         $Txt = $Entries -contains "Maps/Termina_FieldsTD.txt"
         $Kv6 = @($Entries | Where-Object { $_ -like "Models/Turrets/*.kv6" }).Count
         $Snd = @($Entries | Where-Object { $_ -like "Sounds/Turrets/*" }).Count
+        $Boss = @($Entries | Where-Object { $_ -like "Sounds/Boss/*.opus" }).Count
         $Report = "map: "
         if ($Map) { $Report = $Report + "present" } else { $Report = $Report + "MISSING" }
         $Report = $Report + ", settings txt: "
         if ($Txt) { $Report = $Report + "present" } else { $Report = $Report + "MISSING" }
-        $Report = $Report + ", turret models: " + $Kv6 + ", sounds: " + $Snd + " (6 and 13 expected)"
-        if (($Map) -and ($Txt) -and ($Kv6 -eq 6) -and ($Snd -eq 13)) { $Report = $Report + " OK" } else { $Report = $Report + " - CHECK" }
+        $Report = $Report + ", turret models: " + $Kv6 + ", sounds: " + $Snd + ", boss loops: " + $Boss + " (6, 13 and 2 expected)"
+        if (($Map) -and ($Txt) -and ($Kv6 -eq 6) -and ($Snd -eq 13) -and ($Boss -eq 2)) { $Report = $Report + " OK" } else { $Report = $Report + " - CHECK" }
         Write-Host ("   " + $Name + ": " + $Report)
     } elseif ($Name -eq "pak002-Base.pak") {
         $Snd = @($Entries | Where-Object { $_ -like "Sounds/Turrets/*" }).Count
