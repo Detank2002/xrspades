@@ -269,6 +269,9 @@ namespace spades {
 			void OnSetupPressed(ui::UIElement& sender);
 			void OpenLink(const std::string& url);
 			void Connect();
+			/** The room code last tried, so a password asked for later can retry it. */
+			std::string lastRoomCode;
+			void AskRoomPassword();
 
 		public:
 			MainScreenMainMenu(MainScreenUI* ui);
