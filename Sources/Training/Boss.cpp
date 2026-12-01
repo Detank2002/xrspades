@@ -524,6 +524,40 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             }
         }
 
+        // --- the breaker's own patience ---
+        // The fury and the flee owe the walls no courtesy - their own
+        // stroke answers a refusal on its own cadence. The other phases
+        // press politely instead: two whole seconds against a face that
+        // will not let it roll, and the breaker's DNA the ball carries
+        // answers - the band of the way ahead comes down, the same
+        // stroke the fury cuts, and the way opens on the next beat.
+        if (speed > 0.0F && !b.leaping &&
+            b.phase != Boss::Phase::Fury &&
+            b.phase != Boss::Phase::Flee) {
+            const float intended = speed * dt;
+            if (moved < intended * 0.25F) {
+                b.stuck_for += dt;
+                if (b.stuck_for >= kStuckBreak) {
+                    b.stuck_for = 0.0;
+                    const int cx = static_cast<int>(
+                        std::floor(b.pos.x + dirx));
+                    const int cy = static_cast<int>(
+                        std::floor(b.pos.y + diry));
+                    const int gz = ground_z(
+                        map, cx, cy, b.pos.z + kRadius);
+                    const int z_to = static_cast<int>(
+                        std::floor(b.pos.z + kRadius - kMaxClimb));
+                    for (int dx = -1; dx <= 1; ++dx)
+                        for (int dy = -1; dy <= 1; ++dy)
+                            host.boss_dig(cx + dx, cy + dy, gz, z_to);
+                }
+            } else {
+                b.stuck_for = 0.0;
+            }
+        } else {
+            b.stuck_for = 0.0;
+        }
+
         // --- the shove's own step, the knock ---
         // The shove the hurt gave it walks the ball back a hundredth
         // of a block a point of hurt, spent over its own while: the
@@ -640,10 +674,15 @@ void BossWorld::hurt(int id, int amount, double now, const Vec3* from) {
             const float sl = std::sqrt(sdx * sdx + sdy * sdy);
             if (sl > 0.01F) {
                 const float cap = s_knock_max_speed;
-                const float v0 = std::min(
+                float v0 = std::min(
                     static_cast<float>(amount) * s_knock_per_hp /
                         s_knock_spend,
                     cap);
+                // the fury digs in: three quarters of the shove's own
+                // ground stays under the ball - the breaker charges, and
+                // the shots' recoil must not toss it off its war
+                if (b.phase == Boss::Phase::Fury)
+                    v0 *= kFuryKnockShare;
                 b.knock.x += sdx / sl * v0;
                 b.knock.y += sdy / sl * v0;
                 const float kl = std::sqrt(b.knock.x * b.knock.x +

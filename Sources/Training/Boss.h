@@ -89,6 +89,10 @@ constexpr double kFuryTime = 15.0;       // s the fury stands, then the war
 constexpr double kFurySpitEvery = 1.0;   // a head a second in the fury
 constexpr double kFurySmokeEvery = 0.5; // the red word's beat
 constexpr double kFuryDigEvery = 0.6;    // the breaker stroke's pace in the fury
+constexpr double kStuckBreak = 2.0;     // s pressed against a refusing face
+                                        // before the breaker's DNA answers
+constexpr float kFuryKnockShare = 0.25F; // of the shove's ground the fury
+                                          // lets the shots keep
 constexpr float kHealHpShare = 0.30F;    // of hp_max: from here the fury mends
 constexpr float kFleeHpShare = 0.20F;    // of hp_max: at or under, the flee
 constexpr double kHealSeconds = 30.0;    // the mend, whole from empty
@@ -284,6 +288,9 @@ struct Boss {
     double next_smoke = 0.0F;// the fury's red word / the flee's blue bed beat
     double next_heal_smoke = 0.0; // the fury's own mend's blue beat
     double next_dig = 0.0;  // the breaker stroke's own pace in the fury
+    double stuck_for = 0.0; // the breaker's patience: the while the ball
+                            // presses against a face that will not let it
+                            // roll, reset by any step it managed
     double next_crush = 0.0;// the crush cadence while it stands on someone
     double next_leap = 0.0; // the flee's bounds, their own cadence
     bool leaping = false;   // mid-bound: the arc owns it, the ground lands it
