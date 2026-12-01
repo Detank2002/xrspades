@@ -301,6 +301,12 @@ if(USE_INTERNAL_OPENAL)
 	option(ALSOFT_INSTALL_EXAMPLES "Install example programs (alplay, alstream, ...)" OFF)
 	option(ALSOFT_INSTALL_UTILS "Install utility programs (openal-info, alsoft-config, ...)" OFF)
 	add_subdirectory(openal-soft)
+	# OpenAL Soft's bundled fmt must win over a newer one on the system include path
+	# (Homebrew's /opt/homebrew/include, which this file adds for Vulkan, ships fmt 12).
+	if(TARGET OpenAL)
+		target_include_directories(OpenAL BEFORE PRIVATE
+			${CMAKE_CURRENT_SOURCE_DIR}/openal-soft/fmt-11.1.1/include)
+	endif()
 	if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 		foreach(OPENAL_TARGET OpenAL alsoft.common alsoft.fmt)
 			if(TARGET ${OPENAL_TARGET})
