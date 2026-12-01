@@ -3163,8 +3163,33 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // mid leap, since gone) is served the top of the solid under it,
     // for no burst holds in the open sky. False says the world holds
     // no place for the bolt to land, and none is thrown.
-    bool boss_arc(const Vec3& from, const Vec3& aim, Vec3& at_pos,
+    bool boss_arc(Vec3 from, const Vec3& aim, Vec3& at_pos,
                   Vec3& vel, float& rode) {
+        // The bell begins outside the ball's own hide: the eye
+        // bounces anything that flies off the skin the player's own
+        // grenades ride, and a bolt begun at the centre meets the
+        // hide where it begins - thrown back to the ground at the
+        // ball's own feet, no bell told at all. The start walks the
+        // aim's own line, one stride clear of the skin, and the
+        // whole bell is solved again from there: a body met mid
+        // stride keeps the start a block shy of it, and when even
+        // that leaves the skin behind, the bell leaves by the roof
+        // instead, the ball's own pole, and falls on the person
+        // from over the ball's own height.
+        {
+            const float sx = aim.x - from.x, sy = aim.y - from.y,
+                       sz = aim.z - from.z;
+            const float sd = std::sqrt(sx * sx + sy * sy + sz * sz);
+            const float want = boss::kRadius + 0.75F;
+            const float reach = sd > 1.0F ? sd - 1.0F : 0.0F;
+            if (sd > 0.01F && reach >= want) {
+                from.x += sx / sd * want;
+                from.y += sy / sd * want;
+                from.z += sz / sd * want;
+            } else {
+                from.z -= want;
+            }
+        }
         const Vec3 land = aim;
         const float dx = land.x - from.x, dy = land.y - from.y;
         const float d = std::sqrt(dx * dx + dy * dy);
@@ -3276,9 +3301,12 @@ struct Server::Impl : public boss::Host, public boss::Nav {
 
     // The crush of the melee reach: every living person within the
     // radius pays the bite's own hurt, no one's hand on the ledger -
-    // a body the ball takes leaves only the ragdoll's own fall.
-    void boss_crush(const Vec3& at, float radius) override {
+    // a body the ball takes leaves only the ragdoll's own fall. The
+    // word comes back true when a body paid, that the fury may know
+    // its own bite landed.
+    bool boss_crush(const Vec3& at, float radius) override {
         const float r2 = radius * radius;
+        bool took = false;
         for (auto& pp : players) {
             if (!pp || !pp->alive || pp->zombie || pp->spectator() ||
                 pp->team != kPeople)
@@ -3288,7 +3316,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             const float dz = pp->body.pos.z + 2.25f - at.z;
             if (dx * dx + dy * dy + dz * dz > r2) continue;
             hit(*pp, 34, nullptr, kMeleeKill);
+            took = true;
         }
+        return took;
     }
 
     // The breaker's stroke on one column: the band of voxels named,

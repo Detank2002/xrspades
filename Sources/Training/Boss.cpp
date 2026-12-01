@@ -293,7 +293,12 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                     if (hunt_d <= kCrushRange && dz <= 5.0F &&
                         now >= b.next_crush) {
                         b.next_crush = now + kCrushEvery;
-                        host.boss_crush(b.pos, kCrushRange + 1.0F);
+                        // the bite landed: the fury has said its own
+                        // word and spent itself, before the fury
+                        // buries the ball - the crush run takes the
+                        // war back
+                        if (host.boss_crush(b.pos, kCrushRange + 1.0F))
+                            enter_melee(b);
                     }
                 }
                 // the red word, said at its own beat all the while
@@ -703,7 +708,7 @@ void BossWorld::hurt(int id, int amount, double now, const Vec3* from) {
                     static_cast<float>(amount) * s_knock_per_hp /
                         s_knock_spend,
                     cap);
-                // the fury digs in: three quarters of the shove's own
+                // the fury digs in: two thirds of the shove's own
                 // ground stays under the ball - the breaker charges, and
                 // the shots' recoil must not toss it off its war
                 if (b.phase == Boss::Phase::Fury)

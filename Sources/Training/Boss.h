@@ -95,7 +95,7 @@ constexpr int kStuckStrokes = 2;        // strokes the same refusing wall gets
                                         // before the ball gives up on it
 constexpr double kAvoidTime = 4.0;      // s the ball then rides the wall's
                                         // flank, the way around instead
-constexpr float kFuryKnockShare = 0.25F; // of the shove's ground the fury
+constexpr float kFuryKnockShare = 0.35F; // of the shove's ground the fury
                                           // lets the shots keep
 constexpr float kHealHpShare = 0.30F;    // of hp_max: from here the fury mends
 constexpr float kFleeHpShare = 0.20F;    // of hp_max: at or under, the flee
@@ -153,8 +153,10 @@ public:
     // bitten.
     virtual void boss_head(const Vec3& from, const Vec3& aim) = 0;
     // The crush of the melee reach: every person within `radius` of `at`
-    // pays the spade's own hurt, no one's hand on the ledger.
-    virtual void boss_crush(const Vec3& at, float radius) = 0;
+    // pays the spade's own hurt, no one's hand on the ledger - and the
+    // word comes back `true` when a body paid, that the fury may know
+    // its own bite landed.
+    virtual bool boss_crush(const Vec3& at, float radius) = 0;
     // The breaker's stroke on one column, the band of voxels named, z
     // from the face's own top plane down to the last it must lose: the
     // host keeps the core, its zone and the bedrock its own way, and
