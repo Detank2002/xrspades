@@ -11,25 +11,36 @@
 
 #include "SolidMap.h"
 
-// The game's own console and log, reached across the boundary:
-// the training server runs on the game's own thread, and the
-// shove's numbers are the player's to tune in play
-#include "../Core/Debug.h"
-#include "../Core/Settings.h"
-
-// The shove's own numbers, the console's own words now: the recoil
-// is frozen at its played value - one of hurt, a tenth of a block,
-// the dodge the eye loves - and the chase bound rolls its own
-// clock. The debug word says every shove to the log, so a shove
-// that never lands is seen at once. Defined ONLY in this file.
-DEFINE_SPADES_SETTING(cg_bossKnockPerHp, "0.1"); // blocks of recoil a point of hurt,
-DEFINE_SPADES_SETTING(cg_bossChaseLeapEvery, "6"); // s between the chase bounds own rolls
-DEFINE_SPADES_SETTING(cg_bossChaseLeapChance, "0.35"); // the chance each roll says leap
-DEFINE_SPADES_SETTING(cg_bossKnockSpend, "0.25"); // s the shove spends itself over
-DEFINE_SPADES_SETTING(cg_bossKnockMaxSpeed, "24"); // blocks/s the standing shove caps at
-DEFINE_SPADES_SETTING(cg_bossDebug, "0"); // 1 = the ball says its own mind to the log
+// The shove's own numbers and the chase bound's own clock, kept
+// for the client to set: the training server is a library of its
+// own, linked by stand-alone tests that owe Core nothing, so the
+// game's console (a Core word) lives in the client's half - the
+// client reads its console once a frame while a ball stands and
+// hands the numbers here. The defaults are the values played and
+// kept: a tenth of a block a point of hurt, the dodge the eye
+// loves, spent over its own quarter second at the standing
+// shove's own cap.
+namespace {
+float s_knock_per_hp = 0.1F;
+float s_knock_spend = 0.25F;
+float s_knock_max_speed = 24.0F;
+float s_chase_leap_every = 6.0F;
+float s_chase_leap_chance = 0.35F;
+}  // namespace
 
 namespace boss {
+
+// The client's own hand into the brain: the console's words,
+// handed once a frame while a ball stands (see BossEntity.cpp).
+// Defined in this file, declared in Boss.h.
+void set_shove_tunables(float per_hp, float spend, float cap,
+                        float leap_every, float leap_chance) {
+    s_knock_per_hp = per_hp;
+    s_knock_spend = spend;
+    s_knock_max_speed = cap;
+    s_chase_leap_every = leap_every;
+    s_chase_leap_chance = leap_chance;
+}
 
 namespace {
 
@@ -362,9 +373,8 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                                              b.id * 78.233)) *
                               43758.5453,
                           1.0);
-            b.next_leap =
-                now + (double)(float)cg_bossChaseLeapEvery;
-            if (roll < static_cast<double>((float)cg_bossChaseLeapChance)) {
+            b.next_leap = now + (double)s_chase_leap_every;
+            if (roll < (double)s_chase_leap_chance) {
                 b.leaping = true;
                 b.vel.x = dirx * kLeapSpeed;
                 b.vel.y = diry * kLeapSpeed;
@@ -490,8 +500,8 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 }
             }
         }
-        const float damp = std::exp(static_cast<float>(
-            -dt / (double)(float)cg_bossKnockSpend));
+        const float damp = std::exp(
+            static_cast<float>(-dt / (double)s_knock_spend));
         b.knock.x *= damp;
         b.knock.y *= damp;
 
@@ -567,11 +577,10 @@ void BossWorld::hurt(int id, int amount, double now, const Vec3* from) {
             const float sdy = b.pos.y - from->y;
             const float sl = std::sqrt(sdx * sdx + sdy * sdy);
             if (sl > 0.01F) {
-                const float cap = (float)cg_bossKnockMaxSpeed;
+                const float cap = s_knock_max_speed;
                 const float v0 = std::min(
-                    static_cast<float>(amount) *
-                        (float)cg_bossKnockPerHp /
-                        (float)cg_bossKnockSpend,
+                    static_cast<float>(amount) * s_knock_per_hp /
+                        s_knock_spend,
                     cap);
                 b.knock.x += sdx / sl * v0;
                 b.knock.y += sdy / sl * v0;
@@ -581,9 +590,6 @@ void BossWorld::hurt(int id, int amount, double now, const Vec3* from) {
                     b.knock.x *= cap / kl;
                     b.knock.y *= cap / kl;
                 }
-                if ((float)cg_bossDebug)
-                    SPLog("boss shove: %d hurt, knock now (%.2f, %.2f)",
-                          amount, b.knock.x, b.knock.y);
             }
         }
         if (b.phase == Boss::Phase::Melee)

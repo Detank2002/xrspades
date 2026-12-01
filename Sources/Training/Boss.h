@@ -102,16 +102,26 @@ constexpr float kLeapUp = 12.0F;         // the bound's own climb, z up (negativ
 constexpr double kHeadArmTime = 1.0;     // the head's own wick after landing
 
 // The shove the hurt gives, the recoil's own economy: a point of
-// hurt throws the ball a hundredth of a block back (a hundred of
-// hurt = one block of recoil), spent over the shove's own quarter
+// hurt throws the ball a tenth of a block back (the dodge the eye
+// loves, played and kept), spent over the shove's own quarter
 // second - the speed that covers that ground over that while - and
 // the standing speed the shove may ever reach, whatever the burst
 // piles on it. The wall's own veto stands in the shove's way as in
-// any step's: a face too tall eats it whole. The three numbers
-// live in the console now (cg_bossKnock*, defined in Boss.cpp - the
-// training server runs on the game's own thread, so the game's one
-// console reaches the ball's brain): tune in play, freeze the
-// winner in the defaults.
+// any step's: a face too tall eats it whole. The numbers live in
+// the game's console (cg_bossKnock*), defined in the client's half
+// - the training server is a stand-alone brain, and the tests that
+// link it owe Core nothing - so the client hands the words here
+// once a frame while a ball stands (set_shove_tunables below):
+// tune in play, freeze the winner in the defaults of Boss.cpp.
+
+// The client's own hand into the brain: the console's words
+// (the shove's numbers and the chase bound's own clock),
+// handed once a frame while a ball stands. The words
+// themselves are defined in the client's half (BossEntity.cpp),
+// where the game's one console lives; the brain keeps its own
+// defaults (Boss.cpp) until the client first speaks.
+void set_shove_tunables(float per_hp, float spend, float cap,
+                        float leap_every, float leap_chance);
 
 // The host's own hands: the words the boss brain asks of Server.cpp, for
 // the spitter's bolt, the crush of the melee, the breaker's stroke and

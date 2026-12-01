@@ -59,10 +59,25 @@ DEFINE_SPADES_SETTING(cg_bossHurtBloodPerHp, "0.25"); // drops per point of hurt
 DEFINE_SPADES_SETTING(cg_bossAmbient, "1"); // 1 = the ball hums its own loops
 DEFINE_SPADES_SETTING(cg_bossAmbientVolume, "3"); // the loops loudness - gunfire is loud
 DEFINE_SPADES_SETTING(cg_bossXray, "1"); // 1 = the silhouette shows through walls
+DEFINE_SPADES_SETTING(cg_bossKnockPerHp, "0.1"); // blocks of recoil a point of hurt,
+                                                   // the dodge the eye loves - played and kept
+DEFINE_SPADES_SETTING(cg_bossKnockSpend, "0.25"); // s the shove spends itself over
+DEFINE_SPADES_SETTING(cg_bossKnockMaxSpeed, "24"); // blocks/s the standing shove caps at
+DEFINE_SPADES_SETTING(cg_bossChaseLeapEvery, "6"); // s between the chase bound own rolls
+DEFINE_SPADES_SETTING(cg_bossChaseLeapChance, "0.35"); // the chance each roll says leap
 SPADES_SETTING(cg_particles); // the game's own particle gate, shared
 SPADES_SETTING(cg_bodyBurstGore); // the gore gate the players' deaths wear
 SPADES_SETTING(cg_damageIndicators); // the numbers, shared with the players'
 // ==========================================================================
+
+// The training server's brain keeps no console of its own (its tests
+// owe Core nothing), so this half hands the console's words across
+// once a frame while a ball stands. The name is the global boss
+// namespace, hence the spelled-out ::boss:: at the call below.
+namespace boss {
+void set_shove_tunables(float per_hp, float spend, float cap,
+                        float leap_every, float leap_chance);
+} // namespace boss
 
 namespace spades {
 
@@ -504,6 +519,16 @@ namespace spades {
 
 			// the clock the limbs' ragdoll wobble swings on
 			age += dt;
+
+			// the console's own words, handed to the ball's brain once a
+			// frame while a ball stands: the shove's numbers and the
+			// chase bound's own clock (the brain keeps its own until
+			// this first speaks)
+			::boss::set_shove_tunables((float)cg_bossKnockPerHp,
+			                             (float)cg_bossKnockSpend,
+			                             (float)cg_bossKnockMaxSpeed,
+			                             (float)cg_bossChaseLeapEvery,
+			                             (float)cg_bossChaseLeapChance);
 
 			// the centre eases toward the wire's last word, close enough
 			// to smooth the tenth-of-a-second gaps and quick enough to
