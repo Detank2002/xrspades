@@ -24,8 +24,8 @@ namespace {
 float s_knock_per_hp = 0.1F;
 float s_knock_spend = 0.25F;
 float s_knock_max_speed = 24.0F;
-float s_chase_leap_every = 6.0F;
-float s_chase_leap_chance = 0.35F;
+float s_chase_leap_every = 3.0F;   // the chase asks its bound this often
+float s_chase_leap_chance = 0.5F;  // and takes it when the roll says so
 }  // namespace
 
 namespace boss {
@@ -196,6 +196,10 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             b.next_smoke = now;
             b.leaping = false;
             b.heal_acc = 0.0;
+            // the one whole mend the flee is owed: everything lost to
+            // the door, given back once - hurt taken while it runs
+            // counts against the ball's own hp, never the clock
+            b.heal_due = static_cast<double>(b.hp_max - b.hp);
             b.fury_due = false;  // the mend's half minute owes no fury
         } else if (b.fury_due && b.phase != Boss::Phase::Flee &&
                    b.phase != Boss::Phase::Fury) {
@@ -324,14 +328,17 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             }
         }
         if (b.phase == Boss::Phase::Flee) {
-            // the mend, whole from where it stands over its own half a
-            // minute, the healer's own work at the ball's own middle
+            // the mend, one whole regeneration and no more: the
+            // healer works at the ball's own middle until everything
+            // lost to the door is given back - hurt taken while it
+            // runs eats the hp it stands with, never the ledger
             if (b.hp < b.hp_max) {
                 b.heal_acc += static_cast<double>(b.hp_max) /
                               kHealSeconds * dt;
                 const int whole = static_cast<int>(b.heal_acc);
                 if (whole > 0) {
                     b.heal_acc -= whole;
+                    b.heal_due -= whole;
                     b.hp = b.hp < b.hp_max - whole ? b.hp + whole
                                                    : b.hp_max;
                 }
@@ -342,14 +349,54 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                                 Vec3{b.pos.x, b.pos.y, b.pos.z},
                                 4, 0xA8, 0xC8, 0xFF, 0xE8, 1, 2);
             }
-            if (b.hp >= b.hp_max) {
-                // whole again: the war takes its own course again
+            if (b.hp >= b.hp_max || b.heal_due <= 0.0) {
+                // whole again - or the one whole mend spent on the
+                // hurt that kept coming: either way the war takes its
+                // own course again, the hurt taken while it ran
+                // standing counted in the hp it walks back with
                 enter_seek(b);
             } else if (at != nullptr && hunt_d > 0.001F && !b.leaping) {
                 // away from the nearest person, on its own bounds
                 dirx = (b.pos.x - at->x) / hunt_d;
                 diry = (b.pos.y - at->y) / hunt_d;
                 speed = kPathSpeed;
+                // the map's own walls stand in the flee's way: where
+                // the way out would cross the ten blocks the ball
+                // owes the edge, the outward word is eaten and the
+                // border's own line carries the flee - away along
+                // it, the wall's tangent the ball walks instead
+                const float edge_max_x =
+                    static_cast<float>(SolidMap::SIZE_X) - kEdgeMargin;
+                const float edge_max_y =
+                    static_cast<float>(SolidMap::SIZE_Y) - kEdgeMargin;
+                const float lookx = b.pos.x + dirx * kEdgeLook;
+                const float looky = b.pos.y + diry * kEdgeLook;
+                if (lookx < kEdgeMargin || lookx > edge_max_x ||
+                    looky < kEdgeMargin || looky > edge_max_y) {
+                    if (lookx < kEdgeMargin || lookx > edge_max_x)
+                        dirx = 0.0F;
+                    if (looky < kEdgeMargin || looky > edge_max_y)
+                        diry = 0.0F;
+                    const float l = std::sqrt(dirx * dirx + diry * diry);
+                    if (l > 0.001F) {
+                        dirx /= l;
+                        diry /= l;
+                    } else {
+                        // the wall face on: the tangent it is, the
+                        // side whose own way stays inside
+                        const float tx = (b.pos.x - at->x) / hunt_d;
+                        const float ty = (b.pos.y - at->y) / hunt_d;
+                        dirx = -ty;
+                        diry = tx;
+                        if (b.pos.x + dirx * kEdgeLook < kEdgeMargin ||
+                            b.pos.x + dirx * kEdgeLook > edge_max_x ||
+                            b.pos.y + diry * kEdgeLook < kEdgeMargin ||
+                            b.pos.y + diry * kEdgeLook > edge_max_y) {
+                            dirx = ty;
+                            diry = -tx;
+                        }
+                    }
+                }
                 if (now >= b.next_leap && b.vel.z == 0.0F) {
                     b.next_leap = now + kFleeLeapEvery;
                     b.leaping = true;
@@ -504,6 +551,21 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             static_cast<float>(-dt / (double)s_knock_spend));
         b.knock.x *= damp;
         b.knock.y *= damp;
+
+        // --- the map's own walls, the ten blocks it owes the edge ---
+        // Whatever drove the ball - the walk, the bound, the shove -
+        // the border eats the far side of the step and the ball
+        // slides along the line it keeps.
+        {
+            const float edge_max_x =
+                static_cast<float>(SolidMap::SIZE_X) - kEdgeMargin;
+            const float edge_max_y =
+                static_cast<float>(SolidMap::SIZE_Y) - kEdgeMargin;
+            if (b.pos.x < kEdgeMargin) b.pos.x = kEdgeMargin;
+            if (b.pos.x > edge_max_x) b.pos.x = edge_max_x;
+            if (b.pos.y < kEdgeMargin) b.pos.y = kEdgeMargin;
+            if (b.pos.y > edge_max_y) b.pos.y = edge_max_y;
+        }
 
         // --- the ground's own keep ---
         const int gz = ground_z(map, static_cast<int>(std::floor(b.pos.x)),

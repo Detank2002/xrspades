@@ -63,8 +63,8 @@ DEFINE_SPADES_SETTING(cg_bossKnockPerHp, "0.1"); // blocks of recoil a point of 
                                                    // the dodge the eye loves - played and kept
 DEFINE_SPADES_SETTING(cg_bossKnockSpend, "0.25"); // s the shove spends itself over
 DEFINE_SPADES_SETTING(cg_bossKnockMaxSpeed, "24"); // blocks/s the standing shove caps at
-DEFINE_SPADES_SETTING(cg_bossChaseLeapEvery, "6"); // s between the chase bound own rolls
-DEFINE_SPADES_SETTING(cg_bossChaseLeapChance, "0.35"); // the chance each roll says leap
+DEFINE_SPADES_SETTING(cg_bossChaseLeapEvery, "3"); // s between the chase bound own rolls
+DEFINE_SPADES_SETTING(cg_bossChaseLeapChance, "0.5"); // the chance each roll says leap
 SPADES_SETTING(cg_particles); // the game's own particle gate, shared
 SPADES_SETTING(cg_bodyBurstGore); // the gore gate the players' deaths wear
 SPADES_SETTING(cg_damageIndicators); // the numbers, shared with the players'

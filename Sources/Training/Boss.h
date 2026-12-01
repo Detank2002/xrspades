@@ -98,6 +98,10 @@ constexpr float kLeapSpeed = 9.0F;       // the bound's own pace, blocks/s
 constexpr float kLeapUp = 12.0F;         // the bound's own climb, z up (negative
                                          // z): a near three-block apex, and
                                          // whatever stands taller the stroke
+constexpr float kEdgeMargin = 10.0F;      // blocks the ball keeps from the map's
+                                         // own edge, whatever drove it there
+constexpr float kEdgeLook = 8.0F;        // blocks ahead the flee asks of the
+                                         // border before it walks the line
                                          // takes on the way (see the bound)
 constexpr double kHeadArmTime = 1.0;     // the head's own wick after landing
 
@@ -284,6 +288,9 @@ struct Boss {
     double next_leap = 0.0; // the flee's bounds, their own cadence
     bool leaping = false;   // mid-bound: the arc owns it, the ground lands it
     double heal_acc = 0.0;  // the mend's whole points, carried whole
+    double heal_due = 0.0;  // the flee's one whole mend: the points lost
+                            // to the door, all of them - hurt taken while
+                            // it runs eats the hp, never this ledger
     bool fury_due = false;  // the hurt's word: the fury is owed, and the
                             // next tick alone hears it
     std::uint8_t fury_said = 0;  // the shares damage has already spent, a
