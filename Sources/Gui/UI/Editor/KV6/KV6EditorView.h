@@ -32,7 +32,8 @@
 #include <Core/Math.h>
 #include <Core/RefCountedObject.h>
 #include <Gui/DocumentTypes.h>
-#include <Gui/UI/Components/EditorMenu.h>
+#include <Gui/UI/Components/MenuBarItems.h>
+#include <Gui/UI/Editor/Shell/InputLayers.h>
 #include <Gui/UI/Components/FileBrowser/FileBrowserTypes.h>
 #include <Gui/UI/Components/SoftwareCursor.h>
 #include <Gui/UI/Editor/Shell/EditorCamera.h>
@@ -62,7 +63,7 @@ namespace spades {
 		 * insert). It consumes relative mouse motion and draws a software cursor
 		 * for the 2D UI (which may be shared across views).
 		 */
-		class KV6EditorView : public View, public IVoxelEditorHost, public IEditorMenuHost {
+		class KV6EditorView : public View, public IVoxelEditorHost, public IMenuBarHost {
 		public:
 			KV6EditorView(client::IRenderer* renderer, client::IAudioDevice* audioDevice,
 			              client::FontManager* fontManager, SoftwareCursor* cursor,
@@ -89,6 +90,7 @@ namespace spades {
 			void DocumentReframed(const Vector3& shift) override { cam.Shift(shift); }
 			void ReleaseHeldKeys() override { cam.ReleaseHeld(); }
 			void LookIsometric(float elevation) override;
+			float ViewTopRightLimit(float screenWidth) const override;
 			void TurnView(int quarterTurns) override { cam.TurnQuarters(quarterTurns); }
 			void SaveRender(std::uint32_t background, bool transparent) override {
 				wantRender = true;
@@ -151,6 +153,14 @@ namespace spades {
 			// Home flies back to the view the model opened with, F frames the
 			// selection (or the model); true when `key` was one of them.
 			bool ViewKey(const std::string& key);
+			// What a key goes to, topmost first (see InputLayers.h); built once.
+			std::vector<KeyLayer> keyLayers;
+			void BuildKeyLayers();
+			// A command's shortcut, the modifier for one being held; false for
+			// a key that is none.
+			bool CommandShortcutKey(const std::string& key);
+			// The mouse's buttons, which arrive as keys; false for any other.
+			bool MouseButtonKey(const std::string& key, bool down);
 			// The camera's scene for the full screen, lit and outlined for editing.
 			client::SceneDefinition SetupScene(float width, float height);
 
@@ -168,11 +178,11 @@ namespace spades {
 			// The keys the view handles itself, for the help line.
 			std::string HelpLine() const;
 
-			// --- IEditorMenuHost ---
+			// --- IMenuBarHost ---
 			/** File, Edit and View, for the bar along the ribbon: everything
 			 *  this editor can be told to do that is a command rather than a
 			 *  way of working, with the key that does the same beside it. */
-			std::vector<EditorMenuGroup> GetMenus() override;
+			std::vector<MenuBarGroup> GetMenus() override;
 
 			// --- Document commands behind the menu items ---
 			std::string GetDocumentExtension() const { return DefaultExtension(DocumentKind::Model); }

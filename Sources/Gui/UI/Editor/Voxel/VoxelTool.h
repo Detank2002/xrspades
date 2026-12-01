@@ -38,26 +38,8 @@ namespace spades {
 			// whose action has no inverse (recolouring) says no, and the editor
 			// then keeps the right button from all of its sub-tools.
 			virtual bool RightButtonInverts() const { return true; }
-			// Whether the tool has anything to work on. One that has not is
-			// greyed out on the toolbar, its keys do nothing, and the editor
-			// leaves it for Select should it stop having any while active.
-			virtual bool Available(const IVoxelEditContext&) const { return true; }
-			// The id of the tool this one is the strip of, for a tool that has
-			// no button of its own on the toolbar: its sub-tools are offered
-			// on a strip under that tool's bar instead, while it has anything
-			// to work on, and that tool's button stays lit while it is active.
-			virtual std::string StripOf() const { return std::string(); }
-			// The commands the strip offers beside the sub-tools, good whether
-			// or not the tool is the active one; null for none.
-			virtual ToolOptions* StripCommands() { return nullptr; }
-			// Whether the view is an image being made rather than a model being
-			// worked on: the editor and its host then draw the model alone,
-			// with nothing of what they draw to work by.
-			virtual bool PresentsRender() const { return false; }
-			// The colour the picker and the toolbar's swatch show and set while
-			// this tool is active, 0x00BBGGRR, in place of the brush colour;
-			// null leaves them the brush's.
-			virtual std::uint32_t* PickerColor() { return nullptr; }
+			// A voxel tool's sub-tools are voxel tools.
+			VoxelTool* SubTool(int) override { return nullptr; }
 			// What this tool sets by number, which the editor's transform panel
 			// shows while it is active (Pivot's pivot); null for nothing.
 			virtual ITransformTarget* TransformTarget(IVoxelEditContext&) { return nullptr; }

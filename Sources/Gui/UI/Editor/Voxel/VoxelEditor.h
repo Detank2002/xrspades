@@ -29,7 +29,7 @@
 
 #include <Core/Math.h>
 #include <Core/RefCountedObject.h>
-#include <Gui/UI/Components/OptionBar.h>
+#include <Gui/UI/Editor/Shell/InputLayers.h>
 #include <Gui/UI/Editor/Shell/ToolEvent.h>
 #include <Gui/UI/Editor/Shell/ToolOptions.h>
 #include <Gui/UI/Editor/Voxel/VoxelEditContext.h>
@@ -46,6 +46,7 @@ namespace spades {
 	} // namespace client
 	namespace gui {
 		class EditorUI;
+		class OptionBar;
 		class ITransformTarget;
 		class TransformPanel;
 		class IVoxelDocument;
@@ -119,6 +120,8 @@ namespace spades {
 			 *  document's, in the Transform tool. */
 			void InsertModel(const VoxelModel& model);
 
+			/** Undoes or redoes a step, from wherever it is asked for: whatever
+			 *  the active tool had in hand is abandoned first. */
 			void Undo();
 			void Redo();
 			/** Whether there is anything to undo or redo: what a menu row or a
@@ -146,16 +149,17 @@ namespace spades {
 			bool ToolAvailable(int index) const;
 			/** Makes tool `index` the active one, as its toolbar button does. */
 			void SelectTool(int index);
-			/** The tool active in Edit mode, as SelectTool takes it. */
+			/** The active tool, as SelectTool takes it. */
 			int ActiveToolIndex() const { return activeTool; }
 
 			// --- Input, in the host's routing order ---------------------------
 			/** Every key, even while a modal has the keyboard, so no modifier
 			 *  stays "held" after a release it swallowed. */
 			void TrackModifiers(const std::string& key, bool down);
-			/** Whether Ctrl+`key` is one of the editor's shortcuts. */
+			/** Whether `key`, with the command modifier held (IsCommandHeld), is
+			 *  one of the editor's shortcuts. */
 			static bool IsEditShortcut(const std::string& key);
-			/** Runs Ctrl+`key`, a shortcut per IsEditShortcut. */
+			/** Runs the shortcut `key` is, per IsEditShortcut. */
 			void RunEditShortcut(const std::string& key);
 			/** The cursor moved by `delta`: the picker and the active tool follow. */
 			void PointerMoved(const Vector2& delta);
@@ -164,6 +168,9 @@ namespace spades {
 			/** A key typed into a number (a box of the option bar, a field of
 			 *  the transform panel); true if taken. */
 			bool OptionBarKey(const std::string& key);
+			/** A turn of the wheel with the pointer over a bar holding more
+			 *  than fits scrolls that bar; false leaves the wheel to the host. */
+			bool WheelOverBars(float delta);
 			/** Whether a number is being typed: it then has the keyboard, its
 			 *  Ctrl shortcuts included. */
 			bool IsTyping() const;
@@ -186,6 +193,9 @@ namespace spades {
 			 *  its back (a host shortcut, a dialog taking the input). */
 			void CancelToolInteraction();
 			bool IsCtrlHeld() const { return ctrlHeld; }
+			/** Whether the modifier of a command's shortcut is held: Ctrl, or
+			 *  on macOS Cmd as well (see MetaIsCommandModifier). */
+			bool IsCommandHeld() const;
 			bool IsShiftHeld() const { return shiftHeld; }
 			/** Backs out of the top of the Escape chain; false with nothing to
 			 *  back out of (the host then opens its menu). */
@@ -197,7 +207,7 @@ namespace spades {
 			 *  preview; inside the host's scene. */
 			void DrawScene();
 			/** Whether the active tool shows the view as an image being made
-			 *  (see VoxelTool::PresentsRender): the host then leaves out what
+			 *  (see ToolTraits::presents): the host then leaves out what
 			 *  it draws to work by, as DrawScene and DrawViewportOverlays do. */
 			bool PresentsRender();
 			/** Over the finished scene: the overlay lines, then the hint lines
@@ -263,10 +273,7 @@ namespace spades {
 			void SaveRender(std::uint32_t background, bool transparent) override;
 			void SelectCells(const std::vector<IntVector3>& cells) override;
 			void SwitchTool(const std::string& id) override { pendingTool = id; }
-			void ReturnToSelect() override {
-				clearingSelection = true;
-				pendingTool = "select";
-			}
+			void ReturnToSelect() override;
 			void DeselectCells(const std::vector<IntVector3>& cells) override;
 			void CopySelection() override;
 			bool CutSelection() override;
@@ -277,7 +284,7 @@ namespace spades {
 			                    const Vector4& color) override;
 			bool MirrorEnabled(int axis) const override;
 			void SetMirrorEnabled(int axis, bool on) override;
-			Vector3 MirrorPlane() const override { return edit.mirror.plane; }
+			Vector3 MirrorPlane() const override { return mirror.plane; }
 			void SetMirrorPlane(const Vector3& plane) override;
 			void PreviewMirrorPlane(const Vector3& plane) override;
 			void ResetMirrorPlane() override;
@@ -322,7 +329,6 @@ namespace spades {
 			void UndoApplyOrigin(const Vector3& origin) override;
 			EditState UndoSnapshotState() const override { return edit; }
 			void UndoRestoreState(const EditState& state) override { edit = state; }
-			void UndoReplayed() override {}
 
 			bool InBounds(int x, int y, int z) const;
 			// Inside the volume and editable: the only voxels edits touch.
@@ -332,24 +338,10 @@ namespace spades {
 			// selection only ever holds solid voxels.
 			void WriteVoxel(int x, int y, int z, bool solid, std::uint32_t color);
 
-			// --- Mode (Blender-style) -----------------------------------------
-			// Voxels are only edited in Edit mode, the only one so far: Object
-			// and Animation arrive with .2kv6 scenes, and a mode the document
-			// cannot use is not shown.
-			enum class EditorMode { Object, Edit, Animation };
-			EditorMode currentMode = EditorMode::Edit;
-			static bool ModeSupported(EditorMode mode) { return mode == EditorMode::Edit; }
-			struct ModeInfo {
-				EditorMode mode;
-				const char* id;
-				const char* label;
-			};
-			static const std::vector<ModeInfo>& Modes();
-
 			// --- Tools --------------------------------------------------------
 			std::vector<VoxelToolSlot> tools;
 			int activeTool = 0;
-			VoxelTool* ActiveTool(); // active tool in Edit mode, else null
+			VoxelTool* ActiveTool(); // null for none
 			int ToolIndex(const std::string& id) const;
 			// The active tool's option `id` if it is of `type`, else null: where a
 			// click on the option bar lands.
@@ -363,18 +355,31 @@ namespace spades {
 			int BarToolIndex() const;
 			/** Wires `bar`'s clicks to the tool `indexOf` names when they land. */
 			void WireBar(OptionBar& bar, std::function<int()> indexOf);
-			/** The colour the picker and the swatch show and set: the brush's,
-			 *  unless the active tool has one of its own for them. */
-			std::uint32_t& PickerColor();
+			/** What a press of a mouse button may land on, topmost first (see
+			 *  InputLayers.h); built once, by BuildPointerLayers. */
+			std::vector<PointerLayer> pointerLayers;
+			void BuildPointerLayers();
+			/** The colour the picker and the swatch show: the active tool's
+			 *  own for them where it has one (a ToolOption of type Color),
+			 *  else the brush's. */
+			std::uint32_t PickedColor();
+			/** Sets the active tool's own colour for the picker; false when it
+			 *  has none, and the colour is the brush's to take. */
+			bool SetToolColor(std::uint32_t color);
+			const ToolOption* ToolColorOption();
 			bool BarsEditing() const;
 			void EndBarEdits(bool commit);
 			void SetActiveTool(int index);
-			void SetMode(EditorMode mode);
 			// Deactivates the outgoing tool (where a pending placement lands) and
-			// activates tool `toolIndex` in `mode`.
-			void Activate(int toolIndex, EditorMode mode);
+			// activates tool `toolIndex`.
+			void Activate(int toolIndex);
 			// Keys 1-9 pick the active tool's sub-tools, in bar order.
 			std::string SubToolHotKey(VoxelTool& tool, int index);
+			/** Whether `tool` is registered as another's strip. */
+			bool IsStrip(const VoxelTool& tool) const;
+			/** The tool registered with `role`, or -1: how the editor finds a
+			 *  tool it relies on without naming it. */
+			int ToolWithRole(ToolRole role) const;
 			bool SwitchByHotKey(const std::string& key);
 			// Whether a key already does something (the host's keys, delete), so
 			// it cannot serve as a tool's hot key.
@@ -382,9 +387,11 @@ namespace spades {
 			void WireUI();
 
 			// --- Edit state ---------------------------------------------------
-			// Everything besides the voxels that undo restores: the selection, the
-			// mirror setup and the pending voxels.
+			// Everything besides the voxels that undo restores: the selection and
+			// the pending voxels.
 			EditState edit;
+			// Which axes mirror edits, and across what (see MirrorSetup).
+			MirrorSetup mirror;
 			void SelectIfSolid(const IntVector3& v);
 			void SelectBox(const IntVector3& lo, const IntVector3& hi);
 
@@ -433,10 +440,12 @@ namespace spades {
 			int EraseSelection(const std::string& label);
 			void StartPlacement(std::vector<ClipVoxel> voxels, const std::string& label,
 			                    const IntVector3& anchor);
-			bool ActivateTransformTool();
+			bool ActivatePlacementTool();
 
 			int documentCommandDepth = 0;
 			void NotifyDocumentChanged();
+			// Undoes (`forward` false) or redoes a step and reports it.
+			void StepHistory(bool forward);
 			void HistoryReplayed();
 
 			// --- Cavity --------------------------------------------------------
@@ -633,7 +642,9 @@ namespace spades {
 			void DrawToolbar(float sw);
 			void DrawOptionBar(float sw);
 			void DrawContextStrip(float sw);
-			std::vector<OptionBar::SubToolButton> SubToolButtons(VoxelTool& tool);
+			/** The key shown on `tool`'s sub-tool `index`'s button: none where
+			 *  the editor has taken the key for something else. */
+			std::string ShownSubToolKey(VoxelTool& tool, int index);
 			/** The tool whose sub-tools the strip offers now: the strip of the
 			 *  active tool, or the active tool itself when it is one, as long
 			 *  as it has anything to work on. Null for no strip. */

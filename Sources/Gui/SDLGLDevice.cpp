@@ -277,7 +277,15 @@ namespace spades {
 			// glFinish();
 			CheckErrorAlways();
 			SDL_GL_SwapWindow(window);
+
+			// The window can change size while the game runs (alt+enter switching to a
+			// fullscreen mode of another size, a move to a display of another density).
+			// The renderer reads the new size after the swap and rebuilds its
+			// framebuffers for it.
+			const int oldW = w, oldH = h;
 			UpdateScreenSize();
+			if (w != oldW || h != oldH)
+				SPLog("Framebuffer size changed from %dx%d to %dx%d pixels", oldW, oldH, w, h);
 #if 0
 			Uint32 t = SDL_GetTicks();
 			if(lastFrame == 0) t = lastFrame - 30;

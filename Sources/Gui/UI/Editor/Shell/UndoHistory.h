@@ -23,6 +23,7 @@
 #include <cstddef>
 #include <deque>
 #include <exception>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <utility>
@@ -75,16 +76,18 @@ namespace spades {
 				// Read / replace everything besides the document that a step restores.
 				virtual State UndoSnapshotState() const = 0;
 				virtual void UndoRestoreState(const State& state) = 0;
-				// Called once after a step has been applied, to refresh derived state
-				// (the render model, etc.).
-				virtual void UndoReplayed() = 0;
 			};
 
 			/**
 			 * How much history is kept. Past either cap the oldest steps go; the
 			 * most recent step is always kept, even if it alone exceeds `bytes`.
-			 * The memory cap keeps neither big edits nor the state kept per step
-			 * from growing the history without bound.
+			 *
+			 * `steps` counts the steps that change the document: those that only
+			 * change the rest of the state (a selection) do not use it up, so
+			 * selecting back and forth never pushes the edits themselves out of
+			 * reach. Every step costs memory, those too, so `bytes` bounds them
+			 * all, and keeps neither big edits nor the state kept per step from
+			 * growing the history without bound.
 			 */
 			struct Limits {
 				std::size_t steps = 256;
@@ -93,6 +96,15 @@ namespace spades {
 
 			explicit UndoHistory(Sink& sink, Limits limits = Limits())
 			    : sink(sink), limits(limits) {}
+
+			/**
+			 * Told when the history is thrown away because it can no longer be
+			 * trusted (a step failed to record or to replay), with why in a
+			 * short phrase: for the editor to show, as undo falling silent
+			 * would otherwise go unexplained. A deliberate Clear() -- a new
+			 * document -- is not reported.
+			 */
+			std::function<void(const std::string& why)> OnDiscarded;
 
 			// --- recording ----------------------------------------------------
 
@@ -127,10 +139,20 @@ namespace spades {
 			}
 			void EndAction() { action = 0; }
 
-			/** Appends a change of the document to the step open; ignored outside one. */
+			/**
+			 * Appends a change of the document to the step open. There must be
+			 * one: a change made outside every step is in the document but not
+			 * in the history, and every step replayed after it would meet a
+			 * document other than the one it was recorded against. Such a change
+			 * is a mistake of the caller's, asserted in a debug build; in any
+			 * other the history, which can no longer be trusted, starts afresh.
+			 */
 			void Append(Record record) {
-				if (depth == 0)
-					return; // only recorded inside a step
+				SPAssert(depth > 0);
+				if (depth == 0) {
+					Discard("a change was made outside an undo step", "");
+					return;
+				}
 				pending.records.push_back(std::move(record));
 			}
 
@@ -140,33 +162,52 @@ namespace spades {
 			std::string UndoLabel() const { return undoGroups.empty() ? "" : undoGroups.back().label; }
 			std::string RedoLabel() const { return redoGroups.empty() ? "" : redoGroups.back().label; }
 
-			bool Undo() { // false if there was nothing to undo
+			/**
+			 * Undoes the last step; false if there was nothing to undo.
+			 *
+			 * A step that fails part way through its replay leaves the document
+			 * matching neither end of it, and no other step can be replayed
+			 * against it: the history is cleared, and what failed rethrown for
+			 * the caller to report.
+			 */
+			bool Undo() {
 				if (depth != 0 || undoGroups.empty())
 					return false;
 				action = 0; // nothing done after this merges into what came before
-				Group g = std::move(undoGroups.back());
-				undoGroups.pop_back();
-				for (auto it = g.records.rbegin(); it != g.records.rend(); ++it)
-					sink.UndoApply(*it, false);
-				sink.UndoRestoreState(g.before);
-				sink.UndoReplayed();
+				Group& g = undoGroups.back();
+				try {
+					for (auto it = g.records.rbegin(); it != g.records.rend(); ++it)
+						sink.UndoApply(*it, false);
+					sink.UndoRestoreState(g.before);
+				} catch (...) {
+					Discard("undoing failed part way", g.label);
+					throw;
+				}
 				documentId = g.documentBefore;
+				documentSteps -= g.records.empty() ? 0 : 1;
 				redoGroups.push_back(std::move(g));
+				undoGroups.pop_back();
 				return true;
 			}
 
+			/** Redoes the last step undone; as Undo. */
 			bool Redo() {
 				if (depth != 0 || redoGroups.empty())
 					return false;
 				action = 0;
-				Group g = std::move(redoGroups.back());
-				redoGroups.pop_back();
-				for (const Record& r : g.records)
-					sink.UndoApply(r, true);
-				sink.UndoRestoreState(g.after);
-				sink.UndoReplayed();
+				Group& g = redoGroups.back();
+				try {
+					for (const Record& r : g.records)
+						sink.UndoApply(r, true);
+					sink.UndoRestoreState(g.after);
+				} catch (...) {
+					Discard("redoing failed part way", g.label);
+					throw;
+				}
 				documentId = g.documentAfter;
+				documentSteps += g.records.empty() ? 0 : 1;
 				undoGroups.push_back(std::move(g));
+				redoGroups.pop_back();
 				return true;
 			}
 
@@ -176,6 +217,7 @@ namespace spades {
 				pending = Group();
 				depth = 0;
 				action = 0;
+				documentSteps = 0;
 				// Ids are never reused: the document kept its unrecorded changes (when
 				// a step could not be recorded), so it must not match an id it was
 				// saved at.
@@ -226,12 +268,10 @@ namespace spades {
 					else
 						pending = Group();
 				} catch (const std::exception& ex) {
-					SPLog("Undo history cleared: could not record '%s': %s",
-					      pending.label.c_str(), ex.what());
-					Clear();
+					SPLog("Recording '%s' failed: %s", pending.label.c_str(), ex.what());
+					Discard("an edit could not be recorded", pending.label);
 				} catch (...) {
-					SPLog("Undo history cleared: could not record '%s'", pending.label.c_str());
-					Clear();
+					Discard("an edit could not be recorded", pending.label);
 				}
 			}
 
@@ -252,6 +292,7 @@ namespace spades {
 					// Later in the same user action: extend its step, which keeps the
 					// label and the "before" state of the action's first edit.
 					Group& step = undoGroups.back();
+					const bool counted = !step.records.empty();
 					totalBytes -= step.bytes;
 					step.records.insert(step.records.end(),
 					                    std::make_move_iterator(pending.records.begin()),
@@ -259,14 +300,18 @@ namespace spades {
 					step.after = std::move(pending.after);
 					step.documentAfter = pending.documentAfter;
 					// An action that put everything back (select, then deselect)
-					// leaves nothing to undo, so it leaves no step either.
+					// leaves nothing to undo, so it leaves no step either. Records
+					// are only ever added to it, so an empty one was never counted.
 					if (step.records.empty() && !(step.before != step.after)) {
 						undoGroups.pop_back();
 					} else {
+						if (!counted && !step.records.empty())
+							documentSteps++;
 						step.bytes = BytesOf(step);
 						totalBytes += step.bytes;
 					}
 				} else {
+					documentSteps += pending.records.empty() ? 0 : 1;
 					pending.bytes = BytesOf(pending);
 					totalBytes += pending.bytes;
 					undoGroups.push_back(std::move(pending));
@@ -274,19 +319,44 @@ namespace spades {
 				pending = Group();
 
 				// Evict the oldest history past either cap, but never the last step.
-				while ((undoGroups.size() > limits.steps || totalBytes > limits.bytes) &&
+				while ((documentSteps > limits.steps || totalBytes > limits.bytes) &&
 				       undoGroups.size() > 1) {
+					documentSteps -= undoGroups.front().records.empty() ? 0 : 1;
 					totalBytes -= undoGroups.front().bytes;
 					undoGroups.pop_front();
 				}
 			}
 
-			// Approximate memory a group adds: its records, plus whatever of its
-			// after state it does not share with its before state. The before state
-			// is the after state of the step below it, which counts it already;
-			// only the oldest step's before state goes uncounted.
+			/**
+			 * Clears the history because it can no longer be trusted, and says
+			 * so: in the log, and through OnDiscarded where the host set it.
+			 * It never throws -- it runs where memory may be short and an
+			 * exception may be unwinding -- so a notice that cannot be
+			 * delivered is dropped, and `label`, which may live in what Clear
+			 * resets, is read before it.
+			 */
+			void Discard(const char* why, const std::string& label) noexcept {
+				try {
+					if (label.empty())
+						SPLog("Undo history cleared: %s", why);
+					else
+						SPLog("Undo history cleared: %s ('%s')", why, label.c_str());
+					if (OnDiscarded)
+						OnDiscarded(label.empty() ? std::string(why)
+						                          : std::string(why) + " (" + label + ")");
+				} catch (...) {
+				}
+				Clear();
+			}
+
+			// The memory a group adds: itself, its label and its records as
+			// allocated, plus whatever of its after state it does not share with
+			// its before state. The before state is the after state of the step
+			// below it, which counts it already; only the oldest step's before
+			// state goes uncounted.
 			static std::size_t BytesOf(const Group& g) {
-				return g.records.size() * sizeof(Record) + g.after.UnsharedBytes(g.before);
+				return sizeof(Group) + g.label.capacity() + g.records.capacity() * sizeof(Record) +
+				       g.after.UnsharedBytes(g.before);
 			}
 
 			Sink& sink;
@@ -298,6 +368,9 @@ namespace spades {
 			unsigned action = 0, nextAction = 0;
 			long documentId = 0, nextDocumentId = 0;
 			std::size_t totalBytes = 0; // BytesOf every group held, undo + redo
+			// Of undoGroups, those that change the document: what limits.steps
+			// caps, kept as the groups come and go rather than recounted.
+			std::size_t documentSteps = 0;
 		};
 	} // namespace gui
 } // namespace spades
