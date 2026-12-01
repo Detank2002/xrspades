@@ -218,7 +218,6 @@ namespace spades {
 			 * centre, a jitted dark red sprite flung a random way,
 			 * the game's own gore particle look. */
 			void SpawnBlood(GameMap& map);
-			/** The whole of one ball: the pieces it hangs on, its
 			/** The hurt its own gush: `drop` health lost in one word
 			 *  of the wire, said at once in blood, the more the
 			 *  harder the hit. */
@@ -227,6 +226,7 @@ namespace spades {
 			 *  fury: retrigged from Update, for the audio device has
 			 *  no word for a loop. */
 			void UpdateAmbient(float dt);
+			/** The whole of one ball: the pieces it hangs on, its
 			 * health, and - the first word it ever gets - its seat. */
 			void ApplyFull(const ServerBoss &b);
 			/** The ball between the wholes: the eased-to centre, the
