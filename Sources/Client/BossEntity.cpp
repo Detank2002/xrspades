@@ -59,7 +59,8 @@ DEFINE_SPADES_SETTING(cg_bossBloodRate, "80"); // drops per second it rolls
 DEFINE_SPADES_SETTING(cg_bossHurtBlood, "1"); // 1 = the hits gush at the ball
 DEFINE_SPADES_SETTING(cg_bossHurtBloodPerHp, "0.25"); // drops per point of hurt
 DEFINE_SPADES_SETTING(cg_bossAmbient, "1"); // 1 = the ball hums its own loops
-DEFINE_SPADES_SETTING(cg_bossAmbientVolume, "3"); // the loops loudness - gunfire is loud
+DEFINE_SPADES_SETTING(cg_bossAmbientVolume, "6"); // the loops loudness - gunfire is
+                                                 // loud, and the ball speaks over it
 DEFINE_SPADES_SETTING(cg_bossXray, "1"); // 1 = the silhouette shows through walls
 DEFINE_SPADES_SETTING(cg_bossKnockPerHp, "0.1"); // blocks of recoil a point of hurt,
                                                    // the dodge the eye loves - played and kept
@@ -86,11 +87,12 @@ namespace spades {
 	// the ambient loops and the hurt gush, the file's own private words
 	namespace {
 		// the two loops' own lengths, the samples' own word: boss1
-		// walks at 0.96 s, boss2 burns at 1.05 s, fades included. The
-		// files carry their own fades, so each pass swells and ebbs
-		// once - the ball breathes
-		constexpr float kAmbientCalm = 0.96F;
-		constexpr float kAmbientFury = 1.05F;
+		// walks at 0.96 s, boss2 burns at 1.05 s, fades included -
+		// but the next word now comes at HALF the length: the loop
+		// rides two deep, the pass still swelling under the one
+		// just begun, and the ball speaks twice as often
+		constexpr float kAmbientCalm = 0.48F;
+		constexpr float kAmbientFury = 0.525F;
 		// heard across a yard the way a big thing is: farther than the
 		// game's own one block, nearer than the fog
 		constexpr float kAmbientRefDist = 12.0F;
