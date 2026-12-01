@@ -21,7 +21,7 @@ place_range = 8.0
 # Damage of one shot, by turret level. Level 1 is the light SMG,
 # level 2 the MG with its heavier round, level 3 the Minigun: a level
 # buys weight of round or rate of fire, never both at once.
-damage = [2, 4, 2]
+damage = [3, 5, 3]
 
 # Seconds between shots, by turret level. The Minigun alone is fast.
 interval = [0.12, 0.14, 0.066]
@@ -139,18 +139,17 @@ spitter_acid_pool = 1
 tank_first_wave = 3
 tank_grow_wave = 3
 tank_grow_every = 1
-tank_keeps = 10
+tank_keeps = 20
 tank_bounty = 40
 
 # The Healer, the purple one. Follows the pack, never leads, and
-# mends the hurt walkers within healer_reach blocks. Holds its own
-# waves until healer_with_tank_wave, then walks beside the tank.
+# mends the hurt walkers within healer_reach blocks. Never a
+# column's head: it stands for a grunt that leads no group.
 healer_first_wave = 5
 healer_grow_wave = 1
 healer_grow_every = 1
 healer_grows_to = 0
 healer_bounty = 15
-healer_with_tank_wave = 10
 
 # Heal reach, in blocks.
 healer_reach = 20.0

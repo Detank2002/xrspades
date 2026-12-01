@@ -1691,7 +1691,10 @@ void Horde::scout() {
 void Horde::place_wave(double now) {
     if (!scouted_) scout();   // the reading only moves with the field
     if (cfg_.spawn_named) draw_lot();
-    const int n = cfg_.wave_zombies(wave_);
+    // A wave that stands balls stands no walkers of its own: the
+    // tranche is the balls' alone, and the host births them at the
+    // fronts' own doors.
+    const int n = ball_now_ > 0 ? 0 : cfg_.wave_zombies(wave_);
     const int nc = cfg_.wave_points(wave_);
     // The fronts the wave stands on: on a named pool the drawn lot
     // (draw_lot), elsewhere the first of the ranked ways, anchored.
@@ -1812,6 +1815,10 @@ void Horde::place_wave(double now) {
         fill_site(s);
     };
     pending_.clear();
+    // The first tread a front stands is its leader's, the one whose road
+    // the whole column holds - said on the tread itself, so the host can
+    // keep the head a walker's and give a special a heel instead.
+    bool front_lead[Config::kSpawnSites] = {};
     for (int i = 0; i < n && ranks > 0; ++i) {
         const int corner = cfg_.spawn_named ? lot_corner_[i % ranks]
                                             : rank_corner_[i % ranks];
@@ -1826,6 +1833,8 @@ void Horde::place_wave(double now) {
         if (i > 0 && nm > 1) mi = 1 + static_cast<size_t>((i - 1) % (static_cast<int>(nm) - 1));
         SpawnAt a{s.mx[mi], s.my[mi], s.mz[mi],
                   now + i * cfg_.spawn_interval, corner};
+        a.lead = !front_lead[corner];
+        front_lead[corner] = true;
         pending_.push_back(a);
     }
     std::sort(pending_.begin(), pending_.end(),
@@ -1836,6 +1845,10 @@ void Horde::place_wave(double now) {
 void Horde::begin_wave(double now) {
     wave_ += 1;
     phase_ = Phase::Wave;
+    // The host's word of balls, taken by the birth: the wave stands
+    // what was said while it was unborn, and the word is spent.
+    ball_now_ = ball_next_;
+    ball_next_ = 0;
     // The net loads at birth: one generous clock the wave may not
     // outlive, none at all when the net is off.
     net_fired_ = false;

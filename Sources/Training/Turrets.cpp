@@ -1,5 +1,7 @@
 #include "Turrets.h"
 
+#include "Bosses.h"
+
 #include <algorithm>
 
 namespace host {
@@ -258,6 +260,34 @@ void Turrets::turret_tick() {
                 for (auto& o : w.players)
                     if (o && o->peer && !o->loading && o->ext_turrets && o->playing())
                         w.send(*o, bw);
+            }
+        } else if (w.bosses && !w.bosses->empty()) {
+            // No walker in range: the ball is a target the works turn
+            // to all the same. The scan's clock stands down (it owns the
+            // walkers alone), the fire keeps its own cadence, and the
+            // shot says itself the same word the walker's does.
+            const Vec3 muzzle = turret_muzzle(t);
+            for (const boss::Boss& b : w.bosses->world.bosses) {
+                if (!b.alive) continue;
+                const float dx = b.pos.x - muzzle.x;
+                const float dy = b.pos.y - muzzle.y;
+                const float dz = b.pos.z - muzzle.z;
+                const float d2 = dx * dx + dy * dy + dz * dz;
+                if (d2 > turret_cfg.range * turret_cfg.range) continue;
+                if (w.world_time < t.next_fire) break;
+                if (!turret_sight(muzzle, b.pos)) continue;
+                t.yaw_pack = turret_yaw_pack(dx, dy);
+                t.pitch_pack = turret_pitch_pack(dx, dy, dz);
+                t.next_fire =
+                    w.world_time + turret_cfg.interval[static_cast<size_t>(t.level) - 1];
+                w.bosses->world.hurt(b.id, turret_cfg.damage[static_cast<size_t>(t.level) - 1],
+                                     w.world_time, &muzzle);
+                ByteWriter bw;
+                proto::write_turret_shot(bw, t.id);
+                for (auto& o : w.players)
+                    if (o && o->peer && !o->loading && o->ext_turrets && o->playing())
+                        w.send(*o, bw);
+                break;
             }
         }
         ++i;

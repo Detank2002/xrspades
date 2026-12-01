@@ -26,6 +26,7 @@
 #include "SmokeSpriteEntity.h"
 #include "GameMap.h"
 #include "World.h"
+#include "BossEntity.h"
 #include "IAudioDevice.h"
 #include "IAudioChunk.h"
 #include <Core/Settings.h>
@@ -223,6 +224,20 @@ namespace spades {
 				if (res.startSolid) {
 					// inside a solid voxel: never tunnel through
 					SpawnExplosionAt(position);
+					return false;
+				}
+			}
+
+			// --- ball collision: the boss ball's own hide, the same
+			//     word the server's rocket flight reads (the burst
+			//     is booked on the skin there); without it the local
+			//     round would fly through the ball and burst behind
+			//     while the server's burst already spoke
+			{
+				Vector3 skin;
+				if (BossEntity::SegmentMeetsBoss(prevPos, position,
+				                                 skin)) {
+					SpawnExplosionAt(skin);
 					return false;
 				}
 			}

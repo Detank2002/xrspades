@@ -1,6 +1,7 @@
 #include "Server.h"
 #include "ServerWorld.h"
 
+#include "Bosses.h"
 #include "Economy.h"
 #include "Grenade.h"
 #include "Horde.h"
@@ -1161,6 +1162,8 @@ struct Server::Impl final : public World {
         shop = &features.add<feature::Shop>(*this);
         waves = &features.add<feature::Waves>(*this);
         zombies = &features.add<feature::Zombies>(*this);
+        // The ball last: its beat follows the horde's and the guns'.
+        bosses = &features.add<feature::Bosses>(*this);
         // The host's own word for the guns' tables, when it wrote one:
         // towerdefense.toml in the directory the server runs in, seen
         // again at every start of a tower defense world.
@@ -1485,21 +1488,34 @@ struct Server::Impl final : public World {
             if (zombies) zombies->acid_explode(g);
             return;
         }
+        // The fury's thrown head: a quarter of a grenade's burst on the
+        // people, not a block bitten, and no hand owns it.
+        if (g.head) {
+            if (bosses) bosses->head_burst(g.pos);
+            return;
+        }
+        if (g.owner < 0) return;
         Player* owner = players[g.owner].get();
         if (!owner || !owner->named || owner->team != g.team || owner->spectator()) return;
         const Vec3& pos = g.pos;
         if (pos.x < 0 || pos.x > 512 || pos.y < 0 || pos.y > 512 || pos.z < 0 || pos.z > 63) return;
         // The rocket's burst pays one and a half times the grenade's:
-        // the hurt on the people and the bite in the blocks both.
+        // the hurt on the people and the bite in the blocks both. Its
+        // reach, though, is the grenade's own halved: the 1.5 hurt lands
+        // inside a 12-block box, not the 24 that let a rocket fired
+        // thirty blocks off reach back and eat its own thrower.
         const float scale = g.rocket ? 1.5f : 1.0f;
+        const float reach_scale = g.rocket ? 0.5f : 1.0f;
         for (auto& pp : players) {
             if (!pp || !pp->alive) continue;
             if (pp.get() != owner && pp->team == owner->team) continue;
             const float dmg = nade::blast_damage(&phys_map, pos, pp->body.pos,
-                                                 scale);
+                                                 scale, reach_scale);
             if (static_cast<int>(dmg) <= 0) continue;
             set_hp(*pp, pp->hp - static_cast<int>(dmg), owner, kGrenadeKill, &pos);
         }
+        // The ball pays its share of the burst like any walker.
+        if (bosses) bosses->blast(pos, scale, reach_scale, owner);
         const int x = static_cast<int>(std::floor(pos.x));
         const int y = static_cast<int>(std::floor(pos.y));
         const int z = static_cast<int>(std::floor(pos.z));
@@ -1728,6 +1744,9 @@ struct Server::Impl final : public World {
                 p.ext_piemenu = shop &&
                                 m.offers(proto::Extension::PieMenu);
                 if (p.ext_piemenu && shop) shop->send_pie_menu(p);
+                // The boss ball rides the smoke whatever its version: a
+                // client that claimed it is owed the whole of it now.
+                if (p.ext_smoke && bosses) bosses->send_full_to(p);
             } break;
             case PacketId::Flashlight: on_flashlight(p, br); break;
             case PacketId::Teamplay: on_teamplay(p, br); break;
@@ -1998,6 +2017,11 @@ struct Server::Impl final : public World {
         Vec3 pos = br.read_vec();
         Vec3 vel = br.read_vec();
         if (!std::isfinite(fuse) || !finite3(pos) || !finite3(vel)) return;
+        // The ball's hide stands in every flight this throw may take: a
+        // grenade bounces off it and a rocket bursts on its skin. The
+        // list is the balls' standing at the release.
+        const std::vector<nade::Ball> balls =
+            bosses ? bosses->balls() : std::vector<nade::Ball>{};
         // A fuse below zero is the wire's word for the RPG's rocket:
         // the client dressed as the rocket launcher sends it on the
         // release of its trigger, the direction in the velocity. The
@@ -2015,7 +2039,7 @@ struct Server::Impl final : public World {
                                        + vel.z * vel.z);
             if (len < 0.01f) return;
             const Vec3 dir{vel.x / len, vel.y / len, vel.z / len};
-            const nade::RocketImpact at = nade::rocket_impact(&phys_map, pos, dir);
+            const nade::RocketImpact at = nade::rocket_impact(&phys_map, pos, dir, &balls);
             grenades.push_back(Grenade{p.id, p.team, at.pos,
                                        world_time + at.t, false, true});
             ByteWriter bw;
@@ -2041,7 +2065,7 @@ struct Server::Impl final : public World {
         // simulates. The map may change under it in three seconds; pyspades'
         // moving object would see that and this does not, which costs a
         // grenade landing on a block somebody dug out mid-flight.
-        const nade::Impact at = nade::simulate(&phys_map, pos, vel, std::max(fuse, 0.0f));
+        const nade::Impact at = nade::simulate(&phys_map, pos, vel, std::max(fuse, 0.0f), &balls);
         grenades.push_back(Grenade{p.id, p.team, at.pos, world_time + std::max(fuse, 0.0f)});
         ByteWriter bw;
         bw.write_u8(static_cast<uint8_t>(PacketId::GrenadePacket));
@@ -2294,7 +2318,7 @@ struct Server::Impl final : public World {
                 map_advance_command(p);
             } else if (tower_defense_mode())
                 system_chat("Commands here: /clearwave, /dosh, /kill, "
-                            "/turret, /core, /money, /va, /brute, /buy",
+                            "/boss, /turret, /core, /money, /va, /brute, /buy",
                             p.id);
             else system_chat(aim_mode() ? "Commands here: /restart, /kill"
                                         : "Commands here: /kill", p.id);

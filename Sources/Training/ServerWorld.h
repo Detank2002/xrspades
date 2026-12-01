@@ -616,6 +616,9 @@ struct Player {
     // belonged to (a shotgun's pellets arrive together).
     double last_restock = -1e9;
     double last_hit_at = -1e9;
+    // The boss's own shot clock: the eye's ray last paid the ball's
+    // hide at this time, held to the gun's own cadence.
+    double boss_hit_at = -1e9;
     bool head_this_shot = false;
     // Tutorial: the steps done (bits of training::Step) and the one pinged.
     int steps_done = 0;
@@ -762,7 +765,7 @@ struct TurretTuning {
     float range = 48.0f;
     double scan = 0.25;
     float place_range = 8.0f;
-    int damage[kTurretLevels] = {2, 5, 5};
+    int damage[kTurretLevels] = {3, 6, 6};
     double interval[kTurretLevels] = {0.17, 0.17, 0.066};
 };
 
@@ -850,6 +853,9 @@ struct Grenade {
     double explode_at;
     bool acid = false;   // the breath of a Spitter: a pool, not a crater
     bool rocket = false;   // the RPG's round: a burst 1.5x the grenade's
+    bool boss = false;   // the ball's own bolt: acid, and the ball owes it
+    bool head = false;   // the fury's own throw: a boomer's head, a burst
+                         // a quarter of a grenade's, on the people alone
 };
 
 // One price the store's host changed from the default, by the item's
@@ -865,6 +871,7 @@ class Turrets;
 class Shop;
 class Waves;
 class Zombies;
+class Bosses;
 }
 
 // What the server shares with its features: the state more than one of
@@ -882,6 +889,7 @@ struct World : feature::Host {
     feature::Shop* shop = nullptr;
     feature::Waves* waves = nullptr;
     feature::Zombies* zombies = nullptr;
+    feature::Bosses* bosses = nullptr;
 
     HostConfig cfg;
     std::vector<Grenade> grenades;
@@ -926,13 +934,12 @@ struct World : feature::Host {
     // own model stands.
     SpecialTuning specials[kSpecialCount] = {
         {"Spitter", 65, 5, 3, 0, 0, 0, 0, 0, 4, 1, 0, 100},
-        {"Tank", 69, 10, 3, 0, 0, 0, 0, 0, 3, 1, 0, 10},
+        {"Tank", 69, 10, 3, 0, 0, 0, 0, 0, 3, 1, 0, 20},
         {"Healer", 67, 8, 10, 0, 0, 0, 0, 0, 10, 3, 0, 100},
         {"Leaper", 66, 6, 7, 40, 4, 10, 3, 0, 0, 0, 0, 100},
         {"Breaker", 68, 7, 8, 60, 0, 0, 0, 0, 0, 0, 0, 100},
         {"Boomer", 70, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
     };
-    int healer_tank_together = 20;  // both bullies stand from this wave on
 
     static void write_color(ByteWriter& bw, uint32_t rgb) {
         bw.write_u8(static_cast<uint8_t>(rgb));

@@ -95,10 +95,53 @@ bool can_see(const SolidMap* map, const Vec3& a, const Vec3& b) {
     return true;
 }
 
+// The ball's own hide, stood in a flight's way: the first skin the
+// segment from `from` to `to` crosses, said as how far along the
+// segment it was met (0..1), or -1 when no ball stands there. Which
+// ball it was is put in `out` when asked, for a bounce wants the
+// skin's normal. A start already inside a ball meets it at 0 - the
+// same reading the client's own boss gives its rounds
+// (BossEntity::SegmentMeetsBoss).
+float ball_hit(const std::vector<Ball>* balls, const Vec3& from,
+               const Vec3& to, const Ball** out = nullptr) {
+    if (out) *out = nullptr;
+    if (!balls || balls->empty()) return -1.0f;
+    const float dx = to.x - from.x, dy = to.y - from.y,
+                dz = to.z - from.z;
+    const float len2 = dx * dx + dy * dy + dz * dz;
+    float best = -1.0f;
+    const Ball* best_ball = nullptr;
+    for (const Ball& b : *balls) {
+        const float ox = b.pos.x - from.x, oy = b.pos.y - from.y,
+                    oz = b.pos.z - from.z;
+        const float oc2 = ox * ox + oy * oy + oz * oz;
+        float t;
+        if (oc2 <= b.r * b.r) {
+            t = 0.0f;   // the start is already inside this one
+        } else {
+            if (len2 < 1e-12f) continue;
+            const float proj = ox * dx + oy * dy + oz * dz;
+            if (proj <= 0.0f) continue;   // the centre behind the start
+            const float miss2 = oc2 - proj * proj / len2;
+            const float disc = b.r * b.r - miss2;
+            if (disc < 0.0f) continue;    // the line passes it by
+            t = (proj - std::sqrt(disc * len2)) / len2;
+            if (t > 1.0f) continue;       // met past the segment's end
+        }
+        if (best_ball == nullptr || t < best) {
+            best = t;
+            best_ball = &b;
+        }
+    }
+    if (best_ball == nullptr) return -1.0f;
+    if (out) *out = best_ball;
+    return best;
+}
+
 }  // namespace
 
 float blast_damage(const SolidMap* map, const Vec3& blast, const Vec3& who,
-                   float scale) {
+                   float scale, float radius_scale) {
     const float dx = who.x - blast.x;
     const float dy = who.y - blast.y;
     const float dz = who.z - blast.z;
@@ -106,7 +149,7 @@ float blast_damage(const SolidMap* map, const Vec3& blast, const Vec3& who,
     // is a box and not a sphere, so a man 15 blocks along each of the three
     // axes - 26 away in a straight line - still takes damage, and one 16
     // blocks along a single axis takes none.
-    const float cutoff = kBlastCutoff * scale;
+    const float cutoff = kBlastCutoff * scale * radius_scale;
     if (std::fabs(dx) >= cutoff) return 0.0f;
     if (std::fabs(dy) >= cutoff) return 0.0f;
     if (std::fabs(dz) >= cutoff) return 0.0f;
@@ -120,7 +163,8 @@ float blast_damage(const SolidMap* map, const Vec3& blast, const Vec3& who,
     return kBlastK * scale / v;
 }
 
-Impact simulate(const SolidMap* map, const Vec3& from, const Vec3& vel, float fuse) {
+Impact simulate(const SolidMap* map, const Vec3& from, const Vec3& vel, float fuse,
+                const std::vector<Ball>* balls) {
     Impact out;
     out.pos = from;
     Vec3 p = from;
@@ -139,6 +183,40 @@ Impact simulate(const SolidMap* map, const Vec3& from, const Vec3& vel, float fu
         p.x += v.x * f;
         p.y += v.y * f;
         p.z += v.z * f;
+
+        // The ball's own hide first, read before the map - the same
+        // order the client's own word reads it. A skin in the way is
+        // the map's own physics turned about the skin's normal: the
+        // move undone, the whole velocity turned round, then every
+        // component damped, the same two thirds the map's own
+        // contact takes.
+        const Ball* met = nullptr;
+        const float tb = ball_hit(balls, fpos, p, &met);
+        if (tb >= 0.0f) {
+            const float hx = fpos.x + (p.x - fpos.x) * tb;
+            const float hy = fpos.y + (p.y - fpos.y) * tb;
+            const float hz = fpos.z + (p.z - fpos.z) * tb;
+            float nx = hx - met->pos.x, ny = hy - met->pos.y,
+                  nz = hz - met->pos.z;
+            const float nl = std::sqrt(nx * nx + ny * ny + nz * nz);
+            if (nl > 1e-6f) {
+                nx /= nl; ny /= nl; nz /= nl;
+            } else {
+                nx = 0.0f; ny = 0.0f; nz = -1.0f;  // dead centre: up
+            }
+            const float dot = v.x * nx + v.y * ny + v.z * nz;
+            if (dot < 0.0f) {
+                v.x -= 2.0f * dot * nx;
+                v.y -= 2.0f * dot * ny;
+                v.z -= 2.0f * dot * nz;
+            }
+            p = fpos;
+            v.x *= kBounce;
+            v.y *= kBounce;
+            v.z *= kBounce;
+            ++out.bounces;
+            continue;
+        }
 
         const int lx = ifloor(p.x), ly = ifloor(p.y), lz = ifloor(p.z);
         if (!clipworld(map, lx, ly, lz)) continue;
@@ -170,7 +248,8 @@ Impact simulate(const SolidMap* map, const Vec3& from, const Vec3& vel, float fu
     return out;
 }
 
-RocketImpact rocket_impact(const SolidMap* map, const Vec3& from, const Vec3& dir) {
+RocketImpact rocket_impact(const SolidMap* map, const Vec3& from, const Vec3& dir,
+                           const std::vector<Ball>* balls) {
     RocketImpact out;
     out.pos = from;
 
@@ -198,6 +277,20 @@ RocketImpact rocket_impact(const SolidMap* map, const Vec3& from, const Vec3& di
         p.y += v.y * f;
         p.z += v.z * f;
         traveled += kRocketSpeed * kTickDt;
+
+        // The ball's hide, read before the map, tick by tick - a
+        // wall met sooner keeps its word by the flight's own order.
+        // The burst is booked on the skin itself, the same word the
+        // client's own round speaks (RocketEntity reads the same
+        // spheres off the wire).
+        const float tb = ball_hit(balls, fpos, p);
+        if (tb >= 0.0f) {
+            out.pos = Vec3{fpos.x + (p.x - fpos.x) * tb,
+                           fpos.y + (p.y - fpos.y) * tb,
+                           fpos.z + (p.z - fpos.z) * tb};
+            out.t = t;
+            return out;
+        }
 
         if (!clipworld(map, ifloor(p.x), ifloor(p.y), ifloor(p.z))) {
             // a burst of air at the end of the road

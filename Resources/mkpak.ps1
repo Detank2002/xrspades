@@ -71,6 +71,12 @@ Make-Pak -PakName pak006-TowerDefense.pak -SourceSub TowerDefense -RelativePaths
   Maps, Models/Turrets, Sounds/Turrets, Sounds/Weapons/Grenade, `
   Store, WeaponMods, towerdefense.toml
 
+# The boss rides a pak of its own: every file its module asks for
+# stands in the Boss folder, so the ball is carried whole into any
+# mode, owed nothing by the paks around it.
+Make-Pak -PakName pak007-Boss.pak -SourceSub Boss -RelativePaths `
+  License, Models, Sounds
+
 Make-Pak -PakName pak010-BaseSkin.pak -RelativePaths `
   License/Credits-pak010-BaseSkin.md,
   Scripts/Skin, Sounds/Weapons, Models/Weapons

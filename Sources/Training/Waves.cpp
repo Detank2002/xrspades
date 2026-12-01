@@ -1,5 +1,6 @@
 #include "Waves.h"
 
+#include "Bosses.h"
 #include "ObjectiveZone.h"
 
 namespace host {
@@ -319,10 +320,9 @@ void Waves::clear_wave() {
 
 // The specials a wave stands, drawn at its start from the tuning
 // tables: one or more brutes queue here and ride the due treads of
-// the wave, one by one, beside the grunts. The two bullies of the
-// count, the tank and the healer, stand apart on the waves before
-// the wave the tuning names: below it the healer keeps the wave
-// the tank would have walked, and from it on they walk as one.
+// the wave, one by one, beside the grunts. The healer takes no
+// column's head: it stands for a grunt that is no group's leader,
+// so the road keeps its own guide and the healer walks a heel.
 void Waves::plan_specials() {
     special_due.clear();
     const int wave = w.horde->wave();
@@ -372,19 +372,6 @@ void Waves::plan_specials() {
                     want = s.grows_to;
             }
         }
-        // The healer holds the tank's waves: below the wave the
-        // tuning names, whenever the healer keeps a wave the tank
-        // walks none, for its place stands taken.
-        if (k == kHealer && want > 0 &&
-            wave < w.healer_tank_together) {
-            for (size_t i = 0; i < special_due.size();) {
-                if (special_due[i] == kTank)
-                    special_due.erase(
-                        special_due.begin() + static_cast<long>(i));
-                else
-                    ++i;
-            }
-        }
         for (int j = 0; j < want; ++j)
             special_due.push_back(k);
     }
@@ -402,11 +389,20 @@ bool Waves::boomer_wave(int wave) const {
 
 // The wave's announcements, its spawns, and its dead slots given back.
 void Waves::horde_tick() {
-    if (w.horde->phase() != horde::Phase::Wave)
+    if (w.horde->phase() != horde::Phase::Wave) {
         w.horde->set_wave_scale(boomer_wave(w.horde->wave() + 1)
                                   ? w.boomer_wave_scale
                                   : 100);
+        // The unborn wave's own word, said before its birth: a tranche
+        // of ten from the twentieth stands the balls alone - no walker,
+        // no special - and the wave is told so while it waits.
+        w.horde->ball_wave_next(
+            w.bosses ? Bosses::ball_wave_count(w.horde->wave() + 1) : 0);
+    }
     w.horde->tick(w.world_time);
+    // The balls the field still stands, said fresh every tick: the
+    // running wave waits its walkers AND the balls out.
+    w.horde->balls_standing(w.bosses ? w.bosses->standing() : 0);
     // The focus of the hunt: the person the hunters hold nearest most
     // between them - one name for the one field every hunter walks,
     // read fresh every tick. Nobody hunting or nobody living means
@@ -474,9 +470,24 @@ void Waves::horde_tick() {
                         corner_ping_next[k] = 0.0;
                     }
                     route_smoke_next = 0.0;
-                    plan_specials();
+                    // The tranche's own birth: the balls stand in the
+                    // fronts' own doors, and no walker and no special
+                    // rides the wave.
+                    const int balls =
+                        w.bosses ? Bosses::ball_wave_count(w.horde->wave()) : 0;
+                    if (balls > 0) {
+                        w.bosses->spawn_tranche(balls);
+                        // Said at once: the count above was read before
+                        // the tranche stood, and a wave that saw none
+                        // standing on its next tick would clear itself.
+                        w.horde->balls_standing(w.bosses->standing());
+                    } else
+                        plan_specials();
                     char text[96];
-                    if (w.horde->placed() == 0) {
+                    if (balls > 0) {
+                        std::snprintf(text, sizeof text, "Wave %d: %d boss%s coming",
+                                      w.horde->wave(), balls, balls > 1 ? "es" : "");
+                    } else if (w.horde->placed() == 0) {
                         // The walk priced every corner and none of them
                         // stands on it: without a spade there is no way
                         // in, and saying so beats a wave that clears
@@ -586,9 +597,16 @@ void Waves::horde_tick() {
             // this tread itself, the place a grunt was to walk -
             // a walker of the wave either way, and never a wave
             // grown fat by its own specials.
+            // The healer alone waits a heel: on a group's leader's tread
+            // a grunt walks instead, for the road keeps its own guide.
             if (!special_due.empty()) {
-                w.add_zombie(s, special_due.front());
-                special_due.erase(special_due.begin());
+                const int kind = special_due.front();
+                if (kind == kHealer && s.lead) {
+                    w.add_zombie(s);
+                } else {
+                    w.add_zombie(s, kind);
+                    special_due.erase(special_due.begin());
+                }
             } else if (boomer_wave(w.horde->wave())) {
                 // The round is the boomer's own: each tread a
                 // bladder, its dead thinned to its own scale.

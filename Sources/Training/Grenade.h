@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <vector>
 #include "Vec3.h"
 
 class SolidMap;
@@ -126,9 +127,24 @@ constexpr float kRocketRange = 300.0f;
 // 4096/d^2 with the line-of-sight gate, for any two points. `map` may be null,
 // in which case sight is assumed - callers that care pass a map. `scale`
 // stretches both the per-axis cutoff box and the damage constant: the rocket
-// burst pays 1.5, the hand grenade the stock 1.0.
+// burst pays 1.5, the hand grenade the stock 1.0. `radius_scale` shrinks the
+// reach alone, the cutoff box and nothing else - the rocket pays 0.5, so its
+// 1.5 hurt lands within a 12-block box instead of the 24 that fired on the
+// thrower's own toes from thirty blocks away.
 float blast_damage(const SolidMap* map, const Vec3& blast, const Vec3& who,
-                   float scale = 1.0f);
+                   float scale = 1.0f, float radius_scale = 1.0f);
+
+// The boss ball's own hide, offered to every flight this file simulates: a
+// sphere a projectile must not pass through. The caller builds the list from
+// what stands when the projectile is released (the server from its live
+// bosses), and the whole flight is booked against that word - the map may
+// change under a three second fuse too. An absent list (null) is the plain
+// map-only word of before, so every other caller keeps its old behaviour and
+// every future one gets the hide by simply passing its list.
+struct Ball {
+    Vec3 pos;
+    float r = 0.0f;
+};
 
 // Where a grenade thrown with `vel` from `from` actually ends up, simulated
 // one 1/60s tick at a time exactly as move_grenade does it, bounces and all,
@@ -141,7 +157,8 @@ struct Impact {
     float time = 0.0f;   // when the fuse ran out, i.e. the fuse
     int bounces = 0;
 };
-Impact simulate(const SolidMap* map, const Vec3& from, const Vec3& vel, float fuse);
+Impact simulate(const SolidMap* map, const Vec3& from, const Vec3& vel, float fuse,
+                const std::vector<Ball>* balls = nullptr);
 
 // The RPG's rocket: no fuse, no bounce - a straight cruise at
 // kRocketSpeed blocks a second with a light bow to the pull of the
@@ -157,6 +174,7 @@ struct RocketImpact {
     Vec3 pos{};   // where it goes off
     float t = 0.0f;   // when: the time of flight, in seconds
 };
-RocketImpact rocket_impact(const SolidMap* map, const Vec3& from, const Vec3& dir);
+RocketImpact rocket_impact(const SolidMap* map, const Vec3& from, const Vec3& dir,
+                           const std::vector<Ball>* balls = nullptr);
 
 }  // namespace nade

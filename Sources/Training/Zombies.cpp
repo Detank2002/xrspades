@@ -2850,8 +2850,9 @@ void Zombies::load_tuning(const Toml& toml) {
                 spitter.pool = std::min(3, std::max(0, n));
             }
         } else if (key == "healer_with_tank_wave") {
-            // The wave the two bullies of the count may share.
-            w.healer_tank_together = std::max(0, static_cast<int>(value));
+            // Retired: the healer no longer holds the tank's waves, it
+            // stands for a grunt no column leads. Read and left, so an
+            // older file still says nothing wrong.
         } else if (key == "healer_reach") {
             healer_reach = std::max(4.0f, static_cast<float>(value));
         } else if (key == "breaker_stroke") {

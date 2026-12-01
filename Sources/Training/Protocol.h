@@ -303,6 +303,9 @@ void write_set_outfit(ByteWriter& bw, uint8_t player, uint8_t outfit);
 enum class SmokeSub : uint8_t {
     Smoke = 0, Clear = 1, Path = 2, Turret = 3, TurretShot = 4, Core = 5,
     Store = 6
+    // Subs 7, 8 and 9 are the boss module's own (Boss.h carries them with
+    // the ball): this enum knows them not, and a mode that stands no boss
+    // in simply never says them.
 };
 enum class SmokeStyle : uint8_t { Cloud = 0, Column = 1, Ground = 2,
                                   Blast = 3, Spray = 4 };
@@ -356,6 +359,7 @@ void write_turrets(ByteWriter& bw, const std::vector<TurretState>& turrets);
 // The whole packet, id included: one gun's shot, sent the tick its damage
 // lands. Only ids that were in the last Turrets list, ever.
 void write_turret_shot(ByteWriter& bw, uint8_t turret_id);
+
 
 // One placed selected cell of the map and the plane of the column standing
 // on it (as write_turrets carries a gun's lower block, smaller z the

@@ -1426,6 +1426,16 @@ namespace spades {
 			void ApplyTurrets(std::vector<ServerTurret> guns);
 			void ServerTurretFired(std::uint8_t id);
 
+			/** One ball's hurt, said to the shooter alone over the Smoke
+			 * wire: the damage number's own source - the server's word
+			 * on what it applied, at the place the shot met the ball,
+			 * for the ball's hide is the server's alone to read and no
+			 * client could predict its ledger. One number a ball: the
+			 * shots of a burst pile onto it. Defined in BossEntity.cpp,
+			 * beside the applies it follows. */
+			void ApplyBossDamage(std::uint8_t bossId, int damage,
+			                     const Vector3& position);
+
 			/** The Tower Defense store's standing applied whole: the purse, the
 			 * wave and core, and every upgrade this player owns. The store UI
 			 * reads it; the server is the only writer. Defined in Smoke.cpp,

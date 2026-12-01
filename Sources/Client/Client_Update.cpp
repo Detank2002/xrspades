@@ -49,6 +49,7 @@
 #include "PieMenuView.h"
 #include "Teamplay.h"
 #include "Tracer.h"
+#include "SmokeSpriteEntity.h"
 
 #include "GameMap.h"
 #include "Grenade.h"
@@ -2111,11 +2112,64 @@ namespace spades {
 		void Client::GrenadeExploded(const Grenade& g) {
 			SPADES_MARK_FUNCTION();
 
+			// The ball's own acid bolt lands the way the spitter's
+			// breath lands: quiet, save the impact sound the spit's
+			// own pak laid, for the pool the server paints is the
+			// whole landing and the pow of steel would speak for
+			// powder that is not there. AddGrenadeToScene flies the
+			// same skin, by the same id.
+			const int throwerId = g.GetOwnerId();
+			if (throwerId == 254) {
+				if (!IsMuted() && FileManager::FileExists(
+				      "Sounds/Weapons/Grenade/"
+				      "AcidSpitImpact.opus")) {
+					Handle<IAudioChunk> c =
+					  audioDevice->RegisterSound(
+					    "Sounds/Weapons/Grenade/"
+					    "AcidSpitImpact.opus");
+					const float blocks =
+					  (lastSceneDef.viewOrigin -
+					   g.GetPosition())
+					    .GetLength();
+					AudioParam param;
+					param.volume =
+					  6.0F / (1.0F + blocks / 10.0F);
+					audioDevice->PlayLocal(c.GetPointerOrNull(),
+					                       param);
+				}
+				return; // the bolt lands quietly, a spit
+			}
+
+			// The fury's own head ends in the grenade's whole show,
+			// and a small plume of black smoke over it - the head's
+			// own word, dark and brief, said once at the burst and
+			// left to climb away. The burst below speaks for the
+			// rest, the way any grenade's does.
+			if (throwerId == 255) {
+				const Vector4 black =
+				  MakeVector4(0.05F, 0.05F, 0.06F, 0.85F);
+				auto ent = stmp::make_unique<SmokeSpriteEntity>(
+				  *this, black, 60.0F,
+				  SmokeSpriteEntity::Type::Steady);
+				ent->SetTrajectory(
+				  g.GetPosition(),
+				  MakeVector3((SampleRandomFloat() - 0.5F) * 0.3F,
+				              (SampleRandomFloat() - 0.5F) * 0.3F,
+				              -0.6F - SampleRandomFloat() * 0.4F),
+				  0.5F, 0.0F);
+				ent->SetRotation(SampleRandomFloat() * kTwoPi);
+				ent->SetRadius(0.45F + SampleRandomFloat() * 0.15F,
+				               0.8F, 1.0F);
+				ent->SetLifeTime(1.0F + SampleRandomFloat() * 0.6F,
+				                 0.05F, 0.45F);
+				ent->SetBlockHitAction(BlockHitAction::Ignore);
+				AddLocalEntity(std::move(ent));
+			}
+
 			// A grenade flown in a set of its own lands as its spit:
 			// the pool the server paints is the whole landing, and
 			// the pow of steel would speak for powder that is not
 			// there. AddGrenadeToScene flies the same skin.
-			const int throwerId = g.GetOwnerId();
 			if (throwerId >= 0 &&
 			    static_cast<size_t>(throwerId) < clientPlayers.size()) {
 				ClientPlayer *thrower =

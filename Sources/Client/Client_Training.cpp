@@ -271,7 +271,19 @@ namespace spades {
 				wait -= dt;
 				if (wait <= 0.0F) {
 					if (next < lines.size()) {
-						net->SendChatUTF8(lines[next++], true);
+						const std::string& line = lines[next++];
+						float yawDeg = 0.0F, pitchDeg = 0.0F;
+						// "!look yaw pitch": the eye turned for a test shot
+						// (degrees; yaw 0 looks along +x, pitch down is +).
+						if (line.rfind("!look", 0) == 0 &&
+						    std::sscanf(line.c_str() + 5, "%f %f", &yawDeg, &pitchDeg) >= 1) {
+							const float y = DEG2RAD(yawDeg), pt = DEG2RAD(pitchDeg);
+							p->SetOrientation(MakeVector3(std::cos(y) * std::cos(pt),
+							                              std::sin(y) * std::cos(pt),
+							                              std::sin(pt)));
+						} else {
+							net->SendChatUTF8(line, true);
+						}
 						wait = 1.5F;
 					} else if (cleared < (int)cg_debugTdClearWaves) {
 						net->SendChatUTF8("/clearwave", true);

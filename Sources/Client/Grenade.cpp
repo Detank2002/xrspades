@@ -22,6 +22,7 @@
 #include "GameConstants.h"
 #include "GameMap.h"
 #include "Grenade.h"
+#include "BossEntity.h"
 #include "IWorldListener.h"
 #include "World.h"
 #include <Core/Debug.h>
@@ -97,6 +98,36 @@ namespace spades {
 			int ret = 0; // we didn't hit anything, no collision
 			if (lp.z >= 63 && lp2.z < 63)
 				ret = -1; // under water
+
+			// The boss ball's own hide, read before the map - the
+			// same order the server's throw-booking reads it, so the
+			// eye follows the bounce the server booked. The map's
+			// own physics turned about the skin's normal: the move
+			// undone, the velocity turned round, every component
+			// damped the same two thirds the map's contact takes.
+			{
+				Vector3 hit, normal;
+				if (BossEntity::SegmentMeetsBoss(oldPos, position,
+				                                 hit, &normal)) {
+					if (fabsf(velocity.x) > BOUNCE_SOUND_THRESHOLD ||
+					    fabsf(velocity.y) > BOUNCE_SOUND_THRESHOLD ||
+					    fabsf(velocity.z) > BOUNCE_SOUND_THRESHOLD)
+						ret = 2; // play sound
+					else
+						ret = 1;
+					const float dot =
+					  velocity.x * normal.x + velocity.y * normal.y +
+					  velocity.z * normal.z;
+					if (dot < 0.0F) {
+						velocity.x -= 2.0F * dot * normal.x;
+						velocity.y -= 2.0F * dot * normal.y;
+						velocity.z -= 2.0F * dot * normal.z;
+					}
+					position = oldPos;
+					velocity *= 0.36F;
+					return ret;
+				}
+			}
 
 			if (m->ClipWorld(lp.x, lp.y, lp.z)) {
 				ret = 1; // hit a wall

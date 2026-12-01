@@ -15,11 +15,14 @@ prompt; newer ones show them and a See all changes button for the rest.
 - New: Tower Defense, hold the core against waves of zombies (Singleplayer)
 - New: buy and place sentry guns and turrets with your kills and wave pay
 - New: five kinds of brutes, each with its own look and way to hurt you
+- New: a boss, a rolling ball of zombie parts, on wave 20 and every tenth wave after
 - New: pick the map the waves play on, with a best wave kept for each map
 - New: a Gore setting turns off the headshot burst, blood and body bursts together
 - New: the wheel has a Defence page to build, aim and clear turrets and waves
 - Fixed: no stutter when an explosion takes out a crowd of zombies
 - Fixed: the core alarm stops once the core has fallen
+- Changed: turrets hit harder, and the tank shrugs off less of each hit
+- Fixed: a rocket that lands far away no longer hurts the one who fired it
 - New: the Esc menu in two columns, with Team & Weapon on the game side
 - New: a player's gun falls from their hands when they die
 - New: the model editor gets a move, turn and scale handle, and scrolling toolbars
