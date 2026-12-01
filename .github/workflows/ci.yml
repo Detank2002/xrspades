@@ -265,6 +265,7 @@ jobs:
             zlib1g-dev \
             libopenxr-dev \
             libjsoncpp-dev \
+            libsodium-dev \
             wget
 
       - name: Install Vulkan SDK
@@ -348,7 +349,8 @@ jobs:
             libvulkan-dev \
             glslang-tools \
             libopenxr-dev \
-            libjsoncpp-dev
+            libjsoncpp-dev \
+            libsodium-dev
 
       - name: Build application
         run: |

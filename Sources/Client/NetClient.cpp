@@ -318,7 +318,11 @@ namespace spades {
 			timeOfDay.reset();
 			customKickReasonString.clear();
 			serverExtensions.clear();
-			extensionLogKey = ServerExtensionKey(hostname.ToString(false));
+			// The key names the server in a file the profile keeps, so a room
+			// must name itself by its code alone: the password rides the
+			// address and would otherwise be stored on disk with it.
+			extensionLogKey = ServerExtensionKey(
+			  hostname.IsRoom() ? hostname.GetRoomCode() : hostname.ToString(false));
 
 			if (room) {
 #ifdef ZS_ATYHA
