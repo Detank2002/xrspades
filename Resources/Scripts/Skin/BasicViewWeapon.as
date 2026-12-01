@@ -409,14 +409,6 @@ namespace spades {
 			                  worldWeaponMatrix * reflexSightPoint, dotReflex ? 0.02F : 0.125F);
 		}
 
-		// Rotation that tilts the gun when strafing or moving vertically. Pitch follows
-		// the vertical swing and roll follows the horizontal swing. Yaw is left untouched.
-		Matrix4 GetSwingTiltMatrix(float amount = 2.0F) {
-			float pitch = baseVerticalSwingSpring.position * amount;
-			float roll = baseHorizontalSwingSpring.position * amount;
-			return CreateEulerAnglesMatrix(Vector3(-pitch, 0.0F, roll));
-		}
-
 		Matrix4 GetViewWeaponMatrix() {
 			Matrix4 mat;
 
