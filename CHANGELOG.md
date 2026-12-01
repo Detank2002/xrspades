@@ -30,6 +30,7 @@ prompt; newer ones show them and a See all changes button for the rest.
 - Fixed: in VR, your own name no longer flashes up on a snap turn after joining
 - Fixed: in VR, the belt stays at your waist when you look down
 - Fixed: in VR, a line of blocks starts where you squeezed, not a moment later
+- Fixed: the sky no longer turns white with Volumetric Fog on its highest setting
 
 ## 0.5.1
 
