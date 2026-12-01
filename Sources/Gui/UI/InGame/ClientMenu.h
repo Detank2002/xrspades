@@ -32,7 +32,8 @@ namespace spades {
 		class ClientUIHelper;
 		class StoreWindow;
 
-		/** The in-game escape menu (Back to Game / Chat Log / Setup / Mods / Disconnect). */
+		/** The in-game escape menu: the menu's own rows on the left, this game's
+		 * (team and weapon, sights, mods, store) on the right. */
 		class ClientMenu : public gui::ui::UIElement, public gui::IModalMenu {
 			ClientUI* ui;           // weak
 			ClientUIHelper* helper; // weak
@@ -42,6 +43,7 @@ namespace spades {
 			gui::ui::Label* escHint = nullptr; // weak
 			gui::ui::Button* storeButton = nullptr; // weak
 			bool forVR = false; // has the headset's buttons
+			bool withStore = false; // has the store's button
 
 			void OnBackToGame(gui::ui::UIElement& sender);
 			void OnSetup(gui::ui::UIElement& sender);
@@ -52,10 +54,12 @@ namespace spades {
 			void OnResetHeight(gui::ui::UIElement& sender);
 			void OnControls(gui::ui::UIElement& sender);
 			void OnWeapon(gui::ui::UIElement& sender);
+			void OnTeam(gui::ui::UIElement& sender);
 
 		public:
 			ClientMenu(ClientUI* ui);
 			bool IsForVR() const { return forVR; }
+			bool HasStore() const { return withStore; }
 			/** The Setup screen, as its button opens it (cg_debugOpenSetup) */
 			void OpenSetup() { OnSetup(*this); }
 			/** A page of the menu, as its button opens it: "store", "weapon" or

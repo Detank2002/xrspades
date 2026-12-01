@@ -1226,6 +1226,14 @@ namespace spades {
 				limboMenu->Close();
 		}
 
+		void Client::OpenLimboView() {
+			if (!world || !world->GetLocalPlayer())
+				return;
+			inGameLimbo = true;
+			if (!limboMenu->IsActive())
+				limboMenu->Open();
+		}
+
 		void Client::SpawnPressed() {
 			// In demo mode, player actions are replayed from the demo file
 			if (IsDemoMode())

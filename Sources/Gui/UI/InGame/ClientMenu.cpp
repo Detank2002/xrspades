@@ -19,6 +19,8 @@
  */
 
 #include "ClientMenu.h"
+
+#include <algorithm>
 #include "ModsWindow.h"
 #include "StoreWindow.h"
 #include <Client/Client.h>
@@ -78,16 +80,23 @@ namespace spades {
 			float sw = manager->screenWidth;
 			float sh = manager->screenHeight;
 
-			// In a headset, Controls and Reset Height under Mods.
+			// Two columns: on the left the menu's own rows, the same in every
+			// game; on the right what belongs to this game (team and weapon,
+			// sights, mods, the Tower Defense store).
 			forVR = helper->IsVRActive();
-			// The store's row only where the store is, so the box and the hint
-			// below it fit the buttons there are.
-			const bool withStore =
-			  ui->client != nullptr && ui->client->GetStoreState().received;
-			const int rows = (forVR ? 8 : 6) + (withStore ? 1 : 0);
-			float winW = 180.0F, winH = 32.0F * rows - 2.0F;
+			// The store's row only where the store is (made again when that
+			// changes, ClientUI::EnterClientMenu).
+			withStore = ui->client != nullptr && ui->client->GetStoreState().received;
+			// Team and weapon: not in a demo, where nothing is yours to change
+			const bool withTeam = ui->client != nullptr && !helper->IsDemoMode();
+			const int leftRows = forVR ? 6 : 4;
+			const int rightRows = (withTeam ? 1 : 0) + 2 + (withStore ? 1 : 0);
+			const int rows = std::max(leftRows, rightRows);
+			const float colW = 180.0F, gap = 16.0F, headH = 22.0F;
+			float winW = colW * 2.0F + gap, winH = headH + 32.0F * rows - 2.0F;
 			float winX = (sw - winW) * 0.5F;
 			float winY = (sh - winH) * 0.5F;
+			const float leftX = winX, rightX = winX + colW + gap;
 
 			// draw full background
 			{
@@ -104,89 +113,66 @@ namespace spades {
 				AddChild(label.GetPointerOrNull());
 			}
 
-			{
+			auto heading = [&](float x, const std::string& text) {
+				Handle<Label> label = Handle<Label>::New(manager);
+				label->text = text;
+				label->textColor = MakeVector4(1.0F, 1.0F, 1.0F, 0.6F);
+				label->alignment = MakeVector2(0.5F, 0.5F);
+				label->SetBounds(AABB2(x, winY, colW, headH - 4.0F));
+				AddChild(label.GetPointerOrNull());
+			};
+			heading(leftX, _Tr("Client", "Menu"));
+			heading(rightX, _Tr("Client", "Game"));
+
+			float leftY = winY + headH, rightY = winY + headH;
+			auto row = [&](bool right, const std::string& caption,
+			               void (ClientMenu::*handler)(UIElement&)) {
+				float& y = right ? rightY : leftY;
 				Handle<Button> button = Handle<Button>::New(manager);
-				button->caption = _Tr("Client", "Back to Game");
-				button->SetBounds(AABB2(winX, winY, winW, 30.0F));
-				button->activated = [this](UIElement& s) { OnBackToGame(s); };
+				button->caption = caption;
+				button->SetBounds(AABB2(right ? rightX : leftX, y, colW, 30.0F));
+				button->activated = [this, handler](UIElement& s) { (this->*handler)(s); };
 				AddChild(button.GetPointerOrNull());
-			}
-			{
-				Handle<Button> button = Handle<Button>::New(manager);
-				button->caption = _Tr("Client", "Chat Log");
-				button->SetBounds(AABB2(winX, winY + 32.0F, winW, 30.0F));
-				button->activated = [this](UIElement& s) { OnChatLog(s); };
-				AddChild(button.GetPointerOrNull());
-			}
-			{
-				Handle<Button> button = Handle<Button>::New(manager);
-				button->caption = _Tr("Client", "Setup");
-				button->SetBounds(AABB2(winX, winY + 64.0F, winW, 30.0F));
-				button->activated = [this](UIElement& s) { OnSetup(s); };
-				AddChild(button.GetPointerOrNull());
-			}
-			{
-				Handle<Button> button = Handle<Button>::New(manager);
-				button->caption = _Tr("Client", "Mods");
-				button->SetBounds(AABB2(winX, winY + 96.0F, winW, 30.0F));
-				button->activated = [this](UIElement& s) { OnMods(s); };
-				AddChild(button.GetPointerOrNull());
-			}
-			float rowY = winY + 128.0F;
-			if (withStore) {
-				// The Tower Defense store: only in a world that speaks it, which
-				// the server says by carrying the store's own state.
-				Handle<Button> button = Handle<Button>::New(manager);
-				button->caption = _Tr("Client", "Store");
-				button->SetBounds(AABB2(winX, rowY, winW, 30.0F));
-				button->activated = [this](UIElement& s) { OnStore(s); };
-				storeButton = button.GetPointerOrNull();
-				AddChild(button.GetPointerOrNull());
-				rowY += 32.0F;
-			}
+				y += 32.0F;
+				return button.GetPointerOrNull();
+			};
+
+			row(false, _Tr("Client", "Back to Game"), &ClientMenu::OnBackToGame);
+			row(false, _Tr("Client", "Chat Log"), &ClientMenu::OnChatLog);
+			row(false, _Tr("Client", "Setup"), &ClientMenu::OnSetup);
 			if (forVR) {
-				Handle<Button> button = Handle<Button>::New(manager);
-				button->caption = _Tr("Client", "Controls");
-				button->SetBounds(AABB2(winX, rowY, winW, 30.0F));
-				button->activated = [this](UIElement& s) { OnControls(s); };
-				AddChild(button.GetPointerOrNull());
-				rowY += 32.0F;
+				row(false, _Tr("Client", "Controls"), &ClientMenu::OnControls);
+				row(false, _Tr("Client", "Reset Height"), &ClientMenu::OnResetHeight);
 			}
-			if (forVR) {
-				Handle<Button> button = Handle<Button>::New(manager);
-				button->caption = _Tr("Client", "Reset Height");
-				button->SetBounds(AABB2(winX, rowY, winW, 30.0F));
-				button->activated = [this](UIElement& s) { OnResetHeight(s); };
-				AddChild(button.GetPointerOrNull());
-				rowY += 32.0F;
-			}
-			{
-				// The sight and aiming options, without digging through Settings
-				Handle<Button> button = Handle<Button>::New(manager);
-				button->caption = _Tr("Client", "Weapon");
-				button->SetBounds(AABB2(winX, rowY, winW, 30.0F));
-				button->activated = [this](UIElement& s) { OnWeapon(s); };
-				AddChild(button.GetPointerOrNull());
-				rowY += 32.0F;
-			}
-			{
-				Handle<Button> button = Handle<Button>::New(manager);
-				button->caption = helper->IsDemoMode() ? _Tr("Client", "Exit Demo")
-				                                       : _Tr("Client", "Disconnect");
-				button->SetBounds(AABB2(winX, rowY, winW, 30.0F));
-				button->activated = [this](UIElement& s) { OnDisconnect(s); };
-				AddChild(button.GetPointerOrNull());
-			}
+			row(false,
+			    helper->IsDemoMode() ? _Tr("Client", "Exit Demo") : _Tr("Client", "Disconnect"),
+			    &ClientMenu::OnDisconnect);
+
+			if (withTeam)
+				row(true, _Tr("Client", "Team & Weapon"), &ClientMenu::OnTeam);
+			// The sight and aiming options, without digging through Settings
+			row(true, _Tr("Client", "Aim & Sights"), &ClientMenu::OnWeapon);
+			row(true, _Tr("Client", "Mods"), &ClientMenu::OnMods);
+			if (withStore)
+				storeButton = row(true, _Tr("Client", "Store"), &ClientMenu::OnStore);
 
 			// add resume game hint
 			{
 				Handle<Label> escHint = Handle<Label>::New(manager);
 				escHint->text = _Tr("Client", "[Esc] Back to Game");
 				escHint->textColor = MakeVector4(1, 1, 1, 0.7F);
-				escHint->SetBounds(AABB2(winX - 8.0F, (winY + winH + 20.0F) - 8.0F, 200.0F, 20.0F));
+				escHint->alignment = MakeVector2(0.5F, 0.0F);
+				escHint->SetBounds(AABB2(winX, winY + winH + 12.0F, winW, 20.0F));
 				AddChild(escHint.GetPointerOrNull());
 				this->escHint = escHint.GetPointerOrNull();
 			}
+		}
+
+		void ClientMenu::OnTeam(UIElement&) {
+			// Out of the menu, into the team and weapon choice (as the limbo key)
+			ui->SetActiveUI(nullptr);
+			if (ui->client)
+				ui->client->OpenLimboView();
 		}
 
 		void ClientMenu::OnBackToGame(UIElement&) { ui->SetActiveUI(nullptr); }

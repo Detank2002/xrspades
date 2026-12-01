@@ -174,8 +174,11 @@ namespace spades {
 		}
 
 		void ClientUI::EnterClientMenu() {
-			// Made again once the headset comes or goes: its buttons differ.
-			if (!clientMenu || clientMenu->IsForVR() != helper->IsVRActive()) {
+			// Made again once the headset or the store comes or goes: their
+			// buttons differ.
+			if (!clientMenu || clientMenu->IsForVR() != helper->IsVRActive() ||
+			    clientMenu->HasStore() !=
+			      (client != nullptr && client->GetStoreState().received)) {
 				clientMenu = Handle<ClientMenu>::New(this);
 				clientMenu->SetBounds(manager->GetRootElement().GetBounds());
 			}

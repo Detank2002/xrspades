@@ -1434,6 +1434,8 @@ namespace spades {
 				ApplyWeaponTiers();
 			}
 			const StoreState& GetStoreState() const { return storeState; }
+			/** The team and weapon choice, as the limbo key opens it. */
+			void OpenLimboView();
 
 			/** The dress a gun of this player wears: the best upgrade
 			 * owned for its class, the pak folder the mod rides in,
