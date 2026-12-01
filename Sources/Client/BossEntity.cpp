@@ -76,6 +76,10 @@ namespace spades {
 		constexpr float kAmbientRefDist = 12.0F;
 		// a rocket's whole word still fits in one gush
 		constexpr int kHurtBloodMax = 48;
+		// the loops are said again a hair BEFORE they end: the frame
+		// clock only rounds late, and a late word is a hole the ear
+		// hears; an early one is a crossfade instead
+		constexpr float kAmbientOverlap = 0.03F;
 		// the loops' own files, guarded: absent means silence, never a
 		// crash - the burst sounds' own discipline
 		const char* const kCalmLoopFile = "Sounds/Boss/Boss1.wav";
@@ -628,7 +632,12 @@ namespace spades {
 			ambientTimer -= dt;
 			if (ambientTimer > 0.0F)
 				return;
-			ambientTimer += fury ? kAmbientFury : kAmbientCalm;
+			// the next word comes kAmbientOverlap BEFORE this one ends:
+			// a few frames of both sounds crossed, never a hole between
+			// them, for the sample's own seamless tail meets its own
+			// seamless head under the crossfade
+			ambientTimer += (fury ? kAmbientFury : kAmbientCalm) -
+			                kAmbientOverlap;
 			if (!ambientTried) {
 				ambientTried = true;
 				try {
