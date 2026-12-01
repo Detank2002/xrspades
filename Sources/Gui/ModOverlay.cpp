@@ -105,6 +105,7 @@ namespace spades {
 			};
 
 			struct MountedPak {
+				std::string owner;               // the mod it belongs to
 				std::string id;                  // path and checksum: equal ids, equal files
 				std::unique_ptr<IStream> stream; // the file system doesn't own it
 				ModPakFileSystem* fs;            // owned by FileManager
@@ -129,45 +130,39 @@ namespace spades {
 				return winners;
 			}
 
-			// Mounts `mods` in place of what is mounted, the last one on top, and
-			// over them the mods g_choices picks for a slot that are not enabled.
+			// Mounts `mods` in place of what is mounted, the last one on top.
 			// A slot with a choice is drawn only from the mod chosen (or, for
-			// Default, from none).
+			// Default, from none). A choice only counts for an enabled mod, so
+			// a mod that was turned off never stays mounted through a leftover pick.
 			void MountSet(const std::vector<std::string>& mods) {
 				for (MountedPak& pak : g_mountedPaks)
 					FileManager::RemoveFileSystem(pak.fs);
 				g_mountedPaks.clear();
 				g_mountedMods = mods;
 
-				// A choice of a mod that is gone is no choice
+				// A choice of a mod that is gone, or not enabled, is no choice
 				SkinChoices choices = g_choices;
 				{
 					const auto installed = Handle<ModsScreenHelper>::New()->GetModNames();
 					for (int i = 0; i < kNumSkinSlots; i++)
 						if (choices.chosen[i] && !choices.mod[i].empty() &&
-						    std::find(installed.begin(), installed.end(), choices.mod[i]) ==
-						      installed.end())
+						    (std::find(installed.begin(), installed.end(), choices.mod[i]) ==
+						       installed.end() ||
+						     std::find(mods.begin(), mods.end(), choices.mod[i]) == mods.end()))
 							choices.chosen[i] = false;
 				}
 				g_mountedChoices = choices;
-				std::vector<std::string> set = mods;
-				for (int i = 0; i < kNumSkinSlots; i++)
-					if (choices.chosen[i] && !choices.mod[i].empty() &&
-					    std::find(set.begin(), set.end(), choices.mod[i]) == set.end())
-						set.push_back(choices.mod[i]);
 
 				std::vector<std::string> owners;
-				const auto paths = ModsScreenHelper::GetModPakPaths(set, &owners);
+				const auto paths = ModsScreenHelper::GetModPakPaths(mods, &owners);
 				for (std::size_t p = 0; p < paths.size(); p++) {
 					const std::string& path = paths[p];
 					const std::string owner = owners[p];
-					const bool enabled = std::find(mods.begin(), mods.end(), owner) != mods.end();
-					// An enabled mod: every slot not chosen for another. One that is
-					// only chosen: the slots chosen for it.
+					// Every slot not chosen for another mod
 					auto slotVisible = [&](int slot) {
 						if (choices.chosen[slot])
 							return choices.mod[slot] == owner;
-						return enabled;
+						return true;
 					};
 					try {
 						// Read the whole pak into memory and mount from there, so the
@@ -185,7 +180,7 @@ namespace spades {
 
 						auto* fs = new ModPakFileSystem(stream.get(), slotVisible);
 						FileManager::PrependFileSystem(fs);
-						g_mountedPaks.push_back({std::move(id), std::move(stream), fs});
+						g_mountedPaks.push_back({owner, std::move(id), std::move(stream), fs});
 						SPLog("Mod pak mounted (in memory): %s", path.c_str());
 					} catch (const std::exception& ex) {
 						SPLog("Mod pak failed to mount: %s: %s", path.c_str(), ex.what());
@@ -216,6 +211,59 @@ namespace spades {
 		}
 
 		SkinChoices ModOverlay::GetMountedChoices() { return g_mountedChoices; }
+
+		bool ModOverlay::SetAsideBrokenModsAtStartup(const std::function<std::string()>& check,
+		                                             const std::string& firstError) {
+			if (g_mountedMods.empty())
+				return false; // nothing a mod could have broken
+
+			// The mods whose paks bring scripts are the ones that can break the
+			// build; with none found, any mod may be to blame.
+			std::vector<std::string> suspects;
+			for (const MountedPak& pak : g_mountedPaks) {
+				bool hasScripts = false;
+				for (const std::string& file : pak.fs->GetFiles()) {
+					std::string f = file;
+					for (char& c : f)
+						c = c == '\\' ? '/'
+						              : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+					if (f.compare(0, 8, "scripts/") == 0) {
+						hasScripts = true;
+						break;
+					}
+				}
+				if (hasScripts && std::find(suspects.begin(), suspects.end(), pak.owner) ==
+				                    suspects.end())
+					suspects.push_back(pak.owner);
+			}
+			std::vector<std::string> keep;
+			for (const std::string& m : g_mountedMods)
+				if (std::find(suspects.begin(), suspects.end(), m) == suspects.end())
+					keep.push_back(m);
+
+			// First without the mods that bring scripts, then without any mod
+			for (int attempt = 0; attempt < 2; attempt++) {
+				if (attempt == 1)
+					keep.clear();
+				if (attempt == 0 && suspects.empty())
+					continue;
+				const std::vector<std::string> before = g_mountedMods;
+				MountSet(keep);
+				if (!check().empty())
+					continue;
+				std::string names;
+				for (const std::string& m : before)
+					if (std::find(keep.begin(), keep.end(), m) == keep.end())
+						names += (names.empty() ? "" : ", ") + m;
+				SPLog("Mods turned off at start, their scripts don't build: %s: %s",
+				      names.c_str(), firstError.c_str());
+				// Saved, as an Apply that turns a mod off does, so the next start
+				// doesn't set it aside again and the mod list shows it off.
+				Handle<ModsScreenHelper>::New()->SetEnabledMods(keep);
+				return true;
+			}
+			return false;
+		}
 
 		std::unique_ptr<IStream> ModOverlay::OpenStock(const char* path) {
 			return FileManager::OpenForReadingSkipping(path, [](IFileSystem* fs) {

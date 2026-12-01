@@ -444,9 +444,32 @@ namespace spades {
 					}
 				}
 			}
+			// A pick only counts for an enabled mod, so picking from one that is
+			// off turns it on. It then goes on top of the stack, which would give
+			// it every slot not picked; pin those to what they show now, so only
+			// the picked slots change.
+			const std::vector<std::string> enabledBefore = helper->GetEnabledMods();
+			if (!mod.empty() &&
+			    std::find(enabledBefore.begin(), enabledBefore.end(), mod) == enabledBefore.end()) {
+				const auto& info = previews->GetInfo(mod);
+				for (int i = 0; i < kNumSkinSlots; i++) {
+					if (!info.slots[i] || next.chosen[i])
+						continue;
+					std::string owner;
+					for (const std::string& e : enabledBefore)
+						if (previews->GetInfo(e).slots[i])
+							owner = e; // the last enabled wins
+					next.chosen[i] = true;
+					next.mod[i] = owner;
+				}
+				helper->EnableMod(mod);
+			}
 			std::string error;
-			switch (ModOverlay::ApplySkinChoices(next, *ui->GetRenderer(), *ui->GetAudioDevice(),
-			                                     error)) {
+			const ModApplyResult result = ModOverlay::ApplySkinChoices(
+			  next, *ui->GetRenderer(), *ui->GetAudioDevice(), error);
+			if (result == ModApplyResult::Refused)
+				helper->SetEnabledMods(enabledBefore);
+			switch (result) {
 				case ModApplyResult::Applied:
 					statusLabel->text = mod.empty()
 					                      ? _Tr("Client", "Back to the stock {0}.", SlotCaption(slot))

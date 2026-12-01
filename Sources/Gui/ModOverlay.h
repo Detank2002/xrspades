@@ -20,6 +20,7 @@
 
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -81,6 +82,16 @@ namespace spades {
 			 */
 			static ModApplyResult ApplySkinChoices(const SkinChoices& choices, client::IRenderer&,
 			                                       client::IAudioDevice&, std::string& error);
+
+			/**
+			 * Called at startup when the scripts don't build with the mods
+			 * mounted (`check` builds them, returning the first error, and
+			 * `firstError` is the one that failed). Unmounts the mods that bring
+			 * scripts, or all mods if that doesn't help, and logs which. True if
+			 * the scripts then build; false if not even that mends them.
+			 */
+			static bool SetAsideBrokenModsAtStartup(const std::function<std::string()>& check,
+			                                        const std::string& firstError);
 
 			/** The choices mounted now (what the game shows) */
 			static SkinChoices GetMountedChoices();

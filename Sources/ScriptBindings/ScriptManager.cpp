@@ -19,6 +19,7 @@
  */
 
 #include "ScriptManager.h"
+#include <Gui/ModOverlay.h>
 #include <Core/Debug.h>
 #include <Core/Exception.h>
 #include <Core/FileManager.h>
@@ -172,7 +173,16 @@ namespace spades {
 			ScriptObjectRegistrar::RegisterAll(this, ScriptObjectRegistrar::PhaseGlobalFunction);
 			ScriptObjectRegistrar::RegisterAll(this, ScriptObjectRegistrar::PhaseObjectMember);
 
-			BuildModule("Client");
+			// A mod's scripts that don't build must not stop the game from
+			// starting: set the mods aside and start with the stock scripts.
+			std::string error = TryBuildModule("Client");
+			if (!error.empty()) {
+				SPLog("The scripts don't build: %s", error.c_str());
+				const bool setAside = gui::ModOverlay::SetAsideBrokenModsAtStartup(
+				  [this]() { return CheckScripts(); }, error);
+				if (!setAside || !(error = TryBuildModule("Client")).empty())
+					SPRaise("%s", error.c_str());
+			}
 		} catch (...) {
 			engine->Release();
 			throw;

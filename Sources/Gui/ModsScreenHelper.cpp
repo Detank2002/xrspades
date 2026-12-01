@@ -45,6 +45,7 @@
 #include "CurlTls.h"
 #include "Main.h"
 #include "OfficialMods.h"
+#include "SkinChoice.h"
 #include <Core/Debug.h>
 #include <Core/Exception.h>
 #include <Core/FileManager.h>
@@ -909,13 +910,34 @@ namespace spades {
 			WriteEnabled(list);
 		}
 
+		// A skin pick only counts for an enabled mod, so turning a mod off also
+		// drops the picks that point at it (those slots go back to the stack).
 		void ModsScreenHelper::DisableMod(std::string modName) {
 			std::vector<std::string> list = ReadEnabled();
 			list.erase(std::remove(list.begin(), list.end(), modName), list.end());
 			WriteEnabled(list);
+
+			SkinChoices choices = SkinChoices::Load();
+			bool changed = false;
+			for (int i = 0; i < kNumSkinSlots; i++) {
+				if (choices.chosen[i] && choices.mod[i] == modName) {
+					choices.chosen[i] = false;
+					choices.mod[i].clear();
+					changed = true;
+				}
+			}
+			if (changed)
+				choices.Save();
 		}
 
-		void ModsScreenHelper::ClearEnabledMods() { WriteEnabled({}); }
+		// With no mod enabled every slot is back to Default: a leftover pick must
+		// not keep a mod's files mounted.
+		void ModsScreenHelper::ClearEnabledMods() {
+			WriteEnabled({});
+			SkinChoices choices = SkinChoices::Load();
+			if (choices != SkinChoices())
+				choices.Save();
+		}
 
 		void ModsScreenHelper::SetEnabledMods(const std::vector<std::string>& modNames) {
 			WriteEnabled(modNames);
