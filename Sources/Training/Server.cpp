@@ -1,3 +1,6 @@
+#ifdef ZS_ATYHA_HOST
+#include <ngnet/ngnet.h>
+#endif
 #include "Server.h"
 
 #include "Boss.h"
@@ -1734,6 +1737,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // grows, which is a guess about a congested internet link. On
         // loopback it only makes things worse: a deceleration of zero holds the
         // throttle open, and ENet passes the setting to the client's end too.
+        // A friend's peer (WebRTC, through ngnet) is not one of ENet's: it has no host to
+        // queue the command on, and no throttle to open.
+#ifdef ZS_ATYHA_HOST
+        if (!ngnet_peer_is_browser(peer))
+#endif
         enet_peer_throttle_configure(peer, ENET_PEER_PACKET_THROTTLE_INTERVAL,
                                      ENET_PEER_PACKET_THROTTLE_SCALE, 0);
         peer->packetThrottle = ENET_PEER_PACKET_THROTTLE_SCALE;
@@ -1906,6 +1914,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             p.zc_staked = true;
             p.zc = economy.start;
             system_chat(std::to_string(p.zc) + " Zedcreds in hand.", p.id);
+            if (!cfg.join_code.empty())
+                system_chat("Friends join with the code " + cfg.join_code + " (Quick Connect).", p.id);
         }
         // The ladder's first rungs are free to every defender: a dress
         // that costs nothing is owned by all, granted here rather than
@@ -9005,6 +9015,17 @@ bool Server::start(std::string& err) {
     }
     s.map_cache = std::make_shared<const std::vector<uint8_t>>(s.map.save_compressed());
     s.cache_rev = s.map_rev;
+#ifdef ZS_ATYHA_HOST
+    // Friends by room code. The host below is created with a bind address, so the shim attaches
+    // to it: with "webrtc" off it is plain ENet. The room is never listed anywhere.
+    ngnet_set("webrtc", s.cfg.join_code.empty() ? "0" : "1");
+    if (!s.cfg.join_code.empty()) {
+        ngnet_set("master", "-");
+        ngnet_set("unlisted", "1");
+        ngnet_set("join_code", s.cfg.join_code.c_str());
+        s.log("friends can join by the code %s", s.cfg.join_code.c_str());
+    }
+#endif
     ENetAddress addr;
     enet_address_set_host(&addr, "127.0.0.1");
     addr.port = s.cfg.port;

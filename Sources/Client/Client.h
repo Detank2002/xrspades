@@ -1281,6 +1281,8 @@ namespace spades {
 			void ReloadDemo();
 
 			const std::string& GetServerName() const { return serverName; }
+			/** Room code friends join with; "" when there is none. */
+			std::string GetRoomCode() const;
 			/** Game mode announced by the server list; empty for direct connects and demos. */
 			const std::string& GetGameMode() const { return gameMode; }
 
