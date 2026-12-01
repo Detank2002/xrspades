@@ -48,6 +48,8 @@
 // Live-tunable in the in-game console: change the value, test, then freeze
 // the winning value here. Defined ONLY in this file.
 DEFINE_SPADES_SETTING(cg_bossScale, "0.1"); // the pieces' model render scale
+DEFINE_SPADES_SETTING(cg_bossGroundSink, "1.0"); // blocks the drawn ball rides
+                                                 // down toward its standing plane
 DEFINE_SPADES_SETTING(cg_bossServer, "1"); // 1 = draw the server's balls
 DEFINE_SPADES_SETTING(cg_bossRagdoll, "1"); // 1 = the limbs wobble like rags
 DEFINE_SPADES_SETTING(cg_bossRagAmp, "0.55"); // the wobble's swing, radians
@@ -774,8 +776,16 @@ namespace spades {
 			                                 local.y * kBossRadius * embed,
 			                                 local.z * kBossRadius * embed,
 			                                 0.0F);
-			const Vector3 at = position +
-			                   MakeVector3(seat.x, seat.y, seat.z);
+			// the ground's own gap, closed from the console: the mass
+			// the eye reads is a little smaller than the 2.8-block
+			// sphere the physics rests on the ground plane, so the
+			// drawn ball rides high above the floor its standing says.
+			// The sink walks the composed pieces down toward that
+			// floor - zero rides high again, a full radius would
+			// bury the middle in the ground.
+			const float sink = (float)cg_bossGroundSink;
+			const Vector3 at =
+			  position + MakeVector3(seat.x, seat.y, seat.z + sink);
 
 			// the piece stands on the ball's surface pointing out:
 			// its model's up (the renderer's own +Z, the axis the
