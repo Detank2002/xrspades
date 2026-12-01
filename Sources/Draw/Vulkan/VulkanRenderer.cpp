@@ -2874,17 +2874,15 @@ namespace spades {
 			// which preserves the directional shadow shafts that occluders
 			// cast through the in-scattered sunlight. Drawing a flat
 			// fogColor sky here would double-tint sky pixels and erase that
-			// shaft contrast.
-			//
-			// Sky.frag is kept as a workaround for the Vulkan Fog2 port,
-			// which produces dimmer in-scatter than GL and leaves a near-
-			// black sky on a black clear. We only suppress Sky.frag when
-			// Fog1 is what actually runs (the variant selection mirrors
-			// VulkanFogFilter's): r_fogShadow != 0 AND not (Fog2 active).
-			const bool useFog2Pass = settings.UsesFog2();
-			const bool useFog1Pass = ((int)settings.r_fogShadow != 0) && !useFog2Pass &&
+			// shaft contrast. That holds for Fog2 as for Fog1, now that Fog2
+			// reads the depth through `sceneDepthSampleImage` and its in-scatter
+			// matches GL's (the flat fill on top washed its sky out to white).
+			// The sky is left to the filter only where the filter runs and the
+			// solid pass fades to black for it (GetFullDaylightFogColorForSolidPass):
+			// a foveated headset eye runs no filter, and keeps the flat sky.
+			const bool fogPaintsSky = (int)settings.r_fogShadow != 0 && mapShadowRenderer &&
 			                         !(foveation > 0 && !vrScopePass);
-			if (!useFog1Pass)
+			if (!fogPaintsSky)
 				RenderSky(commandBuffer);
 
 			// Render map
