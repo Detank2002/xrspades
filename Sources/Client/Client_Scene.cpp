@@ -264,8 +264,10 @@ namespace spades {
 
 				// Asked here, before a single model is submitted, because the renderer
 				// decides whether to run the x-ray pass at all from the scene it is
-				// given rather than from what turns up in it.
-				def.allowPlayerXRay = HasRevealedPlayers();
+				// given rather than from what turns up in it. The boss ball asks for
+				// the pass the same way: without its request, the xray flags its
+				// pieces carry never leave this gate.
+				def.allowPlayerXRay = HasRevealedPlayers() || worldXRayRequests > 0;
 
 				auto cameraMode = GetCameraMode();
 				switch (cameraMode) {

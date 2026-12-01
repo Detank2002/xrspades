@@ -116,10 +116,16 @@ namespace spades {
 		    : client(client), wireId(wireId),
 		      orientation(Matrix4::Identity()) {
 			LoadModels();
+			// the silhouette needs the frame to run the renderer's x-ray pass,
+			// which no revealed player opens on its own: the ball holds one
+			// request for its whole life, so the gate is already open by the
+			// time the scene is built
+			client.AddWorldXRayRequest();
 			s_serverBosses.push_back(this);
 		}
 
 		BossEntity::~BossEntity() {
+			client.RemoveWorldXRayRequest();
 			auto it = std::find(s_serverBosses.begin(), s_serverBosses.end(),
 			                    this);
 			if (it != s_serverBosses.end())
