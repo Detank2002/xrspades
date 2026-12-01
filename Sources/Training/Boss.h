@@ -91,6 +91,10 @@ constexpr double kFurySmokeEvery = 0.5; // the red word's beat
 constexpr double kFuryDigEvery = 0.6;    // the breaker stroke's pace in the fury
 constexpr double kStuckBreak = 2.0;     // s pressed against a refusing face
                                         // before the breaker's DNA answers
+constexpr int kStuckStrokes = 2;        // strokes the same refusing wall gets
+                                        // before the ball gives up on it
+constexpr double kAvoidTime = 4.0;      // s the ball then rides the wall's
+                                        // flank, the way around instead
 constexpr float kFuryKnockShare = 0.25F; // of the shove's ground the fury
                                           // lets the shots keep
 constexpr float kHealHpShare = 0.30F;    // of hp_max: from here the fury mends
@@ -291,6 +295,11 @@ struct Boss {
     double stuck_for = 0.0; // the breaker's patience: the while the ball
                             // presses against a face that will not let it
                             // roll, reset by any step it managed
+    int strokes_here = 0;    // strokes the same refusing wall has taken
+    double avoid_until = 0.0; // until when a wall's flank is the bearing
+    float avoid_x = 0.0F;    // the flank's bearing, x part
+    float avoid_y = 0.0F;    // the flank's bearing, y part
+    int avoid_side = 1;      // the flank taken, flipped each refusal
     double next_crush = 0.0;// the crush cadence while it stands on someone
     double next_leap = 0.0; // the flee's bounds, their own cadence
     bool leaping = false;   // mid-bound: the arc owns it, the ground lands it

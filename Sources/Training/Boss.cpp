@@ -407,6 +407,16 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             }
         }
 
+        // --- the flank a refusing wall earns ---
+        // When its strokes went unanswered the ball stops pressing
+        // and rides the wall's flank instead: the tangent of the
+        // bearing it held, kept its own while, so the way around
+        // opens where the way through did not.
+        if (now < b.avoid_until && speed > 0.0F && !b.leaping) {
+            dirx = b.avoid_x;
+            diry = b.avoid_y;
+        }
+
         // --- the chase's own bound ---
         // The hunt owes a leap of its own: rarer than the flee's
         // (the flee bounds on every own beat, the chase rolls a
@@ -531,28 +541,43 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
         // will not let it roll, and the breaker's DNA the ball carries
         // answers - the band of the way ahead comes down, the same
         // stroke the fury cuts, and the way opens on the next beat.
-        if (speed > 0.0F && !b.leaping &&
-            b.phase != Boss::Phase::Fury &&
-            b.phase != Boss::Phase::Flee) {
+        if (speed > 0.0F && !b.leaping) {
             const float intended = speed * dt;
             if (moved < intended * 0.25F) {
                 b.stuck_for += dt;
                 if (b.stuck_for >= kStuckBreak) {
                     b.stuck_for = 0.0;
-                    const int cx = static_cast<int>(
-                        std::floor(b.pos.x + dirx));
-                    const int cy = static_cast<int>(
-                        std::floor(b.pos.y + diry));
-                    const int gz = ground_z(
-                        map, cx, cy, b.pos.z + kRadius);
-                    const int z_to = static_cast<int>(
-                        std::floor(b.pos.z + kRadius - kMaxClimb));
-                    for (int dx = -1; dx <= 1; ++dx)
-                        for (int dy = -1; dy <= 1; ++dy)
-                            host.boss_dig(cx + dx, cy + dy, gz, z_to);
+                    const bool breaker_phase =
+                        b.phase != Boss::Phase::Fury &&
+                        b.phase != Boss::Phase::Flee;
+                    if (breaker_phase &&
+                        b.strokes_here < kStuckStrokes) {
+                        ++b.strokes_here;
+                        const int cx = static_cast<int>(
+                            std::floor(b.pos.x + dirx));
+                        const int cy = static_cast<int>(
+                            std::floor(b.pos.y + diry));
+                        const int gz = ground_z(
+                            map, cx, cy, b.pos.z + kRadius);
+                        const int z_to = static_cast<int>(
+                            std::floor(b.pos.z + kRadius - kMaxClimb));
+                        for (int dx = -1; dx <= 1; ++dx)
+                            for (int dy = -1; dy <= 1; ++dy)
+                                host.boss_dig(cx + dx, cy + dy, gz, z_to);
+                    } else {
+                        // the wall would not break: the ball takes
+                        // a flank and rides it a while instead
+                        const int side = b.avoid_side;
+                        b.avoid_side = -side;
+                        b.avoid_x = -diry * side;
+                        b.avoid_y = dirx * side;
+                        b.avoid_until = now + kAvoidTime;
+                        b.strokes_here = 0;
+                    }
                 }
             } else {
                 b.stuck_for = 0.0;
+                b.strokes_here = 0;
             }
         } else {
             b.stuck_for = 0.0;
