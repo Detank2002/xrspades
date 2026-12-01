@@ -913,6 +913,9 @@ namespace spades {
 				Vector3 holsterPos[4];
 				Vector3 holsterForward, holsterRight;
 				VRGripState grip;
+				/** This grip's line of blocks has its first point (taken at
+				 * the squeeze, Player::SetBlockLineAnchor). */
+				bool gripLineAnchored = false;
 				bool wasReloading = false;
 				// Guns fire from the eye at what the gun points at (VRGunAimPoint);
 				// the laser shows that shot, from the gun to where it lands.

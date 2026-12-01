@@ -193,7 +193,13 @@ namespace spades {
 					newInput.primary = false;
 				if (newInput.secondary != weapInput.secondary) {
 					if (newInput.secondary) {
-						if (blockCursorActive) {
+						if (hasBlockLineAnchor) {
+							// The cursor where the press began, not where
+							// the hand has got to since
+							blockCursorDragging = true;
+							blockCursorDragPos = blockLineAnchor;
+							hasBlockLineAnchor = false;
+						} else if (blockCursorActive) {
 							blockCursorDragging = true;
 							blockCursorDragPos = blockCursorPos;
 						} else {

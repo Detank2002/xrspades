@@ -2179,6 +2179,18 @@ namespace spades {
 				MarkTrainingVRStep(training::VRStepHolster);
 				VRPulse(toolHand, 0.6F, 0.06F);
 			}
+			// A line of blocks begins where the cursor was at the squeeze. Near
+			// a holster the grip waits up to kVRGripGrace to tell a grab from
+			// a line, and the hand drawing the line goes on moving meanwhile.
+			if (!vrRig.grip.action) {
+				if (vrRig.gripLineAnchored)
+					p.ClearBlockLineAnchor();
+				vrRig.gripLineAnchored = false;
+			} else if (!vrRig.gripLineAnchored) {
+				vrRig.gripLineAnchored = true;
+				if (p.IsToolBlock() && p.IsBlockCursorActive() && !p.IsBlockCursorDragging())
+					p.SetBlockLineAnchor(p.GetBlockCursorPos());
+			}
 			VRSetKey(cg_keyAltAttack, VRGripActionArmed(vrRig.grip) && !p.IsToolWeapon());
 
 			VRSetKey(cg_keyJump, T.buttonPrimary);

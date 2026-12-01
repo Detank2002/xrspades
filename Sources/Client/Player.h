@@ -136,6 +136,8 @@ namespace spades {
 			bool blockCursorDragging;
 			IntVector3 blockCursorPos;
 			IntVector3 blockCursorDragPos;
+			IntVector3 blockLineAnchor;
+			bool hasBlockLineAnchor = false;
 			bool lastSingleBlockBuildSeqDone;
 
 			bool pendingPlaceBlock;
@@ -216,6 +218,15 @@ namespace spades {
 			void SetBlockCursorDragging(bool value) { blockCursorDragging = value; }
 			IntVector3 GetBlockCursorPos() { return blockCursorPos; }
 			IntVector3 GetBlockCursorDragPos() { return blockCursorDragPos; }
+			/** Where a line begins when the button that starts it is held back
+			 * a moment (a VR grip near a holster waits to see which it is, and
+			 * a press during the block delay waits for it): the cursor at the
+			 * press, used by the next start of a line. */
+			void SetBlockLineAnchor(const IntVector3& pos) {
+				blockLineAnchor = pos;
+				hasBlockLineAnchor = true;
+			}
+			void ClearBlockLineAnchor() { hasBlockLineAnchor = false; }
 			bool IsReadyToUseTool();
 			bool IsToolSelectable(ToolType);
 
