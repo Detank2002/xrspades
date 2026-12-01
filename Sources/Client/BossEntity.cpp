@@ -642,13 +642,24 @@ namespace spades {
 			                kAmbientOverlap;
 			if (!ambientTried) {
 				ambientTried = true;
+				// each loop says its own loading to the log: a sample
+				// the game cannot find is a word in the console, not a
+				// silence to guess at
 				try {
 					calmLoop =
 					  client.GetAudioDevice().RegisterSound(kCalmLoopFile);
+					SPLog("Boss ambient: loaded %s", kCalmLoopFile);
+				} catch (...) {
+					SPLog("Boss ambient: %s not found, the ball walks in silence",
+				      kCalmLoopFile);
+				}
+				try {
 					furyLoop =
 					  client.GetAudioDevice().RegisterSound(kFuryLoopFile);
+					SPLog("Boss ambient: loaded %s", kFuryLoopFile);
 				} catch (...) {
-					// the samples not installed: the ball rolls in silence
+					SPLog("Boss ambient: %s not found, the fury burns in silence",
+				      kFuryLoopFile);
 				}
 			}
 			Handle<IAudioChunk> chunk = fury ? furyLoop : calmLoop;

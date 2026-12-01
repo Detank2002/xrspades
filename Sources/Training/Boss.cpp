@@ -11,6 +11,21 @@
 
 #include "SolidMap.h"
 
+// The game's own console and log, reached across the boundary:
+// the training server runs on the game's own thread, and the
+// shove's numbers are the player's to tune in play
+#include "../Core/Debug.h"
+#include "../Core/Settings.h"
+
+// The shove's own numbers, the console's own words now: tune them in
+// play (cg_bossKnockPerHp 0.05, say) and freeze the winner in the
+// defaults here. The debug word says every shove to the log, so a
+// shove that never lands is seen at once. Defined ONLY in this file.
+DEFINE_SPADES_SETTING(cg_bossKnockPerHp, "0.01"); // blocks of recoil a point of hurt
+DEFINE_SPADES_SETTING(cg_bossKnockSpend, "0.25"); // s the shove spends itself over
+DEFINE_SPADES_SETTING(cg_bossKnockMaxSpeed, "24"); // blocks/s the standing shove caps at
+DEFINE_SPADES_SETTING(cg_bossDebug, "0"); // 1 = the ball says its own mind to the log
+
 namespace boss {
 
 namespace {
@@ -449,8 +464,8 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 }
             }
         }
-        const float damp = std::exp(
-            static_cast<float>(-dt / kKnockSpend));
+        const float damp = std::exp(static_cast<float>(
+            -dt / (double)(float)cg_bossKnockSpend));
         b.knock.x *= damp;
         b.knock.y *= damp;
 
@@ -526,18 +541,23 @@ void BossWorld::hurt(int id, int amount, double now, const Vec3* from) {
             const float sdy = b.pos.y - from->y;
             const float sl = std::sqrt(sdx * sdx + sdy * sdy);
             if (sl > 0.01F) {
+                const float cap = (float)cg_bossKnockMaxSpeed;
                 const float v0 = std::min(
-                    static_cast<float>(amount) * kKnockPerHp /
-                        static_cast<float>(kKnockSpend),
-                    kKnockMaxSpeed);
+                    static_cast<float>(amount) *
+                        (float)cg_bossKnockPerHp /
+                        (float)cg_bossKnockSpend,
+                    cap);
                 b.knock.x += sdx / sl * v0;
                 b.knock.y += sdy / sl * v0;
                 const float kl = std::sqrt(b.knock.x * b.knock.x +
                                           b.knock.y * b.knock.y);
-                if (kl > kKnockMaxSpeed) {
-                    b.knock.x *= kKnockMaxSpeed / kl;
-                    b.knock.y *= kKnockMaxSpeed / kl;
+                if (kl > cap) {
+                    b.knock.x *= cap / kl;
+                    b.knock.y *= cap / kl;
                 }
+                if ((float)cg_bossDebug)
+                    SPLog("boss shove: %d hurt, knock now (%.2f, %.2f)",
+                          amount, b.knock.x, b.knock.y);
             }
         }
         if (b.phase == Boss::Phase::Melee)

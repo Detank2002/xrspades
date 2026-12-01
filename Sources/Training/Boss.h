@@ -101,16 +101,17 @@ constexpr float kLeapUp = 12.0F;         // the bound's own climb, z up (negativ
                                          // takes on the way (see the bound)
 constexpr double kHeadArmTime = 1.0;     // the head's own wick after landing
 
-// The shove the hurt gives, the recoil's own economy, tunable: a point
-// of hurt throws the ball a hundredth of a block back (a hundred of
+// The shove the hurt gives, the recoil's own economy: a point of
+// hurt throws the ball a hundredth of a block back (a hundred of
 // hurt = one block of recoil), spent over the shove's own quarter
-// second - the speed that covers that ground over that while - and the
-// standing speed the shove may ever reach, whatever the burst piles on
-// it. The wall's own veto stands in the shove's way as in any step's:
-// a face too tall eats it whole.
-constexpr float kKnockPerHp = 0.01F;     // blocks of recoil a point of hurt
-constexpr double kKnockSpend = 0.25;     // s the shove spends itself over
-constexpr float kKnockMaxSpeed = 24.0F;  // blocks/s the standing shove caps at
+// second - the speed that covers that ground over that while - and
+// the standing speed the shove may ever reach, whatever the burst
+// piles on it. The wall's own veto stands in the shove's way as in
+// any step's: a face too tall eats it whole. The three numbers
+// live in the console now (cg_bossKnock*, defined in Boss.cpp - the
+// training server runs on the game's own thread, so the game's one
+// console reaches the ball's brain): tune in play, freeze the
+// winner in the defaults.
 
 // The host's own hands: the words the boss brain asks of Server.cpp, for
 // the spitter's bolt, the crush of the melee, the breaker's stroke and
