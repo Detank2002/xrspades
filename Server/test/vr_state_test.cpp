@@ -590,6 +590,22 @@ int main() {
 			fixed.forward = MakeVector3(0, 0, -1);
 			CHECK(VRHolsterPlace(bs, VRHandRight, VRHolsterBlocks, at, radius, f, r, &fixed));
 			CHECK(f.z < -0.99F && r.x > 0.99F && radius >= 0.25F);
+			// A nod of 50 degrees moves the headset forward and down, not the
+			// body: the hip and the shoulder stay within 2 cm of where they
+			// were with the head level.
+			bs.head.orientation = VRQuat();
+			Vector3 levelHip, levelGun, nodHip, nodGun;
+			CHECK(VRHolsterPlace(bs, VRHandRight, VRHolsterBlocks, levelHip, radius, f, r, &fixed));
+			CHECK(VRHolsterPlace(bs, VRHandRight, VRHolsterGun, levelGun, radius, f, r, &fixed));
+			const float nod = 50.0F * 0.0174532925F;
+			bs.head.orientation = VRQuat::FromAxisAngle(MakeVector3(1, 0, 0), -nod);
+			// Where the eyes go: they turn about the neck, 10 cm back and down
+			const Vector3 neck = bs.head.position - MakeVector3(0, 0.10F, -0.10F);
+			bs.head.position = neck + bs.head.Axis(2) * -0.10F + bs.head.Axis(1) * 0.10F;
+			CHECK(VRHolsterPlace(bs, VRHandRight, VRHolsterBlocks, nodHip, radius, f, r, &fixed));
+			CHECK(VRHolsterPlace(bs, VRHandRight, VRHolsterGun, nodGun, radius, f, r, &fixed));
+			CHECK((nodHip - levelHip).GetLength() < 0.02F);
+			CHECK((nodGun - levelGun).GetLength() < 0.02F);
 		}
 
 		VRGripState idle;

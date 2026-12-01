@@ -823,7 +823,15 @@ namespace spades {
 			}
 			const Vector3 r = MakeVector3(-f.z, 0.0F, f.x);
 			const Vector3 up = MakeVector3(0.0F, 1.0F, 0.0F);
-			const Vector3 h = fs.head.position;
+			// The eyes sit in front of and above the neck, so a nod swings
+			// the headset forward and down while the body stays put. Hang
+			// everything from the neck the head turns about, put back where
+			// the eyes are when the head is level: looking down no longer
+			// pushes the belt out in front of the body.
+			const float kEyeForward = 0.10F, kEyeUp = 0.10F;
+			const Vector3 neck = fs.head.position + fs.head.Axis(2) * kEyeForward -
+			                     fs.head.Axis(1) * kEyeUp;
+			const Vector3 h = neck + f * kEyeForward + up * kEyeUp;
 			const float side = hand == VRHandRight ? 1.0F : -1.0F; // the hand's own side
 			// Metres from the eyes. Seated, the hips are beside the seat.
 			switch (slot) {
