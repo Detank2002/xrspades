@@ -5,6 +5,25 @@ it stands in, so a mode that was never touched by the tower defense
 commits can stand a boss in by carrying six files and answering two small
 interfaces. Nothing else of the mode needs to know the ball exists.
 
+## The pak, the suitcase's own
+
+The ball's assets ride a pak of their own, pak007-Boss.pak, packed from
+the repo's Resources/Boss folder. It carries every file the module's
+client asks for by name:
+
+- the two ambient loops, `Sounds/Boss/Boss1.opus` and `Boss2.opus`
+- the nine outfits' six pieces each, under
+  `Models/Player/Custom/<outfit>/` (the zombie role skins' own files,
+  mirrored: the base paks keep their copies for the modes that wear
+  them as player skins)
+- the burst's seven chunks, `Models/Effects/HeadBurst/Chunk1-7.kv6`, and
+  its four sounds, `Sounds/Effects/HeadBurst/HeadBurst1-4.opus`
+
+A mode that stands a boss in ships this pak beside its own; the module
+owes nothing to the paks around it, and every registration is guarded,
+so a file the pak lacks silences or hides that one piece without
+touching the game.
+
 ## The files
 
 Server side (Training/):

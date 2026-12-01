@@ -33,6 +33,13 @@ pushd TowerDefense > /dev/null
 zip -r "$OUTPUT_DIR/pak006-TowerDefense.pak" Maps Models Sounds Store WeaponMods > "$LOG_FILE"
 popd > /dev/null
 
+# The boss rides a pak of its own: every file its module asks for
+# stands in the Boss folder, so the ball is carried whole into any
+# mode, owed nothing by the paks around it.
+pushd Boss > /dev/null
+zip -r "$OUTPUT_DIR/pak007-Boss.pak" License Models Sounds > "$LOG_FILE"
+popd > /dev/null
+
 zip -r "$OUTPUT_DIR/pak010-BaseSkin.pak" \
 License/Credits-pak010-BaseSkin.md \
 Scripts/Skin Sounds/Weapons Models/Weapons $ZIPARGS > "$LOG_FILE"
