@@ -1338,7 +1338,10 @@ namespace spades {
 					continue; // player is non-existent
 
 				Player& p = maybePlayer.value();
-				if (p.IsAlive())
+				// Your own tag is never wanted: before the first spawn the
+				// camera sits by your body, and a VR snap turn would bring
+				// it within the fade distance for a moment.
+				if (p.IsAlive() || p.IsLocalPlayer())
 					continue;
 
 				// Do not draw a player with an invalid state
