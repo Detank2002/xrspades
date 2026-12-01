@@ -67,10 +67,12 @@ namespace spades {
 
 	// the ambient loops and the hurt gush, the file's own private words
 	namespace {
-		// the two loops' own lengths: the samples pace the clock that
-		// says them again - boss1 walks at 0.8 s, boss2 burns at 1.0 s
-		constexpr float kAmbientCalm = 0.8F;
-		constexpr float kAmbientFury = 1.0F;
+		// the two loops' own lengths, the samples' own word: boss1
+		// walks at 0.96 s, boss2 burns at 1.05 s, fades included. The
+		// files carry their own fades, so each pass swells and ebbs
+		// once - the ball breathes
+		constexpr float kAmbientCalm = 0.96F;
+		constexpr float kAmbientFury = 1.05F;
 		// heard across a yard the way a big thing is: farther than the
 		// game's own one block, nearer than the fog
 		constexpr float kAmbientRefDist = 12.0F;
