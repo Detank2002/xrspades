@@ -293,6 +293,20 @@ if(ZS_ATYHA AND NOT ANDROID AND NOT EMSCRIPTEN)
 	else()
 		target_compile_options(training_server PRIVATE -include ngnet/enet.h)
 	endif()
+
+	# The server's own tests link the library, and the library has spoken
+	# ngnet's word since the room came to stay: the three test binaries take
+	# ngnet's sources, headers and libraries, that their link finds the
+	# wrappers the server calls. The plain ENet beside them keeps its place -
+	# the shim wraps it, never carries it - so a build with the submodule
+	# empty stands exactly as it stood.
+	foreach(_t training_server_test store_catalog_test store_server_test)
+		target_sources(${_t} PRIVATE ${NGNET_SOURCES})
+		target_include_directories(${_t} PRIVATE
+			${NGNET_INCLUDE_DIR} ${NGNET_PRIVATE_INCLUDE_DIR})
+		target_compile_definitions(${_t} PRIVATE ${NGNET_DEFINITIONS})
+		target_link_libraries(${_t} PRIVATE ${NGNET_LIBRARIES})
+	endforeach()
 endif()
 
 target_link_libraries(ZeroSpades

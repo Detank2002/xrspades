@@ -70,11 +70,11 @@ constexpr float kMeleeGiveUp = 2500.0F;  // hurt one melee may take
 constexpr double kMeleeTimeout = 15.0;   // s without a reach before it stands off
 constexpr float kCrushRange = 4.0F;      // blocks centre-to-person of the crush
 constexpr double kCrushEvery = 0.8;      // s between crushes while it stands on someone
-constexpr float kCrushHurt = 2.5F;       // blocks centre-to-torso the bite itself
-                                        // pays: half the reach it held before,
-                                        // that the eye may trust it - only a
-                                        // body the ball stands over is bitten,
-                                        // never one beside the skin
+constexpr float kCrushHurt = 3.5F;       // blocks centre-to-torso the bite itself
+                                        // pays: a stride beyond the skin, that
+                                        // the eye may trust it - a body beside
+                                        // the ball walks away, one under it
+                                        // pays
 constexpr float kRangedBand = 30.0F;      // blocks it holds the ranged war at
 constexpr double kTellTime = 1.5;        // the green tell before the burst
 constexpr int kRangedShots = 5;          // bolts in one burst
