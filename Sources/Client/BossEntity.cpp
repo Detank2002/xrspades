@@ -84,8 +84,8 @@ namespace spades {
 		constexpr float kAmbientOverlap = 0.03F;
 		// the loops' own files, guarded: absent means silence, never a
 		// crash - the burst sounds' own discipline
-		const char* const kCalmLoopFile = "Sounds/Boss/Boss1.wav";
-		const char* const kFuryLoopFile = "Sounds/Boss/Boss2.wav";
+		const char* const kCalmLoopFile = "Sounds/Boss/Boss1.opus";
+		const char* const kFuryLoopFile = "Sounds/Boss/Boss2.opus";
 	}
 
 	namespace client {
