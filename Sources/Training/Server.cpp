@@ -3315,7 +3315,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             const float dy = pp->body.pos.y - at.y;
             const float dz = pp->body.pos.z + 2.25f - at.z;
             if (dx * dx + dy * dy + dz * dz > r2) continue;
-            hit(*pp, 34, nullptr, kMeleeKill);
+            // the bite rides gentler than the spade it once quoted:
+            // a body the ball stands over pays for the beat it stands
+            // there, and the beat must leave it the stride to slip
+            // the skin again
+            hit(*pp, 24, nullptr, kMeleeKill);
             took = true;
         }
         return took;

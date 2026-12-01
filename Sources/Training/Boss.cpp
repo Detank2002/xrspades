@@ -230,7 +230,7 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 if (hunt_d <= kCrushRange && dz <= 5.0F) {
                     if (now >= b.next_crush) {
                         b.next_crush = now + kCrushEvery;
-                        host.boss_crush(b.pos, kCrushRange + 1.0F);
+                        host.boss_crush(b.pos, kCrushHurt);
                     }
                     enter_ranged(b);
                 } else if (now - b.phase_at >= kMeleeTimeout ||
@@ -267,7 +267,7 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 if (hunt_d <= kCrushRange && dz <= 5.0F &&
                     now >= b.next_crush) {
                     b.next_crush = now + kCrushEvery;
-                    host.boss_crush(b.pos, kCrushRange + 1.0F);
+                    host.boss_crush(b.pos, kCrushHurt);
                 }
             }
         }
@@ -297,7 +297,7 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                         // word and spent itself, before the fury
                         // buries the ball - the crush run takes the
                         // war back
-                        if (host.boss_crush(b.pos, kCrushRange + 1.0F))
+                        if (host.boss_crush(b.pos, kCrushHurt))
                             enter_melee(b);
                     }
                 }
