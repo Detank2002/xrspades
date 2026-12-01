@@ -98,8 +98,8 @@ DEFINE_SPADES_SETTING(cg_trueAimDownSight, "1");
 // On by default since 0.4.0: a shot with no flash looked broken
 DEFINE_SPADES_SETTING(cg_muzzleFire, "1");
 
+SPADES_SETTING(cg_ejectBrassLifetime);
 SPADES_SETTING(cg_orientationSmoothing);
-
 SPADES_SETTING(cg_pngScope);
 
 namespace spades {
@@ -358,6 +358,16 @@ namespace spades {
 				}
 				base->RenderModel(drawn, p);
 			}
+
+			void DrawModelOverlay(IModel& model, const ModelOverlayParam& param) {
+				// Drawing onto the screen is only allowed for the same skins that
+				// may call `DrawImage`.
+				if (allowDepthHack)
+					base->DrawModelOverlay(model, param);
+				else
+					OnProhibitedAction();
+			}
+
 			void AddDebugLine(Vector3 a, Vector3 b, Vector4 color) { OnProhibitedAction(); }
 
 			void AddSprite(IImage& image, Vector3 center, float radius, float rotation) {
@@ -992,13 +1002,17 @@ namespace spades {
 			return axes;
 		}
 
-		std::string ClientPlayer::GetModelPath() {
+		std::string ClientPlayer::GetModelPath(bool zombie, const std::string& weaponName) {
 			std::string modelPath = "Models/Player/";
-			if (player.IsZombie())
+			if (zombie)
 				modelPath += "Zombie/";
 			else if (!cg_classicPlayerModels)
-				modelPath += player.GetWeapon().GetName() + "/";
+				modelPath += weaponName + "/";
 			return modelPath;
+		}
+
+		std::string ClientPlayer::GetModelPath() {
+			return GetModelPath(player.IsZombie(), player.GetWeapon().GetName());
 		}
 
 		bool ClientPlayer::IsLampBuried(const Vector3& lightOrigin) {
@@ -3170,7 +3184,7 @@ namespace spades {
 
 				if (skinHandlesSide) {
 					const Vector3 dir = handedSkin.GetCaseEjectDirection();
-					if (dir.GetSquaredLength() > 1.0e-8F) {
+					if (dir.GetSquaredLength() > 1.0E-8F) {
 						const Matrix4 eye = GetEyeMatrix();
 						vel = (eye * dir).GetXYZ() - eye.GetOrigin();
 					}
@@ -3178,11 +3192,11 @@ namespace spades {
 
 				if (weaponType == SHOTGUN_WEAPON)
 					vel *= 0.5F;
-
+				
+				float lifetime = std::max((float)cg_ejectBrassLifetime, 0.1F);
 				auto ent = stmp::make_unique<GunCasing>(&client,
 					model.GetPointerOrNull(), snd.GetPointerOrNull(),
-					snd2.GetPointerOrNull(), origin, o, vel);
-
+					snd2.GetPointerOrNull(), origin, o, vel, lifetime);
 				client.AddLocalEntity(std::move(ent));
 			}
 		}

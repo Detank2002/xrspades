@@ -688,9 +688,12 @@ namespace spades {
 				}
 			}
 
-			// Move the grenade slightly so that it doesn't look like sinking in the ground
+			// Move the grenade slightly so that it doesn't look like sinking in the ground.
+			// It lies on its side when resting, so lift it by the radius of the model.
+			const AABB3 box = model->GetBoundingBox();
+			const float radius = std::max(box.max.x, -box.min.x) * scale;
 			Vector3 position = g.GetPosition();
-			position.z -= 0.03F * 3.0F;
+			position.z -= radius;
 
 			ModelRenderParam param;
 			param.matrix = Matrix4::Translate(position);
@@ -952,7 +955,10 @@ namespace spades {
 							int blocks = static_cast<int>(cells.size());
 							bool valid = blocks <= p.GetNumBlocks();
 							bool active = blockCursorActive && valid;
-							bool debugCursor = cg_debugBlockCursor;
+
+							// The SW renderer splats a 1x1x1 model as a single screen-aligned square and
+							// ignores ghost/opacity, so for the moment we draw the cursor as a wireframe cube.
+							bool debugCursor = cg_debugBlockCursor || renderer->IsRendererSW();
 
 							for (const auto& v : cells) {
 								const Vector3 blockF = MakeVector3(v);
