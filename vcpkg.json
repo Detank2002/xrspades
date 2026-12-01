@@ -44,6 +44,14 @@
     {
       "name": "openxr-loader",
       "platform": "windows | linux | android"
+    },
+    {
+      "name": "openssl",
+      "platform": "!android"
+    },
+    {
+      "name": "libsodium",
+      "platform": "!android"
     }
   ]
 }

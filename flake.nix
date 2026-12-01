@@ -45,6 +45,9 @@
               "-DZEROSPADES_INSTALL_BINARY=bin"
               "-DCMAKE_CXX_STANDARD=17"
               "-DUSE_INTERNAL_OPENAL=OFF"
+              # The nix sandbox has no network, and rooms by code fetch
+              # libdatachannel and libsecp256k1 at configure time.
+              "-DZS_ATYHA=OFF"
             ];
 
             inherit notoFontPak;
