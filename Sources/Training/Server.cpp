@@ -3425,7 +3425,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // light state rides at a tenth of a second a word; the whole keeps the
     // five seconds the guns keep.
     void boss_tick() {
-        if (!tower_defense_mode() || !horde || bosses.empty()) return;
+        // The wire's own words ride even an empty world: the whole
+        // said empty is the fall's own word to every eye, and a tick
+        // that bowed out the moment the last ball fell never said it
+        // - the ghost rolled on where the world had watched it die.
+        if (!tower_defense_mode() || !horde) return;
         std::vector<Vec3> people;
         for (auto& q : players)
             if (q && q->alive && !q->zombie && q->playing() &&
@@ -3501,6 +3505,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 break;
             }
         }
+        // The whole owed the moment the last ball fell, not at the
+        // five-second whole's own turn: the ghost owes the world its
+        // end at once.
+        if (bosses.empty() && bosses_sent_any) boss_full_next = 0.0;
         if (world_time >= boss_full_next) {
             boss_full_next = world_time + kTrailResend;
             boss_full_send();

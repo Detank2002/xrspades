@@ -57,7 +57,9 @@ constexpr float kMeleeSpeed = 9.36F; // blocks/s: nine tenths of the sprint
                                      // physics ride the sprint's 1.3x of
                                      // 0.325 vel units, x32, less a tenth)
 constexpr float kChaseRange = 80.0F; // blocks: nearer than this, it hunts
-constexpr int kDefaultHp = 8000;     // the ball the prototype stands up with
+constexpr int kDefaultHp = 500;      // the ball the prototype stands up with
+                                        // (debug: 500 while the fall is
+                                        // worked on; 8000 to restore)
 constexpr float kGravity = 25.0F;   // blocks/s^2, z down as everywhere here
 constexpr float kMaxClimb = 1.6F;   // blocks it rolls up onto in one go
 constexpr double kPathAskEvery = 0.25; // s between asks of the way in
