@@ -3183,7 +3183,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // mid leap, since gone) is served the top of the solid under it,
     // for no burst holds in the open sky. False says the world holds
     // no place for the bolt to land, and none is thrown.
-    bool boss_arc(Vec3 from, const Vec3& aim, Vec3& at_pos,
+    bool boss_arc(Vec3& from, const Vec3& aim, Vec3& at_pos,
                   Vec3& vel, float& rode) {
         // The bell begins outside the ball's own hide: the eye
         // bounces anything that flies off the skin the player's own
@@ -3270,10 +3270,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // ledger says the fall alone, and the client reads it the spitter's
     // way by the face the wire names.
     void boss_spit(const Vec3& from, const Vec3& aim) override {
+        Vec3 start = from;
         Vec3 at_pos;
         Vec3 vel;
         float rode;
-        if (!boss_arc(from, aim, at_pos, vel, rode)) return;
+        if (!boss_arc(start, aim, at_pos, vel, rode)) return;
         Grenade g{-1, kTargets, at_pos,
                   world_time + static_cast<double>(rode)};
         g.acid = true;
@@ -3283,7 +3284,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         bw.write_u8(static_cast<uint8_t>(PacketId::GrenadePacket));
         bw.write_u8(kBossBoltThrower);
         bw.write_f32(rode);
-        bw.write_vec(from);
+        bw.write_vec(start);
         bw.write_vec(vel);
         broadcast(bw, false);
     }
@@ -3294,10 +3295,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // bursts, the whole show the head owes the world. The head lands
     // on the person's own place and sits its wick there.
     void boss_head(const Vec3& from, const Vec3& aim) override {
+        Vec3 start = from;
         Vec3 at_pos;
         Vec3 vel;
         float rode;
-        if (!boss_arc(from, aim, at_pos, vel, rode)) return;
+        if (!boss_arc(start, aim, at_pos, vel, rode)) return;
         // The head sits its own wick at the landing: a second of the
         // boomer's own pulse - the client's show - before the burst.
         // The wire's fuse carries the whole ride AND the wick: the
@@ -3314,7 +3316,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         bw.write_u8(static_cast<uint8_t>(PacketId::GrenadePacket));
         bw.write_u8(kBossHeadThrower);
         bw.write_f32(rode + static_cast<float>(boss::kHeadArmTime));
-        bw.write_vec(from);
+        bw.write_vec(start);
         bw.write_vec(vel);
         broadcast(bw, false);
     }
