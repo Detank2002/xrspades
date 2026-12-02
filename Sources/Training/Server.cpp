@@ -302,11 +302,11 @@ constexpr float kSpitMaxFlight = nade::kMaxFuse;
 // war does.
 constexpr double kInvulnTime = 0.75;
 // The core's own mender, the ground it works at: a person standing
-// in the core's reach holds a hand on it, and the hand gives back a
-// small mend each beat - only to the living of the people, only
-// while they stand there.
-constexpr double kCoreMendBeat = 0.5;   // s between the core's mends
-constexpr int kCoreMendPerBeat = 10;    // hp one beat at the core gives
+// in the core's reach holds a hand on it, and the hand gives the
+// whole of a restock - health, grenades, blocks and the gun's own
+// reserve - the moment they stand there wanting it, and no more
+// often than the gap the restock's own word keeps.
+constexpr double kCoreMendGap = 1.5;     // s between the core's restocks
 
 // A print stepped past at this width of its side is trodden too. The
 // half-pace disc catches a walker that comes to its print - but a heel at
@@ -937,8 +937,6 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // spade its errands ride; and the band around the core, in blocks,
     // the breaker sieges in - its line begins only inside it.
     double heal_beat_at = 0.0;
-    // The core's own mend, and the beat it rides.
-    double mend_beat_at = 0.0;
     uint8_t heal_bed_next = 0;
     float healer_reach = 20.0f;
     double breaker_stroke = 1.5;
@@ -7880,19 +7878,19 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     }
 
     // The core's own mender: a person standing at its ground holds a
-    // hand on it, and the hand gives back. A small mend at a slow
-    // beat, only to the living of the people, only while they stand
-    // in its reach - the blink between hurts says nothing to it, for
-    // a mend rides through untouched the way it always did.
+    // hand on it, and the hand gives the whole of what a restock
+    // holds - health, grenades, blocks and the gun's reserve, the
+    // same word the range's own nurse speaks, flash and fill and
+    // all, the moment they stand there wanting it. The blink
+    // between hurts says nothing to it, for a mend rides through
+    // untouched the way it always did, and the range's own gap keeps
+    // the word from riding twice in a breath.
     void core_mend_tick() {
         if (!tower_defense_mode() || !horde) return;
-        if (world_time < mend_beat_at) return;
-        mend_beat_at = world_time + kCoreMendBeat;
         for (auto& pp : players) {
             if (!pp || !pp->alive || pp->zombie || pp->team != kPeople ||
-                pp->spectator() || !pp->playing())
+                pp->spectator() || !pp->playing() || pp->gun.reloading)
                 continue;
-            if (pp->hp >= 100) continue;
             const int cx = static_cast<int>(std::floor(pp->body.pos.x));
             const int cy = static_cast<int>(std::floor(pp->body.pos.y));
             const int fz = static_cast<int>(
@@ -7900,8 +7898,19 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             if (!horde->near_core(cx, cy, 3) || fz <= core_ground_z - 3 ||
                 fz > core_ground_z + 1)
                 continue;
-            set_hp(*pp, pp->hp + kCoreMendPerBeat, nullptr, kWeaponKill,
-                   nullptr);
+            const bool wanting = pp->hp < 100 ||
+                                 pp->grenades < grenade_allowance(*pp) ||
+                                 pp->blocks < 50 ||
+                                 pp->gun.stock <= pp->gun.spec().clip;
+            if (!wanting ||
+                world_time - pp->last_restock < kCoreMendGap)
+                continue;
+            pp->last_restock = world_time;
+            refill(*pp);
+            ByteWriter bw;
+            bw.write_u8(static_cast<uint8_t>(PacketId::Restock));
+            bw.write_u8(static_cast<uint8_t>(pp->id));
+            send(*pp, bw);
         }
     }
 
