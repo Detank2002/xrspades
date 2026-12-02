@@ -21,7 +21,7 @@ place_range = 8.0
 # Damage of one shot, by turret level. Level 1 is the light SMG,
 # level 2 the MG with its heavier round, level 3 the Minigun: a level
 # buys weight of round or rate of fire, never both at once.
-damage = [2, 4, 2]
+damage = [3, 5, 3]
 
 # Seconds between shots, by turret level. The Minigun alone is fast.
 interval = [0.12, 0.14, 0.066]

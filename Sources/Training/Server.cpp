@@ -301,6 +301,12 @@ constexpr float kSpitMaxFlight = nade::kMaxFuse;
 // own walkers hold no such moment: only a person standing in the
 // war does.
 constexpr double kInvulnTime = 0.75;
+// The core's own mender, the ground it works at: a person standing
+// in the core's reach holds a hand on it, and the hand gives back a
+// small mend each beat - only to the living of the people, only
+// while they stand there.
+constexpr double kCoreMendBeat = 0.5;   // s between the core's mends
+constexpr int kCoreMendPerBeat = 10;    // hp one beat at the core gives
 
 // A print stepped past at this width of its side is trodden too. The
 // half-pace disc catches a walker that comes to its print - but a heel at
@@ -779,7 +785,7 @@ struct TurretTuning {
     float range = 48.0f;
     double scan = 0.25;
     float place_range = 8.0f;
-    int damage[kTurretLevels] = {3, 6, 6};
+    int damage[kTurretLevels] = {4, 7, 7};
     double interval[kTurretLevels] = {0.17, 0.17, 0.066};
 };
 
@@ -931,6 +937,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // spade its errands ride; and the band around the core, in blocks,
     // the breaker sieges in - its line begins only inside it.
     double heal_beat_at = 0.0;
+    // The core's own mend, and the beat it rides.
+    double mend_beat_at = 0.0;
     uint8_t heal_bed_next = 0;
     float healer_reach = 20.0f;
     double breaker_stroke = 1.5;
@@ -7514,6 +7522,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         acid_melt_tick();
         acid_pool_tick();
         healer_tick();
+        core_mend_tick();
     }
 
     void explode(const Grenade& g) {
@@ -7867,6 +7876,32 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             if (in_pool)
                 set_hp(*qq, qq->hp - hurt, nullptr, kFallKill,
                        &qq->body.pos);
+        }
+    }
+
+    // The core's own mender: a person standing at its ground holds a
+    // hand on it, and the hand gives back. A small mend at a slow
+    // beat, only to the living of the people, only while they stand
+    // in its reach - the blink between hurts says nothing to it, for
+    // a mend rides through untouched the way it always did.
+    void core_mend_tick() {
+        if (!tower_defense_mode() || !horde) return;
+        if (world_time < mend_beat_at) return;
+        mend_beat_at = world_time + kCoreMendBeat;
+        for (auto& pp : players) {
+            if (!pp || !pp->alive || pp->zombie || pp->team != kPeople ||
+                pp->spectator() || !pp->playing())
+                continue;
+            if (pp->hp >= 100) continue;
+            const int cx = static_cast<int>(std::floor(pp->body.pos.x));
+            const int cy = static_cast<int>(std::floor(pp->body.pos.y));
+            const int fz = static_cast<int>(
+                std::floor(pp->body.pos.z + 2.25f));
+            if (!horde->near_core(cx, cy, 3) || fz <= core_ground_z - 3 ||
+                fz > core_ground_z + 1)
+                continue;
+            set_hp(*pp, pp->hp + kCoreMendPerBeat, nullptr, kWeaponKill,
+                   nullptr);
         }
     }
 

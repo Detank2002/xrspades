@@ -59,7 +59,7 @@ DEFINE_SPADES_SETTING(cg_bossBloodRate, "80"); // drops per second it rolls
 DEFINE_SPADES_SETTING(cg_bossHurtBlood, "1"); // 1 = the hits gush at the ball
 DEFINE_SPADES_SETTING(cg_bossHurtBloodPerHp, "0.25"); // drops per point of hurt
 DEFINE_SPADES_SETTING(cg_bossAmbient, "1"); // 1 = the ball hums its own loops
-DEFINE_SPADES_SETTING(cg_bossAmbientVolume, "12"); // the loops loudness - gunfire is
+DEFINE_SPADES_SETTING(cg_bossAmbientVolume, "24"); // the loops loudness - gunfire is
                                                  // loud, and the ball speaks over it
 DEFINE_SPADES_SETTING(cg_bossXray, "1"); // 1 = the silhouette shows through walls
 DEFINE_SPADES_SETTING(cg_bossKnockPerHp, "0.1"); // blocks of recoil a point of hurt,
