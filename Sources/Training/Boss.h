@@ -75,6 +75,17 @@ constexpr float kCrushHurt = 4.0F;       // blocks centre-to-torso the bite itse
                                         // beside the ball pays too, that the
                                         // bite may land where the eye reads
                                         // the ball rolling
+constexpr float kCrushCover = 2.0F;       // blocks centre-to-person the crush
+                                        // run must roll to before the war
+                                        // stands off - the bite is served
+                                        // from over the body, not at arm's
+                                        // length of it
+constexpr float kCrushKnock = 0.22F;      // blocks/1/32s the bite throws the
+                                        // body it pays, along the bearing
+                                        // out of the skin - a stride's shove
+                                        // beside the lift of a whole jump,
+                                        // that the crush reads as the blow
+                                        // it is
 constexpr float kRangedBand = 30.0F;      // blocks it holds the ranged war at
 constexpr double kTellTime = 1.5;        // the green tell before the burst
 constexpr int kRangedShots = 5;          // bolts in one burst

@@ -1385,6 +1385,25 @@ namespace spades {
 						GetWorld()->AddGrenade(std::unique_ptr<Grenade>{g});
 					}
 					break;
+				case PacketTypeCrushKick: {
+					// The TD boss bite's word to the local body: a throw to
+					// spend on our own velocity - the body's place is ours to
+					// say here, so the kick arrives as an impulse and not a
+					// place.
+					if (!GetWorld())
+						break;
+					{
+						Vector3 kick = r.ReadVector3();
+						auto lp = GetLocalPlayerOrNull();
+						if (lp) {
+							Vector3 v = lp->GetVelocity();
+							v.x += kick.x;
+							v.y += kick.y;
+							v.z = v.z < kick.z ? v.z : kick.z;
+							lp->SetVelocity(v);
+						}
+					}
+				} break;
 				case PacketTypeSetTool: {
 					Player& p = GetPlayer(r.ReadByte());
 					int tool = r.ReadByte();

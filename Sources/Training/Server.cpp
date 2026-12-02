@@ -3342,6 +3342,24 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             // there, and the beat must leave it the stride to slip
             // the skin again
             hit(*pp, 24, nullptr, kMeleeKill);
+            // the bite's own word to the body: a jump's lift and a
+            // stride's shove out of the skin. The body's place is the
+            // client's word here, taken as sent - a nudge on this
+            // side would never reach it - so the throw rides the wire
+            // for the client to spend on its own velocity.
+            {
+                const float kx = pp->body.pos.x - at.x;
+                const float ky = pp->body.pos.y - at.y;
+                const float kl = std::sqrt(kx * kx + ky * ky);
+                ByteWriter bw;
+                bw.write_u8(static_cast<uint8_t>(PacketId::CrushKick));
+                bw.write_f32(kl > 0.01F
+                                 ? kx / kl * boss::kCrushKnock : 0.0F);
+                bw.write_f32(kl > 0.01F
+                                 ? ky / kl * boss::kCrushKnock : 0.0F);
+                bw.write_f32(physics::kJumpVelocity);
+                send(*pp, bw);
+            }
             took = true;
         }
         return took;

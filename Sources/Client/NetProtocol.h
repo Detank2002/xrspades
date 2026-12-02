@@ -78,6 +78,10 @@ namespace spades {
 			PacketTypeHandShakeReturn = 32, // C2S
 			PacketTypeVersionGet = 33,     // S2C
 			PacketTypeVersionSend = 34,    // C2S
+			// ZeroSpades' own: the crush kick the TD boss sends the local body
+			// (one throw, applied as an impulse). Only the embedded TD server
+			// ever sends it.
+			PacketTypeCrushKick = 40,      // S2C
 			PacketTypeExtensionInfo = 60,
 			PacketTypePlayerProperties = 64,
 			PacketTypeDamageMarker = 96, // S2C, extension id 32 (`64 + extension id`)

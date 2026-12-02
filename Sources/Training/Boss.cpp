@@ -223,11 +223,12 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 dirx = (at->x - b.pos.x) / hunt_d;
                 diry = (at->y - b.pos.y) / hunt_d;
                 speed = kMeleeSpeed;  // the crush run rides at a person's sprint
-                // the reach: the crush is served and the melee is done,
-                // the war stands off - or the hurt taken, or the clock,
-                // each its own way to the same door
+                // the reach: the ball rolls to the cover - the body
+                // under its own skin, kCrushCover of the way - serves
+                // its bite from over it and stands off. At arm's length
+                // the bite read as a war that never connected.
                 const float dz = std::fabs(at->z - b.pos.z);
-                if (hunt_d <= kCrushRange && dz <= 5.0F) {
+                if (hunt_d <= kCrushCover && dz <= 5.0F) {
                     if (now >= b.next_crush) {
                         b.next_crush = now + kCrushEvery;
                         host.boss_crush(b.pos, kCrushHurt);

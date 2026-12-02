@@ -54,6 +54,10 @@ enum class PacketId : uint8_t {
     VersionHandshakeResponse = 32,
     VersionGet        = 33,
     VersionResponse   = 34,
+    // ZeroSpades' own: the crush kick the TD boss sends the body it bit -
+    // one throw, served to the client that owns the body, for the body's
+    // place is that client's word and a server-side nudge never reaches it.
+    CrushKick         = 40,
     ExtensionInfo     = 60,
     // An extension's packets are numbered 64 + its extension id, so the
     // Teamplay extension (48, below) owns 112. Only ever sent to a connection
