@@ -1386,10 +1386,9 @@ namespace spades {
 					}
 					break;
 				case PacketTypeCrushKick: {
-					// The TD boss bite's word to the local body: a throw to
-					// spend on our own velocity - the body's place is ours to
-					// say here, so the kick arrives as an impulse and not a
-					// place.
+					// The TD boss bite as the local body receives it: a throw
+					// spent on our own velocity - the body's position is decided
+					// here, so the kick arrives as an impulse, not as a position.
 					if (!GetWorld())
 						break;
 					{
@@ -1562,8 +1561,8 @@ namespace spades {
 						} else {
 							GetWorld()->CreateBlock(pos, p->GetBlockColor());
 							if (!GetWorld()->GetMap()->IsSolidWrapped(pos.x, pos.y, pos.z)) {
-								// The Tower Defense range spends no block on a
-								// placement: the count stands at fifty.
+								// The Tower Defense mode spends no block on a placement:
+								// the stock stays at fifty.
 								if (!p->IsEditing() && !client->GetStoreState().received)
 									p->UseBlocks(1);
 								if (p->IsLocalPlayer())
@@ -1590,14 +1589,13 @@ namespace spades {
 						for (int x = -1; x <= 1; x++)
 						for (int y = -1; y <= 1; y++)
 						for (int z = -1; z <= 1; z++) {
-							// The world's floor is never taken: the cube a
-							// grenade unmakes holds above the bedrock.
+							// The world's floor is never destroyed: of the cube a
+							// grenade removes, only the part above the bedrock counts.
 							if (pos.z + z >= GetWorld()->GetMap()->GroundDepth())
 								continue;
-							// The marker's ground is never taken either: the
-							// server holds the sphere around the core off every
-							// blast, and the client's own prediction holds the
-							// same word.
+							// The marker's ground is never destroyed either: the
+							// server keeps the sphere around the core out of every
+							// blast, and the client's prediction keeps the same rule.
 							if (client->GetStoreState().core_zone(
 							      pos.x + x, pos.y + y, pos.z + z))
 								continue;
@@ -1625,8 +1623,8 @@ namespace spades {
 
 					if (p) {
 						int blocks = static_cast<int>(cells.size());
-						// A line of blocks spends none on the Tower Defense
-						// range either.
+						// A line of blocks spends none of the Tower Defense stock
+						// either.
 						if (!p->IsEditing() && !client->GetStoreState().received)
 							p->UseBlocks(blocks);
 						if (p->IsLocalPlayer())
@@ -2230,8 +2228,8 @@ namespace spades {
 			SPADES_MARK_FUNCTION();
 
 			// the fork's local toy commands (/turretlocal, /sentrylocal)
-			// are not the server's to hear: drawn, spawned and fired by
-			// this client alone, never a byte on the wire
+			// stay client-side: drawn, spawned and fired by this client
+			// alone, nothing goes on the wire
 			if (client && SentryEntity::TryLocalCommand(*client, text))
 				return;
 
@@ -2246,8 +2244,8 @@ namespace spades {
 		void NetClient::SendChatUTF8(const std::string& text, bool global) {
 			SPADES_MARK_FUNCTION();
 
-			// the local toy commands stay local here too, whatever their
-			// colour codes
+			// the local toy commands stay client-side here too, whatever
+			// their colour codes
 			if (client && SentryEntity::TryLocalCommand(*client, text))
 				return;
 
