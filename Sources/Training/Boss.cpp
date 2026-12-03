@@ -189,7 +189,11 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
         const float share = static_cast<float>(b.hp) /
                             static_cast<float>(b.hp_max > 0 ? b.hp_max : 1);
         if (b.phase != Boss::Phase::Flee && share > 0.0F &&
-            share <= kFleeHpShare) {
+            share <= kFleeHpShare && b.heals_spent < kHealPhasesMax) {
+            // the door takes its toll: a life owes only its own
+            // kHealPhasesMax of these - the last mend spent, the
+            // next threshold says nothing, and the war runs on
+            ++b.heals_spent;
             b.phase = Boss::Phase::Flee;
             b.phase_at = now;
             b.next_leap = now;

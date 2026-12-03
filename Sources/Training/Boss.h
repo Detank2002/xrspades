@@ -117,6 +117,8 @@ constexpr float kFuryKnockShare = 0.35F; // of the shove's ground the fury
                                           // lets the shots keep
 constexpr float kHealHpShare = 0.30F;    // of hp_max: from here the fury mends
 constexpr float kFleeHpShare = 0.20F;    // of hp_max: at or under, the flee
+constexpr int kHealPhasesMax = 2;       // the flee's own phases a life owes:
+                                        // after the last, no door, no mend
 constexpr double kHealSeconds = 30.0;    // the mend, whole from empty
 constexpr double kHealSmokeEvery = 0.6;  // the blue bed's beat
 constexpr double kFleeLeapEvery = 1.8;   // s between the flee's bounds
@@ -327,6 +329,8 @@ struct Boss {
     double heal_due = 0.0;  // the flee's one whole mend: the points lost
                             // to the door, all of them - hurt taken while
                             // it runs eats the hp, never this ledger
+    int heals_spent = 0;   // the flee's own doors this life has already
+                            // walked through, against kHealPhasesMax
     bool fury_due = false;  // the hurt's word: the fury is owed, and the
                             // next tick alone hears it
     std::uint8_t fury_said = 0;  // the shares damage has already spent, a
