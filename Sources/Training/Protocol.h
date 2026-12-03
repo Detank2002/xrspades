@@ -10,10 +10,10 @@ namespace proto {
 constexpr uint8_t PROTOCOL_VERSION = 3; // AoS 0.75
 constexpr size_t NAME_LEN = 16;
 
-// No player. Ids are a byte and this one is reserved, which is what makes the
-// server's get_anon_pid() work - so it is never a real player and never
-// something to send. Code that finds it in self_id_ has got ahead of the
-// StateData that hands the id out.
+// Reserved player id. Ids are one byte and this one is never a real
+// player, which is what makes the server's get_anon_pid() work. It is
+// never something to send; code that finds it in self_id_ has got ahead
+// of the StateData that hands the id out.
 constexpr uint8_t kInvalidPlayerId = 255;
 
 enum class PacketId : uint8_t {
@@ -54,16 +54,17 @@ enum class PacketId : uint8_t {
     VersionHandshakeResponse = 32,
     VersionGet        = 33,
     VersionResponse   = 34,
-    // ZeroSpades' own: the crush kick the TD boss sends the body it bit -
-    // one throw, served to the client that owns the body, for the body's
-    // place is that client's word and a server-side nudge never reaches it.
+    // ZeroSpades addition: the crush kick the boss sends a hit player -
+    // one packet, to the client that owns the player, because the
+    // player position is that client's authority and a server-side
+    // position change never reaches it.
     CrushKick         = 40,
     ExtensionInfo     = 60,
     // An extension's packets are numbered 64 + its extension id, so the
-    // Teamplay extension (48, below) owns 112. Only ever sent to a connection
-    // that claimed the extension; see read_teamplay_ping().
+    // Teamplay extension (48, below) owns 112. Only ever sent to a
+    // connection that claimed the extension; see read_teamplay_ping().
     Teamplay          = 112,
-    // Pie Menu (extension 0x31): the quick menu served whole, server to
+    // Pie Menu (extension 0x31): the quick menu, served whole, server to
     // client. Only ever sent to a connection that claimed the extension.
     PieMenu           = 113,
     // Flashlight (extension 0x32): who has a lit lamp. See the section below.
@@ -73,8 +74,8 @@ enum class PacketId : uint8_t {
     // Player Outfit (extension 0x35): what a body is drawn from. Only ever
     // sent to a connection that claimed the extension.
     PlayerOutfit      = 117,
-    // Smoke (extension 0x3F): a smoke the server puts in the world. The
-    // way in is said in it while the dead walk; see the section below.
+    // Smoke (extension 0x3F): a smoke the server puts in the world.
+    // The horde path trail is drawn with it; see the section below.
     Smoke            = 127,
 };
 
@@ -88,8 +89,8 @@ enum class Gun : uint8_t { Rifle = 0, SMG = 1, Shotgun = 2 };
 enum class Tool : uint8_t { Spade = 0, Block = 1, Gun = 2, Grenade = 3 };
 
 // Where a HitPacket says it landed. Torso and head are what a gun reports;
-// melee takes a different path through the server - no ammunition test, no aim
-// ray, just a distance check.
+// melee takes a different path through the server - no ammunition test, no
+// aim ray, just a distance check.
 enum class HitType : uint8_t { Torso = 0, Head = 1, Arms = 2, Legs = 3, Melee = 4 };
 
 // Entity ids in MoveObject and in the CTF state block. In TC every object is a
@@ -113,7 +114,8 @@ constexpr uint8_t kTeamSpectator = 255;
 struct ByteWriter {
     std::vector<uint8_t> data;
 
-    // Room for most packets up front, rather than growing a byte at a time.
+    // Reserve room for most packets up front, rather than growing a byte at
+    // a time.
     ByteWriter() { data.reserve(64); }
 
     void write_u8(uint8_t v);
@@ -165,7 +167,7 @@ enum class ChatType : uint8_t {
 enum class Extension : uint8_t {
     // Pings between teammates, relayed by the server.
     Teamplay = 48,
-    // The pie menu a server serves whole: its rings and their slices, said
+    // The pie menu a server serves whole: its rings and their slices, sent
     // on the wire for the middle button wheel to open on.
     PieMenu = 0x31,
     // Lamps everybody sees.
@@ -252,13 +254,13 @@ void write_daytime_sky(ByteWriter& bw, uint16_t time);
 // An outfit only shows at its player's next spawn, so a wave counts: every
 // zombie it raises is its next spawn.
 //
-// What the walking dead wear, aosprotocol #14's zombie theme: the plain
-// Zombie, whose number it gives as 64. A client that claims the extension
-// draws it from Models/Player/Custom as ZombieGrunt1 to 3 by player id, so a
-// horde has three faces. The theme counts the brutes up from there: the
-// Spitter, the Leaper, the Caller (whose purple face the healer wears), the
-// Breaker, and the Toppler, whose plain Zombie set dresses the tank until
-// its own model stands.
+// The zombie outfits, aosprotocol #14's zombie theme: the plain Zombie,
+// whose number it gives as 64. A client that claims the extension draws it
+// from Models/Player/Custom as ZombieGrunt1 to 3 by player id, so a horde
+// has three faces. The theme counts the variants up from there: the
+// Spitter, the Leaper, the Caller (whose purple face the healer wears),
+// the Breaker, and the Toppler, whose plain Zombie set dresses the tank
+// until its own model exists.
 constexpr uint8_t kOutfitZombie = 64;
 constexpr uint8_t kOutfitSpitter = 65;
 constexpr uint8_t kOutfitLeaper = 66;
@@ -284,32 +286,31 @@ void write_set_outfit(ByteWriter& bw, uint8_t player, uint8_t outfit);
 //   3  Turrets      S->C  count(1) then count entries: id(1) level(1)
 //                     x(2) y(2) z(1) locked(1) yaw(1) pitch(1). The whole
 //                     set of placed sentry guns in one packet: the list
-//                     replaces whatever was said before it, and a gun no
+//                     replaces whatever was sent before it, and a gun no
 //                     longer listed is a gun no longer there.
 //   4  Turret Shot  S->C  id(1): this gun fired, the moment its damage
-//                     lands, so the flash and the fall are one thing
+//                     lands, so the flash and the damage are one event
 //
 // A smoke the server puts in the world, in a colour, for a time: a wide
 // cloud on the ground, a thin rising column, or a heavy vapour that pools
-// at the floor and renews rather than climbs - the style the way in's
-// trail is told in, so it reads as a bed of fog a block deep, not a
+// at the floor and renews rather than climbs - the style the horde path
+// trail is drawn with, so it reads as a bed of fog a block deep, not a
 // plume over it. A smoke's id is the
 // server's: sending a smoke on an id in use stops the old one, so a
-// resent smoke replaces its bed in place, and a smoke the server
+// resent smoke replaces the old one in place, and a smoke the server
 // simply stops sending burns out on its own. Style 0 grows as a cloud,
 // style 1 rises as a column, style 2 gathers at the ground, style 4
 // throws drops of the colour up off the origin to fall again; radius
-// is in blocks (1 is one bed of the way in's trail), r g b opacity
-// are bytes of 255ths, duration and fade are tenths of a second, and
-// flags' bit 0 carries the hiss - a trail carries none, or the way in
-// is a racket rather than a marker. Only ever sent to a connection
-// that claimed the extension.
+// is in blocks, r g b opacity are bytes of 255ths, duration and fade
+// are tenths of a second, and flags' bit 0 carries the hiss - a trail
+// carries none, or it would be noise rather than a marker. Only ever
+// sent to a connection that claimed the extension.
 enum class SmokeSub : uint8_t {
     Smoke = 0, Clear = 1, Path = 2, Turret = 3, TurretShot = 4, Core = 5,
     Store = 6
-    // Subs 7, 8 and 9 are the boss module's own (Boss.h carries them with
-    // the ball): this enum knows them not, and a mode that stands no boss
-    // in simply never says them.
+    // Subs 7, 8 and 9 are the boss module's (Boss.h documents them): this
+    // enum does not know them, and a mode without the boss never sends
+    // them.
 };
 enum class SmokeStyle : uint8_t { Cloud = 0, Column = 1, Ground = 2,
                                   Blast = 3, Spray = 4 };
@@ -324,7 +325,7 @@ void write_smoke_clear(ByteWriter& bw, uint8_t id);
 // on it at. The first of a path is sent as its own x and y, each later one
 // as a byte of difference from the point before it, so a path is a handful
 // of bytes however long the way it traces - the points are the turns, not
-// every tread.
+// every step.
 struct PathPoint {
     int16_t x = 0, y = 0;
     uint8_t z = 0;
@@ -337,18 +338,18 @@ struct PathPoint {
 void write_path(ByteWriter& bw, uint8_t id, uint8_t r, uint8_t g, uint8_t b,
                 const std::vector<PathPoint>& points);
 
-// One placed sentry gun on the wire: its own id, its level, the lower
-// pillar block it is anchored on (the upper pillar block is that z - 1),
-// whether it is firing at something, and the aim the server holds over it.
-// The aim is quantized as the smoke buries it here so a client needs no
-// other word to draw its works: yaw_pack[1] counts 128 steps round the
-// circle from +Y, positive toward +X (round((atan2(dx, dy) degrees +
-// 180) * 128 / 360) and 127), pitch[1] counts 127 steps over the -80 of
-// full climb to the +80 of full descent, dz = the target minus the works
-// and smaller z the higher, the same as everywhere here (round((pitch
-// degrees + 80) * 127 / 160), clamped to 0..127).
+// One placed sentry gun on the wire: its id, its level, the lower pillar
+// block it is anchored on (the upper pillar block is that z - 1), whether
+// it is firing at something, and the aim the server holds for it. The aim
+// is quantized here so a client needs no other packet to draw the gun:
+// yaw_pack[1] counts 128 steps round the circle from +Y, positive toward
+// +X (round((atan2(dx, dy) degrees + 180) * 128 / 360) and 127),
+// pitch[1] counts 127 steps over the -80 of full climb to the +80 of full
+// descent, dz = the target minus the gun and smaller z the higher, the
+// same as everywhere here (round((pitch degrees + 80) * 127 / 160),
+// clamped to 0..127).
 struct TurretState {
-    uint8_t id = 0;              // the wire's own name for it, 1..255
+    uint8_t id = 0;              // wire id, 1..255
     uint8_t level = 0;           // 1..3
     int16_t x = 0, y = 0;        // the pillar's LOWER block
     uint8_t z = 0;               // its z (smaller z = higher, as everywhere here)
@@ -357,20 +358,20 @@ struct TurretState {
     uint8_t pitch_pack = 0;
 };
 // The whole packet, id included: the whole set of guns replaced. Entries
-// past 255 are clipped, which no world of guns a server means to defend
-// its core with is going to reach; a count of 0 simply says none stand.
+// past 255 are clipped, which no realistic gun count reaches; a count of
+// 0 means none stand.
 void write_turrets(ByteWriter& bw, const std::vector<TurretState>& turrets);
 // The whole packet, id included: one gun's shot, sent the tick its damage
 // lands. Only ids that were in the last Turrets list, ever.
 void write_turret_shot(ByteWriter& bw, uint8_t turret_id);
 
 
-// One placed selected cell of the map and the plane of the column standing
-// on it (as write_turrets carries a gun's lower block, smaller z the
-// higher, and this is the plane of the core's own top): the smoke carries
-// moves of the core, which no vanilla packet can say - every one of them
-// speaks of a pickup, a drop or a capture that nobody here made. The z is
-// the same cell StateData would name, so a client that heard it and a
+// One map cell and the surface plane of the column standing on it (as
+// write_turrets carries a gun's lower block, smaller z the higher, and
+// this is the plane of the core's own top): the smoke carries moves of
+// the core, which no vanilla packet can say - every one of them speaks
+// of a pickup, a drop or a capture that nobody here made. The z is the
+// same cell StateData would name, so a client that heard it and a
 // client that joined after draw the one flag.
 void write_core(ByteWriter& bw, uint16_t x, uint16_t y, uint8_t z);
 
@@ -421,8 +422,8 @@ struct StoreState {
     };
     uint8_t price_count = 0;   // number of priced pairs following
     Priced priced[64] = {};    // capped to 64, which exceeds the catalogue
-    uint16_t core_x = 0;       // the core's own cell, that the client
-    uint16_t core_y = 0;       // may hold its ground against its own
+    uint16_t core_x = 0;       // the core's own cell, so the client
+    uint16_t core_y = 0;       // may correct its own position
     uint8_t core_top_z = 0;    // predictions: the column's top layer,
     uint8_t core_ground_z = 0; // and the ground it stands on (0 = none)
 };

@@ -1,33 +1,33 @@
 # The boss module, and how to port it
 
-The boss ball is a suitcase: it asks nothing of any other file of the mode
-it stands in, so a mode that was never touched by the tower defense
-commits can stand a boss in by carrying six files and answering two small
-interfaces. Nothing else of the mode needs to know the ball exists.
+The boss module is self-contained: it requires nothing from the other
+files of the mode it runs in. A mode untouched by the tower defense
+commits can add a boss by copying six files and implementing two small
+interfaces. Nothing else in the mode needs to know the boss exists.
 
-## The pak, the suitcase's own
+## The pak
 
-The ball's assets ride a pak of their own, pak007-Boss.pak, packed from
-the repo's Resources/Boss folder. It carries every file the module's
-client asks for by name:
+The boss assets ride a dedicated pak, pak007-Boss.pak, packed from the
+repo's Resources/Boss folder. It carries every file the module's client
+loads by name:
 
 - the two ambient loops, `Sounds/Boss/Boss1.opus` and `Boss2.opus`
 - the nine outfits' six pieces each, under
   `Models/Player/Custom/<outfit>/` (the zombie role skins' own files,
-  mirrored: the base paks keep their copies for the modes that wear
-  them as player skins)
-- the acid bolt's own spitball, the spitter's held grenade
+  mirrored: the base paks keep their copies for the modes that use them
+  as player skins)
+- the acid bolt's spitball, the spitter's held grenade
   `Models/Player/Custom/ZombieSpitter/Tool/Grenade.kv6` (the thrown
-  head rides among the outfits' own pieces: the boomer's `Head.kv6`)
+  head is among the outfits' own pieces: the boomer's `Head.kv6`)
 - the burst's seven chunks, `Models/Effects/HeadBurst/Chunk1-7.kv6`, and
   its four sounds, `Sounds/Effects/HeadBurst/HeadBurst1-4.opus`
 
-A mode that stands a boss in ships this pak beside its own; the module
-owes nothing to the paks around it, and every registration is guarded,
-so a file the pak lacks silences or hides that one piece without
+A mode that adds a boss ships this pak beside its own; the module
+depends on nothing from the paks around it, and every registration is
+guarded, so a missing file silences or hides that one piece without
 touching the game. The projectiles are guarded the same way: a bolt or
-a head that finds no file flies the base grenade's own shape, keeping
-its green trail and its wick.
+a head that finds no file uses the base grenade's model, keeping its
+green trail and its wick.
 
 ## The files
 
@@ -40,25 +40,27 @@ Server side (Training/):
 
 Client side (Client/):
 - `BossEntity.h` / `BossEntity.cpp` - the drawn ball and the parsing of
-  the module's three wire words (`boss::HandleSmokeSub`), so Smoke.cpp
-  holds nothing of the ball but the names of its subs.
+  the module's three wire packets (`boss::HandleSmokeSub`), so Smoke.cpp
+  holds nothing of the boss but the names of its subs.
 - `BossBurstEntity.h` / `BossBurstEntity.cpp` - the death burst: the
   pieces blown out and the chunks of the mass between them.
 
-The client's CMake GLOBs with CONFIGURE_DEPENDS, so the new files are
-picked up on their own.
+The client's CMake GLOBs use CONFIGURE_DEPENDS, so the new files are
+picked up automatically.
 
-## The host contract, two interfaces
+## The host contract: two interfaces
 
-`boss::Host` (Boss.h), the wire and the kitchen - the host mode speaks:
+`boss::Host` (Boss.h), the wire and the world - the host mode
+implements:
 - `boss_spit(from, aim)` - one acid bolt on the spitter's arc
 - `boss_head(from, aim)` - a boomer's head on the same arc, its wick the
   client's own show
-- `boss_crush(at, radius)` - the melee's hurt, no one's hand on the ledger
-- `boss_dig(x, y, z_from, z_to)` - the breaker's stroke on one column
-- `boss_smoke(style, at, ...)` - every tell's smoke word
+- `boss_crush(at, radius)` - the melee damage, no one else may touch the
+  hp
+- `boss_dig(x, y, z_from, z_to)` - the breaker stroke on one column
+- `boss_smoke(style, at, ...)` - every tell's smoke packet
 
-`boss::Nav` (Boss.h), the field it walks:
+`boss::Nav` (Boss.h), the navigation field:
 - `next_step(x, y, z, tx, ty, tz)` - where a walker at that column steps
   next. The tower defense mode answers with the horde's field; any
   navigation the host mode already owns will do.
@@ -70,15 +72,15 @@ picked up on their own.
   balls), `clear()` when the mode resets.
 - The tick: `BossWorld::tick(nav, solid_map, people, host, now, dt)` once
   a server tick, `hurt(id, amount, now)` whenever the mode's own damage
-  lands on a ball (guns' raycast, blasts, turrets).
+  lands on a boss (guns' raycast, blasts, turrets).
 - The wire: send `boss::write_full` to every connection that claimed the
-  Smoke extension at once when a ball stands or falls and whole again
-  every five seconds; `boss::write_move` at a tenth of a second a word
-  while they roll; `boss::write_damage` to the shooter alone, the tick
-  its damage lands. A connection still loading is owed the whole held
-  with its state.
-- The hides (optional): grenades bounce and rockets burst on the ball's
-  skin when the mode's own projectile code asks it
+  Smoke extension at once when a boss spawns or dies and whole again
+  every five seconds; `boss::write_move` at a tenth of a second while
+  they roll; `boss::write_damage` to the shooter alone, the tick its
+  damage lands. A connection still loading receives the full packet with
+  its state.
+- Collision surfaces (optional): grenades bounce and rockets burst on
+  the boss's skin when the mode's own projectile code asks it
   (`BossEntity::SegmentMeetsBoss` client side, the server's own raycast
   against `kRadius` server side).
 
@@ -87,28 +89,28 @@ picked up on their own.
 - Three thin cases in Smoke.cpp's dispatcher that hand the body to
   `boss::HandleSmokeSub` - the only edit to an existing client file.
 - `Client::ApplyBossDamage` (Client.h) - one method on the client, for
-  the module's hurt word rides the fork's Damage Markers.
+  the module's damage packet rides the fork's Damage Markers.
 - Settings the whole fork shares: `cg_particles`, `cg_blood`,
   `cg_bodyBurstGore`, `cg_damageIndicators`; the module's own:
   `cg_bossScale`, `cg_bossServer`, `cg_bossRagdoll`.
-- Models: no asset new - the game's own zombie outfits,
+- Models: no new asset - the game's own zombie outfits,
   `Models/Player/Custom/<outfit>/`, nine outfits, 54 pieces, and the
-  spitter's own spitball `Tool/Grenade.kv6` that rides the ball's acid
+  spitter's own spitball `Tool/Grenade.kv6` used for the boss's acid
   bolt (all carried by pak007).
 
 ## The wire
 
 Smoke channel (`PacketId::Smoke`), subs owned by the module:
-- sub 7 `kSubFull`: count(1) then each ball whole - id(1) x(2) y(2) z(1)
-  yaw(1) roll(1) chase(1) hp(2) hp_max(2) piece-count(1) and every piece
-  as 4 bytes (variant/part/life packed in one, then three angles). The
-  whole set, replacing everything before; count 0 says none stand.
+- sub 7 `kSubFull`: count(1) then each ball complete - id(1) x(2) y(2)
+  z(1) yaw(1) roll(1) chase(1) hp(2) hp_max(2) piece-count(1) and every
+  piece as 4 bytes (variant/part/life packed in one, then three angles).
+  The whole set, replacing everything before; count 0 means none stand.
 - sub 8 `kSubMove`: count(1) then each ball's light state - id(1) x(2)
-  y(2) z(1) yaw(1) roll(1) chase(1) hp(2). A tenth of a second a word.
-- sub 9 `kSubDamage`: id(1) damage(2) x(2) y(2) z(1) - said to the
+  y(2) z(1) yaw(1) roll(1) chase(1) hp(2). Sent at a tenth of a second.
+- sub 9 `kSubDamage`: id(1) damage(2) x(2) y(2) z(1) - sent to the
   shooter alone, the number the server itself applied.
 
-Places: x and y in eighths of a block, z in quarters. Bearings: 128
-steps round from +Y. A client that knows a sub not drops it, as any
-unknown sub - so a server may stand bosses in before every client that
+Positions: x and y in eighths of a block, z in quarters. Bearings: 128
+steps round from +Y. A client that does not know a sub drops it, like
+any unknown sub - so a server may spawn bosses before every client that
 will face them has the module.
