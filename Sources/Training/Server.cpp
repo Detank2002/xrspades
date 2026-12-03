@@ -7523,7 +7523,6 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // rides after the horde's step, the way it asks for being
         // the way the wave just walked off.
         boss_tick();
-        }
         for (size_t i = 0; i < grenades.size();) {
             if (world_time >= grenades[i].explode_at) {
                 const Grenade g = grenades[i];
