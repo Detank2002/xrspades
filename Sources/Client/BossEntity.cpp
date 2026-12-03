@@ -892,7 +892,11 @@ namespace spades {
 				BossBurstEntity::PieceSpec s;
 				if (!PieceFrame(p, s.model, s.matrix, s.outward))
 					continue;
-				s.scale = (float)cg_bossScale;
+				// the frame already wears its whole scale: PieceFrame
+				// bakes cg_bossScale into the matrix, so wearing it
+				// again here would draw the part at a hundredth of
+				// itself - smaller than the chunks it lands beside
+				s.scale = 1.0F;
 				specs.push_back(std::move(s));
 			}
 			client.AddLocalEntity(

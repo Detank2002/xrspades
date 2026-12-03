@@ -68,6 +68,12 @@ namespace spades {
 			// every burst's pieces at once (kMaxLivePieces), until it
 			// goes.
 			int counted = 0;
+			// the death's own clock: the second explosion rides on it
+			float age = 0.0F;
+			// the death's second word: said or not yet - the whole
+			// explosion plays again once, a second after the first,
+			// so the fall reads as a longer thing, two waves not one
+			bool echoDone = false;
 
 		public:
 			/** One piece as it hung on the ball: its model, the
@@ -87,6 +93,13 @@ namespace spades {
 			void Render3D() override;
 
 		private:
+			/** The explosion itself, said whole: the blood fountain
+			 *  at the heart and the burst sound - the part of the
+			 *  death that is said rather than thrown. */
+			void Detonate();
+			/** A volley of the mass's chunks out of the centre,
+			 *  under the cap; returns how many it threw. */
+			int ThrowChunks();
 			/** Blood splat where a piece lands: flying particles plus
 			 *  persistent marks on the blocks (Client::Bleed is
 			 *  private, so the same particle look is reproduced
