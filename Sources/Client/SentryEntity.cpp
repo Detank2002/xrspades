@@ -17,10 +17,10 @@
  along with OpenSpades.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// The sentry gun: the Seriuspades horde's own third word on the Smoke
-// extension, made a thing the eye can see. The server owns the gun -
-// its blocks, its aim, its damage, its death - and says it to the wire;
-// this file only draws what the wire says.
+// The sentry gun: the Seriuspades horde's third addition to the Smoke
+// extension, made visible. The server owns the gun - its blocks, its
+// aim, its damage, its death - and sends it on the wire; this file only
+// draws what the wire says.
 
 #include "SentryEntity.h"
 
@@ -112,12 +112,11 @@ namespace spades {
 			}
 		}
 
-		// The seat of the tier's muzzle, the triple every shot's
-		// show anchors to: X leans to the barrel's right, Y
-		// stretches the reach past the distance, Z raises the
-		// muzzle in the world's own down-pointing z. The values
-		// the 22 Nov calibration landed on now stand frozen
-		// here; the cg_sentryN* knobs are retired.
+		// The tier's muzzle seat, the point every shot's visuals anchor to:
+		// X leans to the barrel's right, Y stretches the reach past the
+		// distance, Z raises the muzzle in the world's down-pointing z. The
+		// 22 Nov calibration values are frozen here; the cg_sentryN* knobs
+		// are retired.
 		static Vector3 SentryMuzzleSeat(int level) {
 			switch (level) {
 				case 1:
@@ -363,12 +362,12 @@ namespace spades {
 		// swept
 		static void UnhidePillarBlocksFor(Client &cli, IntVector3 serverBlock);
 
-		// ---- the wire's whole truth -----------------------------------
-		// The Smoke wire says a Turrets packet that replaces everything:
-		// what the list does not name is not standing. So apply it as
-		// the three moves it is - spawn what is new, steer what stands,
-		// take down what died - and the client's world always mirrors
-		// the server's.
+		// ---- the wire's full state ----------------------------------
+		// The Smoke wire sends a Turrets packet that replaces everything:
+		// what the list does not name is not standing. So apply it as the
+		// three moves it is - spawn what is new, steer what stands, take
+		// down what died - and the client's world always mirrors the
+		// server's.
 
 		void SentryEntity::SetServerAim(float yaw, float pitch) {
 			serverAimYaw = yaw;
@@ -384,21 +383,20 @@ namespace spades {
 		}
 
 		void SentryEntity::MarkDead() {
-			// the one mark the next Client update pass reads: away with
-			// the entity when its turn comes (the entities list is the
-			// client's own; we never erase from it here)
+			// the one mark the next Client update pass reads: the entity goes
+			// when its turn comes (the entities list is the client's own; we
+			// never erase from it here)
 			serverMode = false;
 		}
 
 		void SentryEntity::RetireForUpgrade() {
-			// the registry forgets the gun now, so the gun that replaces
-			// it may bear the same wire id in the same breath; the entity
-			// itself is swept away by the client's next update pass.
-			// The blocks stay hidden: the one who asked for this
-			// retire hides the same pillar again (an upgrade's swap),
-			// and the sender that means a death lifts the hiding itself
-			// before calling here - so the pillar never flickers into
-			// view between the two models either way.
+			// the registry forgets the gun now, so the gun that replaces it may
+			// bear the same wire id immediately after; the entity itself is swept
+			// away by the client's next update pass. The blocks stay hidden: the
+			// caller that retires for an upgrade hides the same pillar again, and
+			// the sender that means a death lifts the hiding itself before
+			// calling here - so the pillar never flickers into view between the
+			// two models either way.
 			auto it = std::find(s_serverTurrets.begin(), s_serverTurrets.end(), this);
 			if (it != s_serverTurrets.end())
 				s_serverTurrets.erase(it);
@@ -442,9 +440,9 @@ namespace spades {
 		}
 
 		void SentryEntity::ApplyServerTurrets(Client &cli, std::vector<ServerTurret> list) {
-			// Nothing can be steered, spawned or taken down before the
-			// world stands; the wire's whole state comes again every
-			// five seconds, so this breath is simply missed.
+			// Nothing can be steered, spawned or taken down before the world
+			// stands; the wire's full state comes again every five seconds, so
+			// this packet is simply missed.
 			if (!cli.GetWorld())
 				return;
 
@@ -499,10 +497,9 @@ namespace spades {
 				                  IntVector3(t.x, t.y, t.z));
 			}
 
-			// What the list does not name is not standing: the wire's
-			// whole truth. Take the unnamed down and lift their blocks'
-			// hiding - the server destroyed them, so a block rebuilt
-			// there later renders normally.
+			// What the list does not name is not standing: the wire's full state.
+			// Take the unnamed down and lift their blocks' hiding - the server
+			// destroyed them, so a block rebuilt there later renders normally.
 			std::vector<SentryEntity *> live(s_serverTurrets);
 			for (SentryEntity *t : live) {
 				if (!t->serverMode)
@@ -524,9 +521,9 @@ namespace spades {
 			SentryEntity *t = FindById(id);
 			if (t)
 				t->ServerFire();
-			// a shot for a gun never named: the state was missed
-			// (a packet dropped); the five-second whole of the state
-			// buries it. Nothing to do but wait for the whole.
+			// a shot for a gun never named: the state was missed (a packet
+			// dropped); the five-second full state refresh will cover it. Nothing
+			// to do but wait for the next one.
 		}
 
 		// the Client's own two halves of the wire, as Smoke.cpp reads
@@ -554,9 +551,9 @@ namespace spades {
 		}
 
 		// ---- the local toy: /turretlocal --------------------------------
-		// A cosmetic gun for screenshots and calibration scans all by
-		// itself. No server traffic, no damage, invisible to the other
-		// players; /turret is the SERVER's word and its own thing.
+		// A cosmetic gun for screenshots and calibration scans, standalone.
+		// No server traffic, no damage, invisible to the other players;
+		// /turret is the SERVER's command and a separate thing.
 		bool SentryEntity::TryLocalCommand(Client &cli, const std::string &text) {
 			bool ours = false;
 			int level = 1;
@@ -587,9 +584,9 @@ namespace spades {
 				              Client::AlertType::Notice);
 				return true;
 			}
-			// the face the eye names: the gun's feet on the cell's own
-			// face at the hit (a floor hit stands the gun on the floor;
-			// a wall hit seats it on the wall, the toy it is)
+			// the face the eye names: the gun's feet on the cell's own face at
+			// the hit (a floor hit stands the gun on the floor; a wall hit seats
+			// it on the wall - it is only a toy)
 			IntVector3 cell = res.blockPos;
 			Vector3 deployPos((float)cell.x + 0.5f, (float)cell.y + 0.5f,
 			                  (float)cell.z);
@@ -642,10 +639,10 @@ namespace spades {
 				}
 			}
 
-			// models: RegisterModel throws when the file is missing, so
-			// each registration is guarded: a missing model leaves the
-			// gun standing there all the less for it. The base is the
-			// shared tripod; the head is the tier's own.
+			// models: RegisterModel throws when the file is missing, so each
+			// registration is guarded: a missing model leaves the gun that much
+			// less visible. The base is the shared tripod; the head is the
+			// tier's own.
 			auto *r = &client.GetRenderer();
 			char path[96];
 			std::snprintf(path, sizeof(path), "Models/Turrets/TurretHeadMG%d.kv6", level);
@@ -755,15 +752,13 @@ namespace spades {
 		}
 
 		Vector3 SentryEntity::MuzzlePoint() const {
-			// One seat, read everywhere a shot shows: the tracer, the
-			// smoke, the puff and the flash all start from THIS
-			// point, so the gun reads as one piece however it turns.
-			// The frozen reach runs along the aim as ever; the
-			// seat rides the gun's OWN frame (right = the render's
-			// own right axis, so a lean dialed in facing one way
-			// holds facing every way), and the Z of the seat is the
-			// world-vertical trim the frozen seats already speak -
-			// positive raises, whatever the pitch.
+			// One seat, read everywhere a shot shows: the tracer, the smoke, the
+			// puff and the flash all start from THIS point, so the gun reads as
+			// one piece however it turns. The frozen reach runs along the aim as
+			// ever; the seat rides the gun's OWN frame (right = the render's own
+			// right axis, so a lean dialed in facing one way holds facing every
+			// way), and the Z of the seat is the world-vertical trim the frozen
+			// seats already carry - positive raises, whatever the pitch.
 			Vector3 seat = SentryMuzzleSeat(level);
 			Vector3 right = Vector3::Cross(HeadForward(),
 			                               MakeVector3(0.f, 0.f, 1.f)).Normalize();
