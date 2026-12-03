@@ -264,8 +264,10 @@ namespace spades {
 
 				// Asked here, before a single model is submitted, because the renderer
 				// decides whether to run the x-ray pass at all from the scene it is
-				// given rather than from what turns up in it.
-				def.allowPlayerXRay = HasRevealedPlayers();
+				// given rather than from what turns up in it. The boss ball asks for
+				// the pass the same way: without its request, the xray flags its
+				// pieces carry never leave this gate.
+				def.allowPlayerXRay = HasRevealedPlayers() || worldXRayRequests > 0;
 
 				auto cameraMode = GetCameraMode();
 				switch (cameraMode) {
@@ -692,12 +694,21 @@ namespace spades {
 			// wave holds, the size the console names, and the green
 			// trail below paints the ride the way the spit's does.
 			if (throwerId == 254) {
-				model = renderer->RegisterModel(
-				  "Models/Player/Custom/ZombieSpitter/Tool/Grenade.kv6");
+				// The spitball rides pak007, but the bolt owes no pak
+				// anything: an install without the file keeps the usual
+				// grenade for the shape, and the green trail below
+				// still says the acid's own flight.
+				static const char *const kSpitball =
+				  "Models/Player/Custom/ZombieSpitter/Tool/Grenade.kv6";
+				if (FileManager::FileExists(kSpitball)) {
+					model = renderer->RegisterModel(kSpitball);
+					skinSaid = "the spitter's own skin, the ball's bolt";
+				} else {
+					skinSaid = "the base grenade, the spitball absent";
+				}
 				const float said = (float)cg_spitScale;
 				if (said > 0.0F)
 					scale = usualScale * said;
-				skinSaid = "the spitter's own skin, the ball's bolt";
 				spitFlight = true;
 			}
 
@@ -715,8 +726,15 @@ namespace spades {
 			// flight still owes, and each beat says its own small
 			// red word. The landing bursts the way a grenade bursts.
 			if (throwerId == 255) {
-				model = renderer->RegisterModel(
-				  "Models/Player/Custom/ZombieBoomer/Head.kv6");
+				// The head rides pak007 among the outfits' own pieces,
+				// but the ball owes no pak anything: an install without
+				// the file keeps the usual grenade for the shape, the
+				// wick's red pulse still saying the burst it carries.
+				static const char *const kHead =
+				  "Models/Player/Custom/ZombieBoomer/Head.kv6";
+				const bool headFound = FileManager::FileExists(kHead);
+				if (headFound)
+					model = renderer->RegisterModel(kHead);
 				const float fuse = g.GetFuse();
 				const float wick =
 				  fuse < 0.0F ? 0.0F
@@ -731,7 +749,9 @@ namespace spades {
 				headTint =
 				  on ? MakeVector3(1.0F, 0.125F, 0.125F)
 				     : MakeVector3(0.56F, 0.063F, 0.063F);
-				skinSaid = "the boomer's own head, its wick lit";
+				skinSaid = headFound
+				  ? "the boomer's own head, its wick lit"
+				  : "the base grenade, the boomer's head absent";
 				// the beat's own word: a small red puff at each turn
 				// of the wick, the pulse the boomers themselves wear
 				static std::map<const Grenade *, bool> beatOn;

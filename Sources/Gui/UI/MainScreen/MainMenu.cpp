@@ -53,6 +53,7 @@
 #include <Gui/UI/Widgets/Label.h>
 #include <Gui/UI/Widgets/MessageBox.h>
 #include <Gui/UI/Widgets/TextPromptScreen.h>
+#include <Core/ServerAddress.h>
 #include "VRSetupScreen.h"
 
 DEFINE_SPADES_SETTING(cg_protocolVersion, "3");
@@ -63,6 +64,8 @@ DEFINE_SPADES_SETTING(cg_serverlistSort, "16385");
 DEFINE_SPADES_SETTING(cg_debugStartTraining, "0");
 // For tests: start Tower Defense the first time the main menu shows.
 DEFINE_SPADES_SETTING(cg_debugStartTowerDefense, "0");
+// Tower Defense: let friends join by a room code.
+DEFINE_SPADES_SETTING(cg_towerDefenseFriends, "0");
 // Aim training's gun (0 rifle, 1 SMG, 2 shotgun) and whether its targets are
 // outlined, as last picked on Training's page.
 DEFINE_SPADES_SETTING(cg_aimWeapon, "0");
@@ -1123,6 +1126,14 @@ namespace spades {
 					          ? _Tr("MainScreen", " - no wave survived yet")
 					          : _Tr("MainScreen", " - best wave : ") + wave);
 				};
+				{
+					SingleplayerSetting st;
+					st.label = _Tr("MainScreen", "Friends can join");
+					st.options = {_Tr("MainScreen", "Off"), _Tr("MainScreen", "By code")};
+					st.get = [] { return (int)cg_towerDefenseFriends ? 1 : 0; };
+					st.set = [](int o) { cg_towerDefenseFriends = o; };
+					m.settings.push_back(std::move(st));
+				}
 				m.play = [this] { StartTowerDefense(); };
 				spModes.push_back(std::move(m));
 			}
@@ -1205,6 +1216,7 @@ namespace spades {
 		void MainScreenMainMenu::StartTowerDefense() {
 			TrainingHost::Launch launch;
 			launch.mode = training::Mode::TowerDefense;
+			launch.friends = (int)cg_towerDefenseFriends != 0;
 			StartTraining(launch);
 		}
 
@@ -1888,6 +1900,10 @@ namespace spades {
 		void MainScreenMainMenu::Connect() {
 			// Pass selectedMapName if known (server clicked in list); otherwise pass empty
 			// and let ConnectServer resolve it from the cached server list on the C++ side.
+			{
+				ServerAddress typed(addressField->GetText());
+				lastRoomCode = typed.IsRoom() ? typed.GetRoomCode() : std::string();
+			}
 			std::string msg = helper->ConnectServer(addressField->GetText(),
 			                                        static_cast<int>(cg_protocolVersion),
 			                                        selectedMapName);
@@ -1895,6 +1911,29 @@ namespace spades {
 				Handle<AlertScreen> al = Handle<AlertScreen>::New(this, msg, 200.0F, true);
 				al->Run();
 			}
+		}
+
+		void MainScreenMainMenu::AskRoomPassword() {
+			// The room has a password the player did not give (or gave wrong): ask for it,
+			// and join again with it. The password is not kept anywhere.
+			TextPromptScreen::Options options;
+			options.title = _Tr("MainScreen", "This room needs a password");
+			options.placeholder = _Tr("MainScreen", "Password");
+			options.confirmCaption = _Tr("MainScreen", "Join");
+			Handle<TextPromptScreen> prompt = Handle<TextPromptScreen>::New(this, options);
+			prompt->closed = [this](UIElement& sender) {
+				TextPromptScreen* p = dynamic_cast<TextPromptScreen*>(&sender);
+				if (!p || !p->GetResult() || lastRoomCode.empty())
+					return;
+				std::string msg =
+				  helper->ConnectServer(lastRoomCode + "/" + p->GetText(),
+				                        static_cast<int>(cg_protocolVersion), std::string());
+				if (msg.size() > 0) {
+					Handle<AlertScreen> al = Handle<AlertScreen>::New(this, msg, 200.0F, true);
+					al->Run();
+				}
+			};
+			prompt->Run();
 		}
 
 		void MainScreenMainMenu::HotKey(const std::string& key) {
@@ -2044,6 +2083,11 @@ namespace spades {
 			// check for client error message.
 			if (IsEnabled()) {
 				std::string msg = helper->GetPendingErrorMessage();
+				if (msg.size() > 0 && !lastRoomCode.empty() &&
+				    msg.find("Wrong password") != std::string::npos) {
+					AskRoomPassword();
+					msg.clear();
+				}
 				if (msg.size() > 0) {
 					// try to make the "disconnected" message more friendly.
 					std::string findStr = "Disconnected:";

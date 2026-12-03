@@ -59,7 +59,7 @@ DEFINE_SPADES_SETTING(cg_bossBloodRate, "80"); // drops per second it rolls
 DEFINE_SPADES_SETTING(cg_bossHurtBlood, "1"); // 1 = the hits gush at the ball
 DEFINE_SPADES_SETTING(cg_bossHurtBloodPerHp, "0.25"); // drops per point of hurt
 DEFINE_SPADES_SETTING(cg_bossAmbient, "1"); // 1 = the ball hums its own loops
-DEFINE_SPADES_SETTING(cg_bossAmbientVolume, "6"); // the loops loudness - gunfire is
+DEFINE_SPADES_SETTING(cg_bossAmbientVolume, "24"); // the loops loudness - gunfire is
                                                  // loud, and the ball speaks over it
 DEFINE_SPADES_SETTING(cg_bossXray, "1"); // 1 = the silhouette shows through walls
 DEFINE_SPADES_SETTING(cg_bossKnockPerHp, "0.1"); // blocks of recoil a point of hurt,
@@ -116,10 +116,16 @@ namespace spades {
 		    : client(client), wireId(wireId),
 		      orientation(Matrix4::Identity()) {
 			LoadModels();
+			// the silhouette needs the frame to run the renderer's x-ray pass,
+			// which no revealed player opens on its own: the ball holds one
+			// request for its whole life, so the gate is already open by the
+			// time the scene is built
+			client.AddWorldXRayRequest();
 			s_serverBosses.push_back(this);
 		}
 
 		BossEntity::~BossEntity() {
+			client.RemoveWorldXRayRequest();
 			auto it = std::find(s_serverBosses.begin(), s_serverBosses.end(),
 			                    this);
 			if (it != s_serverBosses.end())
@@ -886,7 +892,11 @@ namespace spades {
 				BossBurstEntity::PieceSpec s;
 				if (!PieceFrame(p, s.model, s.matrix, s.outward))
 					continue;
-				s.scale = (float)cg_bossScale;
+				// the frame already wears its whole scale: PieceFrame
+				// bakes cg_bossScale into the matrix, so wearing it
+				// again here would draw the part at a hundredth of
+				// itself - smaller than the chunks it lands beside
+				s.scale = 1.0F;
 				specs.push_back(std::move(s));
 			}
 			client.AddLocalEntity(

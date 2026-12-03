@@ -189,7 +189,11 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
         const float share = static_cast<float>(b.hp) /
                             static_cast<float>(b.hp_max > 0 ? b.hp_max : 1);
         if (b.phase != Boss::Phase::Flee && share > 0.0F &&
-            share <= kFleeHpShare) {
+            share <= kFleeHpShare && b.heals_spent < kHealPhasesMax) {
+            // the door takes its toll: a life owes only its own
+            // kHealPhasesMax of these - the last mend spent, the
+            // next threshold says nothing, and the war runs on
+            ++b.heals_spent;
             b.phase = Boss::Phase::Flee;
             b.phase_at = now;
             b.next_leap = now;
@@ -223,14 +227,15 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 dirx = (at->x - b.pos.x) / hunt_d;
                 diry = (at->y - b.pos.y) / hunt_d;
                 speed = kMeleeSpeed;  // the crush run rides at a person's sprint
-                // the reach: the crush is served and the melee is done,
-                // the war stands off - or the hurt taken, or the clock,
-                // each its own way to the same door
+                // the reach: the ball rolls to the cover - the body
+                // under its own skin, kCrushCover of the way - serves
+                // its bite from over it and stands off. At arm's length
+                // the bite read as a war that never connected.
                 const float dz = std::fabs(at->z - b.pos.z);
-                if (hunt_d <= kCrushRange && dz <= 5.0F) {
+                if (hunt_d <= kCrushCover && dz <= 5.0F) {
                     if (now >= b.next_crush) {
                         b.next_crush = now + kCrushEvery;
-                        host.boss_crush(b.pos, kCrushRange + 1.0F);
+                        host.boss_crush(b.pos, kCrushHurt);
                     }
                     enter_ranged(b);
                 } else if (now - b.phase_at >= kMeleeTimeout ||
@@ -267,7 +272,7 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 if (hunt_d <= kCrushRange && dz <= 5.0F &&
                     now >= b.next_crush) {
                     b.next_crush = now + kCrushEvery;
-                    host.boss_crush(b.pos, kCrushRange + 1.0F);
+                    host.boss_crush(b.pos, kCrushHurt);
                 }
             }
         }
@@ -293,7 +298,12 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                     if (hunt_d <= kCrushRange && dz <= 5.0F &&
                         now >= b.next_crush) {
                         b.next_crush = now + kCrushEvery;
-                        host.boss_crush(b.pos, kCrushRange + 1.0F);
+                        // the bite landed: the fury has said its own
+                        // word and spent itself, before the fury
+                        // buries the ball - the crush run takes the
+                        // war back
+                        if (host.boss_crush(b.pos, kCrushHurt))
+                            enter_melee(b);
                     }
                 }
                 // the red word, said at its own beat all the while
@@ -703,7 +713,7 @@ void BossWorld::hurt(int id, int amount, double now, const Vec3* from) {
                     static_cast<float>(amount) * s_knock_per_hp /
                         s_knock_spend,
                     cap);
-                // the fury digs in: three quarters of the shove's own
+                // the fury digs in: two thirds of the shove's own
                 // ground stays under the ball - the breaker charges, and
                 // the shots' recoil must not toss it off its war
                 if (b.phase == Boss::Phase::Fury)

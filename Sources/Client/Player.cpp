@@ -315,7 +315,10 @@ namespace spades {
 			pendingHealth = hp;
 			pendingRestockHealth = true;
 
-			if (world.GetListener())
+			// A SetHP that raises the health is a mend, not a hurt: the
+			// hurt's own word - the flash, the sound - waits for the
+			// health to fall.
+			if (hp < health && world.GetListener())
 				world.GetListener()->LocalPlayerHurt(type, p);
 		}
 

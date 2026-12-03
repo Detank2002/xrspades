@@ -70,6 +70,22 @@ constexpr float kMeleeGiveUp = 2500.0F;  // hurt one melee may take
 constexpr double kMeleeTimeout = 15.0;   // s without a reach before it stands off
 constexpr float kCrushRange = 4.0F;      // blocks centre-to-person of the crush
 constexpr double kCrushEvery = 0.8;      // s between crushes while it stands on someone
+constexpr float kCrushHurt = 4.0F;       // blocks centre-to-torso the bite itself
+                                        // pays: the crush reach whole, a body
+                                        // beside the ball pays too, that the
+                                        // bite may land where the eye reads
+                                        // the ball rolling
+constexpr float kCrushCover = 2.0F;       // blocks centre-to-person the crush
+                                        // run must roll to before the war
+                                        // stands off - the bite is served
+                                        // from over the body, not at arm's
+                                        // length of it
+constexpr float kCrushKnock = 0.22F;      // blocks/1/32s the bite throws the
+                                        // body it pays, along the bearing
+                                        // out of the skin - a stride's shove
+                                        // beside the lift of a whole jump,
+                                        // that the crush reads as the blow
+                                        // it is
 constexpr float kRangedBand = 30.0F;      // blocks it holds the ranged war at
 constexpr double kTellTime = 1.5;        // the green tell before the burst
 constexpr int kRangedShots = 5;          // bolts in one burst
@@ -95,10 +111,12 @@ constexpr int kStuckStrokes = 2;        // strokes the same refusing wall gets
                                         // before the ball gives up on it
 constexpr double kAvoidTime = 4.0;      // s the ball then rides the wall's
                                         // flank, the way around instead
-constexpr float kFuryKnockShare = 0.25F; // of the shove's ground the fury
+constexpr float kFuryKnockShare = 0.35F; // of the shove's ground the fury
                                           // lets the shots keep
 constexpr float kHealHpShare = 0.30F;    // of hp_max: from here the fury mends
 constexpr float kFleeHpShare = 0.20F;    // of hp_max: at or under, the flee
+constexpr int kHealPhasesMax = 2;       // the flee's own phases a life owes:
+                                        // after the last, no door, no mend
 constexpr double kHealSeconds = 30.0;    // the mend, whole from empty
 constexpr double kHealSmokeEvery = 0.6;  // the blue bed's beat
 constexpr double kFleeLeapEvery = 1.8;   // s between the flee's bounds
@@ -153,8 +171,10 @@ public:
     // bitten.
     virtual void boss_head(const Vec3& from, const Vec3& aim) = 0;
     // The crush of the melee reach: every person within `radius` of `at`
-    // pays the spade's own hurt, no one's hand on the ledger.
-    virtual void boss_crush(const Vec3& at, float radius) = 0;
+    // pays the spade's own hurt, no one's hand on the ledger - and the
+    // word comes back `true` when a body paid, that the fury may know
+    // its own bite landed.
+    virtual bool boss_crush(const Vec3& at, float radius) = 0;
     // The breaker's stroke on one column, the band of voxels named, z
     // from the face's own top plane down to the last it must lose: the
     // host keeps the core, its zone and the bedrock its own way, and
@@ -307,6 +327,8 @@ struct Boss {
     double heal_due = 0.0;  // the flee's one whole mend: the points lost
                             // to the door, all of them - hurt taken while
                             // it runs eats the hp, never this ledger
+    int heals_spent = 0;   // the flee's own doors this life has already
+                            // walked through, against kHealPhasesMax
     bool fury_due = false;  // the hurt's word: the fury is owed, and the
                             // next tick alone hears it
     std::uint8_t fury_said = 0;  // the shares damage has already spent, a

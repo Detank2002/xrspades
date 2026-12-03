@@ -1,3 +1,6 @@
+#ifdef ZS_ATYHA_HOST
+#include <ngnet/ngnet.h>
+#endif
 #include "Server.h"
 
 #include "Boss.h"
@@ -291,6 +294,19 @@ constexpr float kSpitOffShut = 3.0f;
 // ride is what the tuning slows.
 constexpr float kSpitMinFlight = 0.6f;
 constexpr float kSpitMaxFlight = nade::kMaxFuse;
+// The blink between hurts, the body's own moment: a person the war
+// just bit holds it, and no word the war says in that moment reaches
+// them - the second bite waits its own beat, and a heal rides
+// through untouched the way it always did. The horde and the range's
+// own walkers hold no such moment: only a person standing in the
+// war does.
+constexpr double kInvulnTime = 0.75;
+// The core's own mender, the ground it works at: a person standing
+// in the core's reach holds a hand on it, and the hand gives the
+// whole of a restock - health, grenades, blocks and the gun's own
+// reserve - the moment they stand there wanting it, and no more
+// often than the gap the restock's own word keeps.
+constexpr double kCoreMendGap = 1.5;     // s between the core's restocks
 
 // A print stepped past at this width of its side is trodden too. The
 // half-pace disc catches a walker that comes to its print - but a heel at
@@ -582,6 +598,9 @@ struct Player {
     bool line_started = false;
     double respawn_at = -1;
     double last_ping = -1e9;
+    // The moment the last hurt landed: the blink under it is the
+    // body's own, and the war holds its tongue through it.
+    double hurt_at = -1.0;
 
     bool client_info = false;
     // A target the server owns and walks along this lane of the range itself
@@ -766,7 +785,7 @@ struct TurretTuning {
     float range = 48.0f;
     double scan = 0.25;
     float place_range = 8.0f;
-    int damage[kTurretLevels] = {3, 6, 6};
+    int damage[kTurretLevels] = {4, 7, 7};
     double interval[kTurretLevels] = {0.17, 0.17, 0.066};
 };
 
@@ -1734,6 +1753,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // grows, which is a guess about a congested internet link. On
         // loopback it only makes things worse: a deceleration of zero holds the
         // throttle open, and ENet passes the setting to the client's end too.
+        // A friend's peer (WebRTC, through ngnet) is not one of ENet's: it has no host to
+        // queue the command on, and no throttle to open.
+#ifdef ZS_ATYHA_HOST
+        if (!ngnet_peer_is_browser(peer))
+#endif
         enet_peer_throttle_configure(peer, ENET_PEER_PACKET_THROTTLE_INTERVAL,
                                      ENET_PEER_PACKET_THROTTLE_SCALE, 0);
         peer->packetThrottle = ENET_PEER_PACKET_THROTTLE_SCALE;
@@ -1906,6 +1930,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             p.zc_staked = true;
             p.zc = economy.start;
             system_chat(std::to_string(p.zc) + " Zedcreds in hand.", p.id);
+            if (!cfg.join_code.empty())
+                system_chat("Friends join with the code " + cfg.join_code + " (Quick Connect).", p.id);
         }
         // The ladder's first rungs are free to every defender: a dress
         // that costs nothing is owned by all, granted here rather than
@@ -1954,6 +1980,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             p.stall_windows = 0;
             p.dig_watch_at = -1.0;
             p.detour_at = -1.0;
+            p.hurt_at = -1.0;   // a fresh rise owes the blink nothing
             p.alive = true;
             p.tool = kToolWeapon;
             if (p.zombie) p.tool = kToolSpade;   // it never fires a shot
@@ -2073,6 +2100,15 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     }
 
     void set_hp(Player& p, int value, Player* by, int kill_type, const Vec3* source) {
+        // The blink between hurts: only a person standing in the war
+        // holds it, and only a hurt opens it - the war says nothing
+        // that reaches them until the moment is spent, and a heal
+        // rides through untouched, the way it always did.
+        if (value < p.hp && !p.zombie && p.team == kPeople) {
+            if (p.hurt_at >= 0.0 && world_time - p.hurt_at < kInvulnTime)
+                return;
+            p.hurt_at = world_time;
+        }
         // The tank's hide: each hurt leaves it standing a share of
         // itself, and the rounds a volley pays whole come a tenth at a
         // time, gathering on the hide until a whole rounds off. A heal
@@ -3153,8 +3189,33 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // mid leap, since gone) is served the top of the solid under it,
     // for no burst holds in the open sky. False says the world holds
     // no place for the bolt to land, and none is thrown.
-    bool boss_arc(const Vec3& from, const Vec3& aim, Vec3& at_pos,
+    bool boss_arc(Vec3& from, const Vec3& aim, Vec3& at_pos,
                   Vec3& vel, float& rode) {
+        // The bell begins outside the ball's own hide: the eye
+        // bounces anything that flies off the skin the player's own
+        // grenades ride, and a bolt begun at the centre meets the
+        // hide where it begins - thrown back to the ground at the
+        // ball's own feet, no bell told at all. The start walks the
+        // aim's own line, one stride clear of the skin, and the
+        // whole bell is solved again from there: a body met mid
+        // stride keeps the start a block shy of it, and when even
+        // that leaves the skin behind, the bell leaves by the roof
+        // instead, the ball's own pole, and falls on the person
+        // from over the ball's own height.
+        {
+            const float sx = aim.x - from.x, sy = aim.y - from.y,
+                       sz = aim.z - from.z;
+            const float sd = std::sqrt(sx * sx + sy * sy + sz * sz);
+            const float want = boss::kRadius + 0.75F;
+            const float reach = sd > 1.0F ? sd - 1.0F : 0.0F;
+            if (sd > 0.01F && reach >= want) {
+                from.x += sx / sd * want;
+                from.y += sy / sd * want;
+                from.z += sz / sd * want;
+            } else {
+                from.z -= want;
+            }
+        }
         const Vec3 land = aim;
         const float dx = land.x - from.x, dy = land.y - from.y;
         const float d = std::sqrt(dx * dx + dy * dy);
@@ -3215,10 +3276,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // ledger says the fall alone, and the client reads it the spitter's
     // way by the face the wire names.
     void boss_spit(const Vec3& from, const Vec3& aim) override {
+        Vec3 start = from;
         Vec3 at_pos;
         Vec3 vel;
         float rode;
-        if (!boss_arc(from, aim, at_pos, vel, rode)) return;
+        if (!boss_arc(start, aim, at_pos, vel, rode)) return;
         Grenade g{-1, kTargets, at_pos,
                   world_time + static_cast<double>(rode)};
         g.acid = true;
@@ -3228,7 +3290,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         bw.write_u8(static_cast<uint8_t>(PacketId::GrenadePacket));
         bw.write_u8(kBossBoltThrower);
         bw.write_f32(rode);
-        bw.write_vec(from);
+        bw.write_vec(start);
         bw.write_vec(vel);
         broadcast(bw, false);
     }
@@ -3239,10 +3301,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // bursts, the whole show the head owes the world. The head lands
     // on the person's own place and sits its wick there.
     void boss_head(const Vec3& from, const Vec3& aim) override {
+        Vec3 start = from;
         Vec3 at_pos;
         Vec3 vel;
         float rode;
-        if (!boss_arc(from, aim, at_pos, vel, rode)) return;
+        if (!boss_arc(start, aim, at_pos, vel, rode)) return;
         // The head sits its own wick at the landing: a second of the
         // boomer's own pulse - the client's show - before the burst.
         // The wire's fuse carries the whole ride AND the wick: the
@@ -3259,16 +3322,19 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         bw.write_u8(static_cast<uint8_t>(PacketId::GrenadePacket));
         bw.write_u8(kBossHeadThrower);
         bw.write_f32(rode + static_cast<float>(boss::kHeadArmTime));
-        bw.write_vec(from);
+        bw.write_vec(start);
         bw.write_vec(vel);
         broadcast(bw, false);
     }
 
     // The crush of the melee reach: every living person within the
     // radius pays the bite's own hurt, no one's hand on the ledger -
-    // a body the ball takes leaves only the ragdoll's own fall.
-    void boss_crush(const Vec3& at, float radius) override {
+    // a body the ball takes leaves only the ragdoll's own fall. The
+    // word comes back true when a body paid, that the fury may know
+    // its own bite landed.
+    bool boss_crush(const Vec3& at, float radius) override {
         const float r2 = radius * radius;
+        bool took = false;
         for (auto& pp : players) {
             if (!pp || !pp->alive || pp->zombie || pp->spectator() ||
                 pp->team != kPeople)
@@ -3277,8 +3343,32 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             const float dy = pp->body.pos.y - at.y;
             const float dz = pp->body.pos.z + 2.25f - at.z;
             if (dx * dx + dy * dy + dz * dz > r2) continue;
-            hit(*pp, 34, nullptr, kMeleeKill);
+            // the bite rides gentler than the spade it once quoted:
+            // a body the ball stands over pays for the beat it stands
+            // there, and the beat must leave it the stride to slip
+            // the skin again
+            hit(*pp, 24, nullptr, kMeleeKill);
+            // the bite's own word to the body: a jump's lift and a
+            // stride's shove out of the skin. The body's place is the
+            // client's word here, taken as sent - a nudge on this
+            // side would never reach it - so the throw rides the wire
+            // for the client to spend on its own velocity.
+            {
+                const float kx = pp->body.pos.x - at.x;
+                const float ky = pp->body.pos.y - at.y;
+                const float kl = std::sqrt(kx * kx + ky * ky);
+                ByteWriter bw;
+                bw.write_u8(static_cast<uint8_t>(PacketId::CrushKick));
+                bw.write_f32(kl > 0.01F
+                                 ? kx / kl * boss::kCrushKnock : 0.0F);
+                bw.write_f32(kl > 0.01F
+                                 ? ky / kl * boss::kCrushKnock : 0.0F);
+                bw.write_f32(physics::kJumpVelocity);
+                send(*pp, bw);
+            }
+            took = true;
         }
+        return took;
     }
 
     // The breaker's stroke on one column: the band of voxels named,
@@ -3335,7 +3425,15 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // light state rides at a tenth of a second a word; the whole keeps the
     // five seconds the guns keep.
     void boss_tick() {
-        if (!tower_defense_mode() || !horde || bosses.empty()) return;
+        // The wire's own words ride even an empty world: the whole
+        // said empty is the fall's own word to every eye, and a tick
+        // that bowed out the moment the last ball fell never said it
+        // - the ghost rolled on where the world had watched it die.
+        // The mode owes the tick nothing: the bow-out reads the
+        // world's own ledger alone - an empty world that never said
+        // a whole owes nothing, and one that did owes its own empty
+        // word still.
+        if (bosses.empty() && !bosses_sent_any) return;
         std::vector<Vec3> people;
         for (auto& q : players)
             if (q && q->alive && !q->zombie && q->playing() &&
@@ -3411,6 +3509,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 break;
             }
         }
+        // The whole owed the moment the last ball fell, not at the
+        // five-second whole's own turn: the ghost owes the world its
+        // end at once.
+        if (bosses.empty() && bosses_sent_any) boss_full_next = 0.0;
         if (world_time >= boss_full_next) {
             boss_full_next = world_time + kTrailResend;
             boss_full_send();
@@ -7411,13 +7513,16 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             // The guns' own beat, after the horde's, so a scan never
             // looks at a wave before the wave takes its step.
             turret_tick();
-            // The ball's own beat, after the horde's for the same
-            // reason: the way it asks for is the way the wave just
-            // walked off.
-            boss_tick();
         } else {
             tutorial_tick();
         }
+        // The ball's own beat, in whatever mode the world stands in:
+        // the boss owes the tower defense nothing - it rolls
+        // wherever a /boss stood it up, and bows out on an empty
+        // world of its own accord. In the tower defense it still
+        // rides after the horde's step, the way it asks for being
+        // the way the wave just walked off.
+        boss_tick();
         for (size_t i = 0; i < grenades.size();) {
             if (world_time >= grenades[i].explode_at) {
                 const Grenade g = grenades[i];
@@ -7430,6 +7535,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         acid_melt_tick();
         acid_pool_tick();
         healer_tick();
+        core_mend_tick();
     }
 
     void explode(const Grenade& g) {
@@ -7783,6 +7889,43 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             if (in_pool)
                 set_hp(*qq, qq->hp - hurt, nullptr, kFallKill,
                        &qq->body.pos);
+        }
+    }
+
+    // The core's own mender: a person standing at its ground holds a
+    // hand on it, and the hand gives the whole of what a restock
+    // holds - health, grenades, blocks and the gun's reserve, the
+    // same word the range's own nurse speaks, flash and fill and
+    // all, the moment they stand there wanting it. The blink
+    // between hurts says nothing to it, for a mend rides through
+    // untouched the way it always did, and the range's own gap keeps
+    // the word from riding twice in a breath.
+    void core_mend_tick() {
+        if (!tower_defense_mode() || !horde) return;
+        for (auto& pp : players) {
+            if (!pp || !pp->alive || pp->zombie || pp->team != kPeople ||
+                pp->spectator() || !pp->playing() || pp->gun.reloading)
+                continue;
+            const int cx = static_cast<int>(std::floor(pp->body.pos.x));
+            const int cy = static_cast<int>(std::floor(pp->body.pos.y));
+            const int fz = static_cast<int>(
+                std::floor(pp->body.pos.z + 2.25f));
+            if (!horde->near_core(cx, cy, 3) || fz <= core_ground_z - 3 ||
+                fz > core_ground_z + 1)
+                continue;
+            const bool wanting = pp->hp < 100 ||
+                                 pp->grenades < grenade_allowance(*pp) ||
+                                 pp->blocks < 50 ||
+                                 pp->gun.stock <= pp->gun.spec().clip;
+            if (!wanting ||
+                world_time - pp->last_restock < kCoreMendGap)
+                continue;
+            pp->last_restock = world_time;
+            refill(*pp);
+            ByteWriter bw;
+            bw.write_u8(static_cast<uint8_t>(PacketId::Restock));
+            bw.write_u8(static_cast<uint8_t>(pp->id));
+            send(*pp, bw);
         }
     }
 
@@ -9005,6 +9148,17 @@ bool Server::start(std::string& err) {
     }
     s.map_cache = std::make_shared<const std::vector<uint8_t>>(s.map.save_compressed());
     s.cache_rev = s.map_rev;
+#ifdef ZS_ATYHA_HOST
+    // Friends by room code. The host below is created with a bind address, so the shim attaches
+    // to it: with "webrtc" off it is plain ENet. The room is never listed anywhere.
+    ngnet_set("webrtc", s.cfg.join_code.empty() ? "0" : "1");
+    if (!s.cfg.join_code.empty()) {
+        ngnet_set("master", "-");
+        ngnet_set("unlisted", "1");
+        ngnet_set("join_code", s.cfg.join_code.c_str());
+        s.log("friends can join by the code %s", s.cfg.join_code.c_str());
+    }
+#endif
     ENetAddress addr;
     enet_address_set_host(&addr, "127.0.0.1");
     addr.port = s.cfg.port;

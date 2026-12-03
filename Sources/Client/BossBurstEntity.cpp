@@ -93,6 +93,10 @@ namespace spades {
 				"Sounds/Effects/HeadBurst/HeadBurst3.opus",
 				"Sounds/Effects/HeadBurst/HeadBurst4.opus",
 			};
+
+			// the death's own second word: how long it waits before
+			// saying the whole explosion again
+			constexpr float ECHO_DELAY = 1.0F;
 		}
 
 		BossBurstEntity::BossBurstEntity(Client& cli, Vector3 origin,
@@ -109,6 +113,29 @@ namespace spades {
 				}
 			}
 
+			// The death's first word, said whole: the fountain and
+			// the sound live in Detonate, for the same whole word
+			// is said once more from Update, a second after the
+			// first, so the fall reads as a longer thing.
+			Detonate();
+
+			// The parts wait out the first second: the ball bursts
+			// without them - fountain, sound and chunks alone - and
+			// the limbs fly only at the second word, Update's
+			// echo, from the seats they were last drawn in.
+			pending = std::move(specs);
+
+			// the chunks of the mass between them, under the cap
+			const int thrown = ThrowChunks();
+			counted += thrown;
+			livePieces += thrown;
+		}
+
+		void BossBurstEntity::Detonate() {
+			Client& cli = *client;
+
+			// the stroke's own range, said fresh each time: the
+			// second word is judged on its own, never the first's
 			const float distSqr =
 			  (cli.GetLastSceneDef().viewOrigin - origin)
 			    .GetSquaredLength2D();
@@ -161,15 +188,46 @@ namespace spades {
 					                          origin, param);
 				}
 			}
+		}
 
-			// The pieces the cap leaves room for: the ball's own
-			// pieces first, each flying the way it pointed out, then
-			// the chunks of the mass, a thirty of them, out of the
-			// centre.
+		int BossBurstEntity::ThrowChunks() {
+			if (chunkModels.empty())
+				return 0;
+			const int room = kMaxLivePieces - livePieces;
+			if (room <= 0)
+				return 0;
+			const int numChunks = std::min(SampleRandomInt(28, 34), room);
+			for (int i = 0; i < numChunks; ++i) {
+				Piece p;
+				p.matrix = Matrix4::Translate(origin);
+				// out of the centre every way at once, and up
+				p.velocity =
+				  MakeVector3(SampleRandomFloat() - SampleRandomFloat(),
+				              SampleRandomFloat() - SampleRandomFloat(),
+				              SampleRandomFloat() - SampleRandomFloat()) *
+				    4.0F +
+				  MakeVector3(0, 0, -1) * (4.0F + SampleRandomFloat() * 9.0F);
+				p.angVel = MakeVector3(SampleRandomFloat() - SampleRandomFloat(),
+				                       SampleRandomFloat() - SampleRandomFloat(),
+				                       SampleRandomFloat() - SampleRandomFloat()) * 8.0F;
+				p.scale = 0.06F + SampleRandomFloat() * 0.06F;
+				p.life = CHUNK_LIFETIME;
+				p.model = chunkModels[SampleRandomInt(
+				  0, (int)chunkModels.size() - 1)];
+				p.splatDone = false;
+				pieces.push_back(p);
+			}
+			return numChunks;
+		}
+
+		BossBurstEntity::~BossBurstEntity() { livePieces -= counted; }
+
+		int BossBurstEntity::ThrowPieces() {
 			int room = kMaxLivePieces - livePieces;
 			if (room <= 0)
-				return;
-			for (PieceSpec& s : specs) {
+				return 0;
+			int thrown = 0;
+			for (PieceSpec& s : pending) {
 				if (!s.model || room <= 0)
 					continue;
 				Piece p;
@@ -189,41 +247,36 @@ namespace spades {
 				p.splatDone = false;
 				pieces.push_back(p);
 				--room;
+				++thrown;
 			}
-			if (!chunkModels.empty()) {
-				const int numChunks = std::min(SampleRandomInt(28, 34), room);
-				for (int i = 0; i < numChunks; ++i) {
-					Piece p;
-					p.matrix = Matrix4::Translate(origin);
-					// out of the centre every way at once, and up
-					p.velocity =
-					  MakeVector3(SampleRandomFloat() - SampleRandomFloat(),
-					              SampleRandomFloat() - SampleRandomFloat(),
-					              SampleRandomFloat() - SampleRandomFloat()) *
-					    4.0F +
-					  MakeVector3(0, 0, -1) * (4.0F + SampleRandomFloat() * 9.0F);
-					p.angVel = MakeVector3(SampleRandomFloat() - SampleRandomFloat(),
-					                       SampleRandomFloat() - SampleRandomFloat(),
-					                       SampleRandomFloat() - SampleRandomFloat()) * 8.0F;
-					p.scale = 0.06F + SampleRandomFloat() * 0.06F;
-					p.life = CHUNK_LIFETIME;
-					p.model = chunkModels[SampleRandomInt(
-					  0, (int)chunkModels.size() - 1)];
-					p.splatDone = false;
-					pieces.push_back(p);
-				}
-			}
-			if (pieces.empty())
-				return;
-			counted = static_cast<int>(pieces.size());
-			livePieces += counted;
+			// the parts have said their one flight: the ledger they
+			// rode in on is spent
+			pending.clear();
+			return thrown;
 		}
 
-		BossBurstEntity::~BossBurstEntity() { livePieces -= counted; }
-
 		bool BossBurstEntity::Update(float dt) {
+			// the death's own clock, and its second word: the
+			// limbs wait out the whole first second - the ball
+			// bursts without them - and fly only here, with the
+			// whole explosion said again around them: the fountain
+			// and the sound, the parts from the seats they were
+			// last drawn in, and a fresh volley of chunks out of
+			// the same heart, so the fall reads as two waves, not
+			// one
+			age += dt;
+			if (!echoDone && age >= ECHO_DELAY) {
+				echoDone = true;
+				Detonate();
+				const int thrown = ThrowPieces() + ThrowChunks();
+				counted += thrown;
+				livePieces += thrown;
+			}
+
 			if (pieces.empty())
-				return false;
+				// nothing in flight: over, unless the second word
+				// still owes the parts their one flight
+				return !echoDone && !pending.empty();
 
 			// fog cull on the burst origin
 			float distSqr =

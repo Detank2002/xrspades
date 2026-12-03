@@ -262,6 +262,53 @@ source_group("ScriptBindings" FILES ${SCRIPTBINDING_FILES})
 source_group("libs\\unzip" FILES ${UNZIP_FILES})
 
 target_link_libraries(ZeroSpades training_server)
+
+# Join a friend's room by code (Atyha: WebRTC signalled through public Nostr relays).
+# Client side of ngnet only: no master, no HTTP, no ENet shim (ENet stays the game's own).
+option(ZS_ATYHA "Join rooms by code (ngnet + Atyha, libdatachannel)" ON)
+if(ZS_ATYHA AND NOT EXISTS ${CMAKE_SOURCE_DIR}/ThirdParty/ngnet/deps/atyha/c/CMakeLists.txt)
+	message(WARNING "ZS_ATYHA: ThirdParty/ngnet (and its deps/atyha) is empty, so rooms by code are off. "
+		"Run `git submodule update --init --recursive` to turn them on.")
+	set(ZS_ATYHA OFF)
+endif()
+if(ZS_ATYHA AND NOT ANDROID AND NOT EMSCRIPTEN)
+	set(NGNET_WITH_WEBRTC ON)
+	set(NGNET_WITH_CLIENT ON)
+	set(NGNET_WITH_MASTER OFF)
+	set(NGNET_WITH_SHIM ON) # the training server hosts a room through it
+	set(NGNET_WITH_HTTP OFF)
+	set(NGNET_ENET_HEADER_NAME "enet/enet.h")
+	include(${CMAKE_SOURCE_DIR}/ThirdParty/ngnet/ngnet.cmake)
+	target_sources(ZeroSpades PRIVATE ${NGNET_SOURCES})
+	target_include_directories(ZeroSpades PRIVATE ${NGNET_INCLUDE_DIR} ${NGNET_PRIVATE_INCLUDE_DIR})
+	target_compile_definitions(ZeroSpades PRIVATE ZS_ATYHA ${NGNET_DEFINITIONS})
+	target_link_libraries(ZeroSpades ${NGNET_LIBRARIES})
+
+	# The local course (Tower Defense) can let friends join by code: its ENet host goes through
+	# ngnet's shim, which stays plain ENet until the room is switched on (Training/Server.cpp).
+	target_include_directories(training_server PRIVATE ${NGNET_INCLUDE_DIR})
+	target_compile_definitions(training_server PRIVATE ZS_ATYHA_HOST)
+	if(MSVC)
+		target_compile_options(training_server PRIVATE /FIngnet/enet.h)
+	else()
+		target_compile_options(training_server PRIVATE -include ngnet/enet.h)
+	endif()
+
+	# The server's own tests link the library, and the library has spoken
+	# ngnet's word since the room came to stay: the three test binaries take
+	# ngnet's sources, headers and libraries, that their link finds the
+	# wrappers the server calls. The plain ENet beside them keeps its place -
+	# the shim wraps it, never carries it - so a build with the submodule
+	# empty stands exactly as it stood.
+	foreach(_t training_server_test store_catalog_test store_server_test)
+		target_sources(${_t} PRIVATE ${NGNET_SOURCES})
+		target_include_directories(${_t} PRIVATE
+			${NGNET_INCLUDE_DIR} ${NGNET_PRIVATE_INCLUDE_DIR})
+		target_compile_definitions(${_t} PRIVATE ${NGNET_DEFINITIONS})
+		target_link_libraries(${_t} PRIVATE ${NGNET_LIBRARIES})
+	endforeach()
+endif()
+
 target_link_libraries(ZeroSpades
 	${SDL2_LIBRARY} ${SDL2_IMAGE_LIBRARY} ${OPENGL_LIBRARIES} ${ZLIB_LIBRARIES}
 	${CURL_LIBRARY} ${FREETYPE_LIBRARIES} ${CMAKE_DL_LIBS} ${ANGELSCRIPT_LIBS}

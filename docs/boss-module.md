@@ -16,13 +16,18 @@ client asks for by name:
   `Models/Player/Custom/<outfit>/` (the zombie role skins' own files,
   mirrored: the base paks keep their copies for the modes that wear
   them as player skins)
+- the acid bolt's own spitball, the spitter's held grenade
+  `Models/Player/Custom/ZombieSpitter/Tool/Grenade.kv6` (the thrown
+  head rides among the outfits' own pieces: the boomer's `Head.kv6`)
 - the burst's seven chunks, `Models/Effects/HeadBurst/Chunk1-7.kv6`, and
   its four sounds, `Sounds/Effects/HeadBurst/HeadBurst1-4.opus`
 
 A mode that stands a boss in ships this pak beside its own; the module
 owes nothing to the paks around it, and every registration is guarded,
 so a file the pak lacks silences or hides that one piece without
-touching the game.
+touching the game. The projectiles are guarded the same way: a bolt or
+a head that finds no file flies the base grenade's own shape, keeping
+its green trail and its wick.
 
 ## The files
 
@@ -87,7 +92,9 @@ picked up on their own.
   `cg_bodyBurstGore`, `cg_damageIndicators`; the module's own:
   `cg_bossScale`, `cg_bossServer`, `cg_bossRagdoll`.
 - Models: no asset new - the game's own zombie outfits,
-  `Models/Player/Custom/<outfit>/`, nine outfits, 54 pieces.
+  `Models/Player/Custom/<outfit>/`, nine outfits, 54 pieces, and the
+  spitter's own spitball `Tool/Grenade.kv6` that rides the ball's acid
+  bolt (all carried by pak007).
 
 ## The wire
 

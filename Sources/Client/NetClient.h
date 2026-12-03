@@ -45,8 +45,12 @@
 
 struct _ENetHost;
 struct _ENetPeer;
+struct _ENetPacket;
+struct _ENetEvent;
 typedef _ENetHost ENetHost;
 typedef _ENetPeer ENetPeer;
+typedef _ENetPacket ENetPacket;
+typedef _ENetEvent ENetEvent;
 
 namespace spades {
 	namespace client {
@@ -77,7 +81,14 @@ namespace spades {
 			NetClientStatus status;
 			ENetHost* host;
 			ENetPeer* peer;
+			/** Connected to a room by its code (Atyha, WebRTC) instead of an ENet peer. */
+			bool viaRoom = false;
 			std::string statusString;
+
+			/** Sends over the room's DataChannels or the ENet peer. Takes ownership. */
+			void SendPacket(ENetPacket* packet);
+			/** Next event from either carrier, in ENet's terms. */
+			bool PollEvent(ENetEvent& event, int timeout);
 
 			class MapDownloadMonitor {
 				Stopwatch sw;

@@ -19,6 +19,11 @@
 
  */
 
+#ifdef ZS_ATYHA
+extern "C" {
+#include <ngnet/transport.h>
+}
+#endif
 #include <algorithm>
 #include <limits>
 #include <math.h>
@@ -301,19 +306,48 @@ namespace spades {
 				default: SPRaise("Invalid ProtocolVersion"); break;
 			}
 
-			ENetAddress addr = hostname.GetENetAddress();
-			SPLog("Connecting to %u:%u", (unsigned int)addr.host, (unsigned int)addr.port);
+			const bool room = hostname.IsRoom();
+			ENetAddress addr = hostname.GetENetAddress(); // empty for a room
+			if (!room)
+				SPLog("Connecting to %u:%u", (unsigned int)addr.host, (unsigned int)addr.port);
 
 			savedPackets.clear();
 			packetsAwaitingSky.clear();
 			timeOfDay.reset();
 			customKickReasonString.clear();
 			serverExtensions.clear();
-			extensionLogKey = ServerExtensionKey(hostname.ToString(false));
+			// The key names the server in a file the profile keeps, so a room
+			// must name itself by its code alone: the password rides the
+			// address and would otherwise be stored on disk with it.
+			extensionLogKey = ServerExtensionKey(
+			  hostname.IsRoom() ? hostname.GetRoomCode() : hostname.ToString(false));
 
-			peer = enet_host_connect(host, &addr, 1, protocolVersion);
-			if (peer == NULL)
-				SPRaise("Failed to create ENet peer");
+			if (room) {
+#ifdef ZS_ATYHA
+				// A friend's room: WebRTC DataChannels, signalled through public Nostr relays.
+				SPLog("Joining room %s (protocol %d)", hostname.GetRoomCode().c_str(),
+				      (int)protocolVersion);
+				transport_init();
+				if (!transport_use_webrtc())
+					SPRaise("%s", _Tr("NetClient", "This build cannot join rooms by code").c_str());
+				const std::string code = hostname.GetRoomCode();
+				const std::string password = hostname.GetRoomPassword();
+				ngnet_endpoint_t endpoint = {};
+				endpoint.join_code = code.c_str();
+				endpoint.password = password.c_str();
+				if (transport_connect_endpoint(&endpoint, NGNET_CHANNELS, protocolVersion) <= 0) {
+					std::string why = transport_error();
+					SPRaise("%s", why.empty() ? "Could not join the room" : why.c_str());
+				}
+				viaRoom = true;
+#else
+				SPRaise("%s", _Tr("NetClient", "This build cannot join rooms by code").c_str());
+#endif
+			} else {
+				peer = enet_host_connect(host, &addr, 1, protocolVersion);
+				if (peer == NULL)
+					SPRaise("Failed to create ENet peer");
+			}
 
 			properties.reset(new GameProperties(hostname.GetProtocolVersion()));
 
@@ -324,8 +358,21 @@ namespace spades {
 		void NetClient::Disconnect() {
 			SPADES_MARK_FUNCTION();
 
-			if (!peer)
+			if (!peer && !viaRoom)
 				return;
+
+			if (viaRoom) {
+#ifdef ZS_ATYHA
+				transport_disconnect_now(0);
+				transport_reset();
+#endif
+				viaRoom = false;
+				status = NetClientStatusNotConnected;
+				statusString = _Tr("NetClient", "Not connected");
+				savedPackets.clear();
+				packetsAwaitingSky.clear();
+				return;
+			}
 
 			enet_peer_disconnect(peer, 0);
 			status = NetClientStatusNotConnected;
@@ -357,13 +404,60 @@ namespace spades {
 			peer = NULL;
 		}
 
+		void NetClient::SendPacket(ENetPacket* packet) {
+#ifdef ZS_ATYHA
+			if (viaRoom) {
+				const bool reliable = (packet->flags & ENET_PACKET_FLAG_RELIABLE) != 0;
+				// channel 0 is reliable and ordered, channel 1 unreliable
+				transport_send(reliable ? 0 : 1, packet->data, packet->dataLength, reliable ? 1 : 0);
+				enet_packet_destroy(packet);
+				return;
+			}
+#endif
+			enet_peer_send(peer, 0, packet);
+		}
+
+		bool NetClient::PollEvent(ENetEvent& event, int timeout) {
+#ifdef ZS_ATYHA
+			if (viaRoom) {
+				struct transport_event te;
+				memset(&te, 0, sizeof(te));
+				if (transport_service(&te, timeout) <= 0 || te.type == TRANSPORT_EVENT_NONE)
+					return false;
+				memset(&event, 0, sizeof(event));
+				switch (te.type) {
+					case TRANSPORT_EVENT_CONNECT: event.type = ENET_EVENT_TYPE_CONNECT; break;
+					case TRANSPORT_EVENT_RECEIVE:
+						event.type = ENET_EVENT_TYPE_RECEIVE;
+						event.packet =
+						  enet_packet_create(te.data, te.length, ENET_PACKET_FLAG_RELIABLE);
+						break;
+					default:
+						event.type = ENET_EVENT_TYPE_DISCONNECT;
+						event.data = te.reason;
+						break;
+				}
+				transport_event_done(&te);
+				return true;
+			}
+#endif
+			return enet_host_service(host, &event, timeout) > 0;
+		}
+
 		int NetClient::GetPing() {
 			SPADES_MARK_FUNCTION();
 
 			if (status == NetClientStatusNotConnected)
 				return -1;
 
-			auto rtt = peer->roundTripTime;
+			unsigned int rtt = 0;
+			if (viaRoom) {
+#ifdef ZS_ATYHA
+				rtt = transport_rtt();
+#endif
+			} else {
+				rtt = peer->roundTripTime;
+			}
 			if (rtt == 0)
 				return -1;
 			return static_cast<int>(rtt);
@@ -375,6 +469,8 @@ namespace spades {
 			if (status == NetClientStatusNotConnected)
 				return -1;
 
+			if (viaRoom)
+				return 0.f;
 			return static_cast<float>(peer->packetLoss) / ENET_PEER_PACKET_LOSS_SCALE;
 		}
 
@@ -382,6 +478,8 @@ namespace spades {
 			if (status == NetClientStatusNotConnected)
 				return -1;
 
+			if (viaRoom)
+				return 1.f;
 			return static_cast<float>(peer->packetThrottle) / ENET_PEER_PACKET_THROTTLE_SCALE;
 		}
 
@@ -399,16 +497,27 @@ namespace spades {
 				bandwidthMonitor->Update();
 
 			ENetEvent event;
-			while (enet_host_service(host, &event, timeout) > 0) {
+			while (PollEvent(event, timeout)) {
 				if (event.type == ENET_EVENT_TYPE_DISCONNECT) {
 					if (GetWorld())
 						client->SetWorld(NULL);
 
-					enet_peer_reset(peer);
+					if (peer)
+						enet_peer_reset(peer);
 					peer = NULL;
 					status = NetClientStatusNotConnected;
 
 					std::string reasonStr = DisconnectReasonString(event.data);
+					if (viaRoom) {
+#ifdef ZS_ATYHA
+						// The room's own words: wrong password, no such code, host refused...
+						std::string why = transport_error();
+						if (!why.empty())
+							reasonStr = why;
+						transport_reset();
+#endif
+						viaRoom = false;
+					}
 					SPLog("Disconnected (data = 0x%08x)", (unsigned int)event.data);
 					statusString = "Disconnected: " + reasonStr;
 					SPRaise("Disconnected: %s", reasonStr.c_str());
@@ -848,15 +957,14 @@ namespace spades {
 
 		void NetClient::SendVRPose(const VRNetPose& pose) {
 			SPADES_MARK_FUNCTION();
-			if (!IsVRPresenceAvailable() || !peer)
+			if (!IsVRPresenceAvailable() || (!peer && !viaRoom))
 				return;
 			std::vector<char> data;
 			data.reserve(2 + kVRPosePayloadBytes);
 			data.push_back(static_cast<char>(PacketTypeVRPresence));
 			data.push_back(static_cast<char>(VRSubPose));
 			vrnet::EncodePose(data, pose);
-			enet_peer_send(peer, 0,
-			               enet_packet_create(data.data(), data.size(),
+			SendPacket(enet_packet_create(data.data(), data.size(),
 			                                  ENET_PACKET_FLAG_UNSEQUENCED));
 		}
 
@@ -1277,6 +1385,25 @@ namespace spades {
 						GetWorld()->AddGrenade(std::unique_ptr<Grenade>{g});
 					}
 					break;
+				case PacketTypeCrushKick: {
+					// The TD boss bite's word to the local body: a throw to
+					// spend on our own velocity - the body's place is ours to
+					// say here, so the kick arrives as an impulse and not a
+					// place.
+					if (!GetWorld())
+						break;
+					{
+						Vector3 kick = r.ReadVector3();
+						auto lp = GetLocalPlayerOrNull();
+						if (lp) {
+							Vector3 v = lp->GetVelocity();
+							v.x += kick.x;
+							v.y += kick.y;
+							v.z = v.z < kick.z ? v.z : kick.z;
+							lp->SetVelocity(v);
+						}
+					}
+				} break;
 				case PacketTypeSetTool: {
 					Player& p = GetPlayer(r.ReadByte());
 					int tool = r.ReadByte();
@@ -1919,7 +2046,7 @@ namespace spades {
 				}
 
 				w.Update(lengthLabel, (uint8_t)(w.GetPosition() - beginLabel));
-				enet_peer_send(peer, 0, w.CreatePacket());
+				SendPacket(w.CreatePacket());
 			}
 		}
 
@@ -1934,7 +2061,7 @@ namespace spades {
 			w.WriteInt((uint32_t)score);
 			w.WriteColor(GetWorld()->GetTeamColor(team));
 			w.WriteString(name, 16);
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendPosition(spades::Vector3 v) {
@@ -1942,7 +2069,7 @@ namespace spades {
 
 			NetPacketWriter w(PacketTypePositionData);
 			w.WriteVector3(v);
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendOrientation(spades::Vector3 v) {
@@ -1950,7 +2077,7 @@ namespace spades {
 
 			NetPacketWriter w(PacketTypeOrientationData);
 			w.WriteVector3(v);
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendPlayerInput(PlayerInput inp) {
@@ -1981,7 +2108,7 @@ namespace spades {
 				demoRecorder->RecordPacket(data.data(), data.size());
 			}
 
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendWeaponInput(WeaponInput inp) {
@@ -2004,7 +2131,7 @@ namespace spades {
 				demoRecorder->RecordPacket(data.data(), data.size());
 			}
 
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendHit(int targetPlayerId, HitType type) {
@@ -2020,7 +2147,7 @@ namespace spades {
 				case HitTypeMelee: w.WriteByte((uint8_t)4); break;
 				default: SPInvalidEnum("type", type);
 			}
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendGrenade(const Grenade& g) {
@@ -2038,7 +2165,7 @@ namespace spades {
 				demoRecorder->RecordPacket(data.data(), data.size());
 			}
 
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendTool() {
@@ -2054,7 +2181,7 @@ namespace spades {
 				demoRecorder->RecordPacket(data.data(), data.size());
 			}
 
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendHeldBlockColor() {
@@ -2070,7 +2197,7 @@ namespace spades {
 				demoRecorder->RecordPacket(data.data(), data.size());
 			}
 
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendBlockAction(spades::IntVector3 v, BlockActionType type) {
@@ -2086,7 +2213,7 @@ namespace spades {
 				default: SPInvalidEnum("type", type);
 			}
 			w.WriteIntVector3(v);
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendBlockLine(spades::IntVector3 v1, spades::IntVector3 v2) {
@@ -2096,7 +2223,7 @@ namespace spades {
 			w.WriteByte((uint8_t)GetLocalPlayer().GetId());
 			w.WriteIntVector3(v1);
 			w.WriteIntVector3(v2);
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendChat(std::string text, bool global) {
@@ -2113,7 +2240,7 @@ namespace spades {
 			w.WriteByte((uint8_t)(global ? 0 : 1));
 			w.WriteString(text);
 			w.WriteByte((uint8_t)0);
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendChatUTF8(const std::string& text, bool global) {
@@ -2139,7 +2266,7 @@ namespace spades {
 				w.WriteByte((uint8_t)UTFSign);
 			w.WriteRawString(text);
 			w.WriteByte((uint8_t)0);
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendReload() {
@@ -2156,7 +2283,7 @@ namespace spades {
 				demoRecorder->RecordPacket(data.data(), data.size());
 			}
 
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendTeamChange(int team) {
@@ -2165,7 +2292,7 @@ namespace spades {
 			NetPacketWriter w(PacketTypeChangeTeam);
 			w.WriteByte((uint8_t)GetLocalPlayer().GetId());
 			w.WriteByte((uint8_t)team);
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendWeaponChange(WeaponType type) {
@@ -2174,7 +2301,7 @@ namespace spades {
 			NetPacketWriter w(PacketTypeChangeWeapon);
 			w.WriteByte((uint8_t)GetLocalPlayer().GetId());
 			w.WriteByte((uint8_t)GetWeaponId(type));
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendFlashlight(bool on) {
@@ -2185,8 +2312,7 @@ namespace spades {
 
 			// Not recorded: the switch the server grants comes back and is recorded then.
 			std::vector<char> data = EncodeFlashlightLight(GetLocalPlayer().GetId(), on);
-			enet_peer_send(peer, 0,
-			               enet_packet_create(data.data(), data.size(), ENET_PACKET_FLAG_RELIABLE));
+			SendPacket(enet_packet_create(data.data(), data.size(), ENET_PACKET_FLAG_RELIABLE));
 		}
 
 		void NetClient::SendMapCached() {
@@ -2199,7 +2325,7 @@ namespace spades {
 			// server to send fresh map data.
 			NetPacketWriter w(PacketTypeMapCached);
 			w.WriteByte((uint8_t)0);
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendHandShakeValid(int challenge) {
@@ -2209,7 +2335,7 @@ namespace spades {
 			w.WriteInt((uint32_t)challenge);
 
 			SPLog("Sending hand shake back.");
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendVersion() {
@@ -2232,7 +2358,7 @@ namespace spades {
 			w.WriteString(osInfo);
 
 			SPLog("Sending version back.");
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendTeamplayPing(Vector3 position, const std::string& reason) {
@@ -2269,7 +2395,7 @@ namespace spades {
 			// bytes go out as they are.
 			w.WriteRawString(Teamplay::SanitizeReason(reason));
 
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::SendSupportedExtensions() {
@@ -2283,7 +2409,7 @@ namespace spades {
 			}
 
 			SPLog("Sending extension support.");
-			enet_peer_send(peer, 0, w.CreatePacket());
+			SendPacket(w.CreatePacket());
 		}
 
 		void NetClient::FinishMapLoad(NetPacketReader& stateData) {

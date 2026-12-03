@@ -613,6 +613,11 @@ namespace spades {
 			float mapReceivingProgressSmoothed = 0.0F;
 
 			std::list<std::unique_ptr<ILocalEntity>> localEntities;
+			// Live entities holding a world x-ray request (see
+			// AddWorldXRayRequest): the count the scene reads before any model
+			// is submitted, so the renderer's x-ray pass runs without a
+			// revealed player to open it.
+			int worldXRayRequests = 0;
 			std::list<std::unique_ptr<Corpse>> corpses;
 			Corpse* lastLocalCorpse;
 			void RemoveCorpses();
@@ -1276,6 +1281,8 @@ namespace spades {
 			void ReloadDemo();
 
 			const std::string& GetServerName() const { return serverName; }
+			/** Room code friends join with; "" when there is none. */
+			std::string GetRoomCode() const;
 			/** Game mode announced by the server list; empty for direct connects and demos. */
 			const std::string& GetGameMode() const { return gameMode; }
 
@@ -1327,6 +1334,16 @@ namespace spades {
 			void RestoreViewState(const ViewState&);
 			void AddLocalEntity(std::unique_ptr<ILocalEntity>&& ent) {
 				localEntities.emplace_back(std::move(ent));
+			}
+
+			/** An entity whose models ask to be drawn through the world - the
+			 *  boss ball's silhouette - holds one request for its lifetime, so
+			 *  the scene opens the renderer's x-ray pass even when no player is
+			 *  revealed. Refcounted: every live ball is one request. */
+			void AddWorldXRayRequest() { worldXRayRequests++; }
+			void RemoveWorldXRayRequest() {
+				if (worldXRayRequests > 0)
+					worldXRayRequests--;
 			}
 
 			/** Projects persistent blood marks (used by the headshot gore
