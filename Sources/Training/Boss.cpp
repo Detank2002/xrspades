@@ -1,8 +1,9 @@
-// The boss ball's own two halves: what it is made of, and how it rolls. The
-// spawn composes the ball once and the wire carries the whole of it; the
-// walk is a centre that keeps the ground's surface under its bottom, asks
-// its host's nav field for the way in and takes a straight bearing at the
-// hunt. See Boss.h for the shape of it and the suitcase it travels in.
+// Boss module implementation: ball composition at spawn, phase logic in
+// tick, damage handling, and the network packets. The spawn builds the
+// ball once and the full packet carries it whole; the walk is a centre
+// that keeps the ground surface under its bottom, asks the host's nav
+// field for the way in, and takes a straight bearing while hunting.
+// See Boss.h for the data structures and tuning constants.
 
 #include "Boss.h"
 
@@ -11,28 +12,25 @@
 
 #include "SolidMap.h"
 
-// The shove's own numbers and the chase bound's own clock, kept
-// for the client to set: the training server is a library of its
-// own, linked by stand-alone tests that owe Core nothing, so the
-// game's console (a Core word) lives in the client's half - the
-// client reads its console once a frame while a ball stands and
-// hands the numbers here. The defaults are the values played and
-// kept: a tenth of a block a point of hurt, the dodge the eye
-// loves, spent over its own quarter second at the standing
-// shove's own cap.
+// Knockback tuning values and the chase leap cadence, set by the client.
+// The training server is a standalone library linked by tests that do not
+// link Core, so the console variables (a Core feature) live in the client
+// half: the client reads them once a frame while a boss stands and hands
+// the values here. Defaults: 0.1 block per damage point, spent over
+// 0.25 s, capped at 24 blocks/s.
 namespace {
 float s_knock_per_hp = 0.1F;
 float s_knock_spend = 0.25F;
 float s_knock_max_speed = 24.0F;
-float s_chase_leap_every = 3.0F;   // the chase asks its bound this often
-float s_chase_leap_chance = 0.5F;  // and takes it when the roll says so
+float s_chase_leap_every = 3.0F;   // seconds between chase leap attempts
+float s_chase_leap_chance = 0.5F;  // probability an attempt leaps
 }  // namespace
 
 namespace boss {
 
-// The client's own hand into the brain: the console's words,
-// handed once a frame while a ball stands (see BossEntity.cpp).
-// Defined in this file, declared in Boss.h.
+// Client entry point for the console settings, called once a frame
+// while a boss stands (see BossEntity.cpp). Defined here, declared in
+// Boss.h.
 void set_shove_tunables(float per_hp, float spend, float cap,
                         float leap_every, float leap_chance) {
     s_knock_per_hp = per_hp;
@@ -44,26 +42,24 @@ void set_shove_tunables(float per_hp, float spend, float cap,
 
 namespace {
 
-// The stand plane of the column under a bottom at world z. Z counts down:
-// the sky sits at the low z, a run's surface is its own top voxel (the
-// smallest z of the run, the plane the dead stand on, the same value the
-// walkers' own field keeps), so the ball's bottom resting is exactly that
-// index. Two cases: the bottom's own layer is solid - sunk into a step, or
-// resting on its plane - and the answer is the run's own top, however deep
-// the bottom sank into it (a stair one block up answers the stair's face,
-// never the voxel under it; that was the bug that kept the ball at one z
-// while the stairs rose under it); or the layer is air - a ledge under it -
-// and the answer is the first solid below, the plane it pours onto. A run
-// the bottom is inside is the ball's ground even when another surface lies
-// under it (a ball inside a tunnel keeps the tunnel's floor), and a run
-// that opens above the bottom never counts (a ball on a tunnel's roof
-// keeps the roof, never the floor under it). The void answers 64, the
-// bedrock plane the sea rests on.
+// Top surface z of the column under a bottom at world z. Z counts down:
+// the sky is at low z, and a column's surface is its topmost solid voxel
+// (smallest z of the run), the same value the walkers' field keeps. Two
+// cases: if the bottom's own layer is solid - sunk into a step, or
+// resting on its surface - return the run's top face, however deep the
+// bottom sank into it (a one-block stair answers the stair's own face,
+// never the voxel under it; returning the wrong one was the bug that
+// kept the boss at one z while the stairs rose under it). Otherwise the
+// layer is air - a ledge - and the answer is the first solid below.
+// A run the bottom is inside is the ground even when another surface
+// lies under it (a boss inside a tunnel keeps the tunnel's floor), and a
+// run that opens above the bottom never counts (a boss on a tunnel's
+// roof keeps the roof). The void answers 64, the bedrock plane.
 int ground_z(const SolidMap& map, int x, int y, float bottom) {
     int z = static_cast<int>(std::floor(bottom));
     if (z < 0) z = 0;
     if (z < 64 && map.solid(x, y, z)) {
-        // inside a run: climb to the run's own top face
+        // inside a run: return the run's own top face
         while (z > 0 && map.solid(x, y, z - 1))
             --z;
         return z;
@@ -78,14 +74,14 @@ constexpr double kTwoPi = 6.28318530717958647692;
 } // namespace
 
 void BossWorld::spawn(const SolidMap& map, const Vec3& at, int hp_max) {
-    // the wire's own name: the first free, never 0 (which no entity is)
+    // wire id: first free slot, never 0 (which no entity uses)
     std::uint8_t id = 1;
     for (;;) {
         bool taken = false;
         for (const Boss& b : bosses)
             if (b.id == id) { taken = true; break; }
         if (!taken) break;
-        if (id == 255) return;  // a world of 255 balls owes no more
+        if (id == 255) return;  // 255 bosses is the wire limit
         ++id;
     }
 
@@ -93,23 +89,21 @@ void BossWorld::spawn(const SolidMap& map, const Vec3& at, int hp_max) {
     b.id = id;
     b.hp = b.hp_max = hp_max;
     b.pos = at;
-    // ground it before it stands: the bottom finds the column's surface
+    // ground the ball before it stands: the bottom rests on the column's
+    // surface
     const int gz = ground_z(map, static_cast<int>(std::floor(at.x)),
-                            static_cast<int>(std::floor(at.y)),
-                            at.z + kRadius);
+                            static_cast<int>(std::floor(at.y)), at.z + kRadius);
     b.pos.z = static_cast<float>(gz) - kRadius;
 
-    // The composition: every outfit in one exemplar of its six pieces,
-    // 54 in all, THROWN at the sphere rather than laid on it. A tiny LCG,
-    // seeded by the ball's own id, picks each piece a place by area (asin
-    // over the whole latitude, theta over the whole circle - no band, no
-    // spiral, limbs over the entire sphere and not one ring of them) and
-    // its own tilt round the outward axis, so the parts lie on the ball
-    // at every angle and the client sinks them to mixed depths: pieces
-    // that clip through their neighbours, packed into an agglomerate the
-    // way a ball that rolled itself together would look. The seed is
-    // deterministic: every ball composes differently, and the same ball
-    // composes the same every time it is asked.
+    // Composition: one exemplar of each outfit's six pieces, 54 in all,
+    // scattered over the sphere by area. A small LCG seeded by the boss id
+    // picks each piece a place (asin over the whole latitude, theta over
+    // the whole circle - no band, no spiral, limbs over the entire
+    // sphere) and its own tilt around the outward axis, so the pieces
+    // lie at every angle and the client sinks them to mixed depths:
+    // an agglomerate, not a shell. The seed is deterministic: every
+    // boss composes differently, and the same boss composes the same
+    // way every time.
     std::uint32_t s = 0x5eed123u ^
                      (static_cast<std::uint32_t>(id) * 2654435761u);
     auto unit = [&s]() {
@@ -135,7 +129,7 @@ void BossWorld::spawn(const SolidMap& map, const Vec3& at, int hp_max) {
 void BossWorld::tick(Nav& nav, const SolidMap& map,
                      const std::vector<Vec3>& people, Host& host,
                      double now, double dt) {
-    // the phases' own doors, each setting its own clocks
+    // phase transitions, each resetting its own clocks
     auto enter_seek = [&](Boss& b) {
         b.phase = Boss::Phase::Seek;
         b.phase_at = now;
@@ -151,8 +145,8 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
         b.phase_at = now;
         b.shots_left = kRangedShots;
         b.next_shot = now + kTellTime;
-        // the green tell, the spitter's own word: lit once, it covers
-        // the whole of the window the burst waits out
+        // green tell: lit once, it covers the whole window the burst
+        // waits out
         host.boss_smoke(proto::SmokeStyle::Spray,
                         Vec3{b.pos.x, b.pos.y, b.pos.z}, 2,
                         0x00, 0xFF, 0x00, 0xFF, 1, 1);
@@ -160,16 +154,16 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
     auto enter_fury = [&](Boss& b) {
         b.phase = Boss::Phase::Fury;
         b.phase_at = now;
-        b.next_spit = now + 0.5;  // a breath before the first throw
+        b.next_spit = now + 0.5;  // short delay before the first throw
         b.next_smoke = now;
         b.next_dig = now;
         b.next_heal_smoke = now;
-        b.fury_due = false;  // the word was heard: the fury stands
+        b.fury_due = false;  // request consumed
     };
 
     for (Boss& b : bosses) {
-        if (!b.alive) continue;  // the fallen owe the world nothing more
-        // --- the person the war names: nearest of the living ---
+        if (!b.alive) continue;
+        // --- target selection: nearest living player ---
         const Vec3* at = nullptr;
         float bestd = -1.0F;
         for (const Vec3& q : people) {
@@ -180,19 +174,17 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
         const float hunt_d = at != nullptr ? std::sqrt(bestd) : 0.0F;
         const bool in_reach =
             at != nullptr && hunt_d <= kChaseRange &&
-            hunt_d > 0.001F;   // on the very spot: the reach says it
+            hunt_d > 0.001F;   // same spot: distance decides, not reach
 
-        // --- the phases pick: the hurt's own thresholds first ---
-        // The flee is owed its whole mend: no threshold drags it out
-        // halfway, and the fury never asks the flee's own door - a
-        // word the flee owes is a word unsaid.
+        // --- phase thresholds: damage-driven ones first ---
+        // The flee gets its full heal: no threshold interrupts it
+        // halfway, and the fury never triggers during a flee.
         const float share = static_cast<float>(b.hp) /
                             static_cast<float>(b.hp_max > 0 ? b.hp_max : 1);
         if (b.phase != Boss::Phase::Flee && share > 0.0F &&
             share <= kFleeHpShare && b.heals_spent < kHealPhasesMax) {
-            // the door takes its toll: a life owes only its own
-            // kHealPhasesMax of these - the last mend spent, the
-            // next threshold says nothing, and the war runs on
+            // a life allows only kHealPhasesMax flee phases: after the
+            // last one, the threshold no longer triggers
             ++b.heals_spent;
             b.phase = Boss::Phase::Flee;
             b.phase_at = now;
@@ -200,20 +192,19 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             b.next_smoke = now;
             b.leaping = false;
             b.heal_acc = 0.0;
-            // the one whole mend the flee is owed: everything lost to
-            // the door, given back once - hurt taken while it runs
-            // counts against the ball's own hp, never the clock
+            // the flee heals everything lost so far, once: damage taken
+            // while it runs counts against hp, never against this
+            // ledger
             b.heal_due = static_cast<double>(b.hp_max - b.hp);
-            b.fury_due = false;  // the mend's half minute owes no fury
+            b.fury_due = false;
         } else if (b.fury_due && b.phase != Boss::Phase::Flee &&
                    b.phase != Boss::Phase::Fury) {
-            // the hurt's own word, and no other door: a burst of five
-            // hundred inside three seconds, or a share of the hp
-            // crossed by damage alone - the mend never says it
+            // fury trigger: 500 damage within 3 seconds, or an hp share
+            // crossed by damage alone - healing never triggers it
             enter_fury(b);
         }
 
-        // --- the way it wants to roll ---
+        // --- desired movement ---
         float dirx = 0.0F, diry = 0.0F, speed = 0.0F;
         b.chase = false;
         if (b.phase == Boss::Phase::Seek) {
@@ -226,11 +217,11 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 b.chase = true;
                 dirx = (at->x - b.pos.x) / hunt_d;
                 diry = (at->y - b.pos.y) / hunt_d;
-                speed = kMeleeSpeed;  // the crush run rides at a person's sprint
-                // the reach: the ball rolls to the cover - the body
-                // under its own skin, kCrushCover of the way - serves
-                // its bite from over it and stands off. At arm's length
-                // the bite read as a war that never connected.
+                speed = kMeleeSpeed;  // the crush run rides at a player's sprint
+                // crush reach: the run closes to kCrushCover of the
+                // target, bites from directly over it, then stands off.
+                // At arm's length the bite read as an attack that never
+                // connected.
                 const float dz = std::fabs(at->z - b.pos.z);
                 if (hunt_d <= kCrushCover && dz <= 5.0F) {
                     if (now >= b.next_crush) {
@@ -260,14 +251,14 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                     diry = (b.pos.y - at->y) / hunt_d;
                     speed = kChaseSpeed * 0.7F;
                 }
-                // the burst's own bolts, the tell's window spent
+                // burst bolts, fired after the tell window
                 if (now >= b.next_shot) {
                     host.boss_spit(Vec3{b.pos.x, b.pos.y, b.pos.z}, *at);
                     --b.shots_left;
                     b.next_shot = now + kRangedGap;
                     if (b.shots_left <= 0) enter_melee(b);
                 }
-                // someone under it still pays the crush
+                // a player under it still takes the crush
                 const float dz = std::fabs(at->z - b.pos.z);
                 if (hunt_d <= kCrushRange && dz <= 5.0F &&
                     now >= b.next_crush) {
@@ -278,17 +269,16 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
         }
         if (b.phase == Boss::Phase::Fury) {
             if (now - b.phase_at >= kFuryTime) {
-                // fifteen seconds said: the fury is spent, and the war
-                // takes its own course again - the crush run first,
-                // which hands itself to the way in when nobody shows
+                // fury duration spent: return to the crush run, which
+                // hands itself back to seek when nobody shows
                 enter_melee(b);
             } else {
                 if (in_reach) {
                     b.chase = true;
                     dirx = (at->x - b.pos.x) / hunt_d;
                     diry = (at->y - b.pos.y) / hunt_d;
-                    speed = kMeleeSpeed;  // the fury rides the crush run's own pace
-                    // a head a second beside the crush: the fury's own throw,
+                    speed = kMeleeSpeed;  // the fury rides the crush run's speed
+                    // one head throw per second beside the crush:
                     // the boomer's head in place of the acid bolt
                     if (now >= b.next_spit) {
                         b.next_spit = now + kFurySpitEvery;
@@ -298,15 +288,13 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                     if (hunt_d <= kCrushRange && dz <= 5.0F &&
                         now >= b.next_crush) {
                         b.next_crush = now + kCrushEvery;
-                        // the bite landed: the fury has said its own
-                        // word and spent itself, before the fury
-                        // buries the ball - the crush run takes the
-                        // war back
+                        // the crush connected: the fury ends and the
+                        // crush run takes over
                         if (host.boss_crush(b.pos, kCrushHurt))
                             enter_melee(b);
                     }
                 }
-                // the red word, said at its own beat all the while
+                // red smoke at its own cadence throughout
                 if (now >= b.next_smoke) {
                     b.next_smoke = now + kFurySmokeEvery;
                     host.boss_smoke(proto::SmokeStyle::Cloud,
@@ -314,9 +302,8 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                                          b.pos.z - kRadius},
                                     3, 0xFF, 0x20, 0x20, 0xE8, 1, 2);
                 }
-                // the mend begins at its own threshold: from three
-                // tenths the healer's work runs while the war runs, the
-                // blue bed saying it at its own beat beside the red word
+                // fury heal from kHealHpShare: hp regenerates while
+                // the phase runs, blue smoke at its own cadence
                 if (share <= kHealHpShare && b.hp < b.hp_max) {
                     b.heal_acc += static_cast<double>(b.hp_max) /
                                   kHealSeconds * dt;
@@ -328,8 +315,7 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                     }
                     if (now >= b.next_heal_smoke) {
                         b.next_heal_smoke = now + kHealSmokeEvery;
-                        // the healer's own word, told from the ball's own
-                        // middle as a hanging cloud, wide enough to read
+                        // heal smoke, a hanging cloud at the boss centre
                         host.boss_smoke(proto::SmokeStyle::Cloud,
                                         Vec3{b.pos.x, b.pos.y, b.pos.z},
                                         4, 0xA8, 0xC8, 0xFF, 0xE8, 1, 2);
@@ -338,10 +324,9 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             }
         }
         if (b.phase == Boss::Phase::Flee) {
-            // the mend, one whole regeneration and no more: the
-            // healer works at the ball's own middle until everything
-            // lost to the door is given back - hurt taken while it
-            // runs eats the hp it stands with, never the ledger
+            // full heal: hp regenerates until everything lost entering
+            // the flee is given back - damage taken while it runs eats
+            // hp directly, never the ledger
             if (b.hp < b.hp_max) {
                 b.heal_acc += static_cast<double>(b.hp_max) /
                               kHealSeconds * dt;
@@ -360,21 +345,19 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                                 4, 0xA8, 0xC8, 0xFF, 0xE8, 1, 2);
             }
             if (b.hp >= b.hp_max || b.heal_due <= 0.0) {
-                // whole again - or the one whole mend spent on the
-                // hurt that kept coming: either way the war takes its
-                // own course again, the hurt taken while it ran
-                // standing counted in the hp it walks back with
+                // heal complete - or the ledger spent on damage that
+                // kept coming: either way the fight resumes, with hp
+                // counted as it stands
                 enter_seek(b);
             } else if (at != nullptr && hunt_d > 0.001F && !b.leaping) {
-                // away from the nearest person, on its own bounds
+                // away from the nearest player, on its own cadence
                 dirx = (b.pos.x - at->x) / hunt_d;
                 diry = (b.pos.y - at->y) / hunt_d;
                 speed = kPathSpeed;
-                // the map's own walls stand in the flee's way: where
-                // the way out would cross the ten blocks the ball
-                // owes the edge, the outward word is eaten and the
-                // border's own line carries the flee - away along
-                // it, the wall's tangent the ball walks instead
+                // map walls block the flee: where the way out would
+                // cross the kEdgeMargin band, the outward axis is
+                // zeroed and the flee slides along the border line
+                // instead
                 const float edge_max_x =
                     static_cast<float>(SolidMap::SIZE_X) - kEdgeMargin;
                 const float edge_max_y =
@@ -392,8 +375,8 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                         dirx /= l;
                         diry /= l;
                     } else {
-                        // the wall face on: the tangent it is, the
-                        // side whose own way stays inside
+                        // facing the border head on: take the tangent,
+                        // the side whose path stays inside the map
                         const float tx = (b.pos.x - at->x) / hunt_d;
                         const float ty = (b.pos.y - at->y) / hunt_d;
                         dirx = -ty;
@@ -412,27 +395,27 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                     b.leaping = true;
                     b.vel.x = dirx * kLeapSpeed;
                     b.vel.y = diry * kLeapSpeed;
-                    b.vel.z = -kLeapUp;  // z down: the climb is negative
+                    b.vel.z = -kLeapUp;  // z down: upward is negative
                 }
             }
         }
 
-        // --- the flank a refusing wall earns ---
-        // When its strokes went unanswered the ball stops pressing
-        // and rides the wall's flank instead: the tangent of the
-        // bearing it held, kept its own while, so the way around
-        // opens where the way through did not.
+        // --- wall avoidance after failed digging ---
+        // After its breaker strokes went unanswered, the boss stops
+        // pressing the wall and follows its flank instead: the tangent
+        // of the held bearing, for the avoidance duration, so the way
+        // around opens where the way through did not.
         if (now < b.avoid_until && speed > 0.0F && !b.leaping) {
             dirx = b.avoid_x;
             diry = b.avoid_y;
         }
 
-        // --- the chase's own bound ---
-        // The hunt owes a leap of its own: rarer than the flee's
-        // (the flee bounds on every own beat, the chase rolls a
-        // chance on a slower clock), flown the same arc toward the
-        // person it hunts - the ball closes ground in one bound
-        // when the roll says so, and walks its way between.
+        // --- chase leap ---
+        // The hunt adds a leap of its own: rarer than the flee's
+        // (a probability on a slower clock rather than a fixed
+        // cadence), flown on the same arc toward the target - the
+        // boss closes ground in one bound when the roll passes, and
+        // walks between attempts.
         if (b.chase && !b.leaping && speed > 0.0F && b.vel.z == 0.0F &&
             now >= b.next_leap) {
             const double roll =
@@ -445,18 +428,18 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 b.leaping = true;
                 b.vel.x = dirx * kLeapSpeed;
                 b.vel.y = diry * kLeapSpeed;
-                b.vel.z = -kLeapUp;  // z down: the climb is negative
+                b.vel.z = -kLeapUp;  // z down: upward is negative
             }
         }
 
-        // --- the way in, when no person holds the war ---
+        // --- path following, when no player holds the fight ---
         // Asked only where the phases stand down: the seek's own road,
         // and the fury's while nobody shows.
         if (speed == 0.0F && !b.leaping &&
             (b.phase == Boss::Phase::Seek || b.phase == Boss::Phase::Fury)) {
-            // the way in's own advice, asked on its own cadence: the same
-            // field the pack walks, so the ball rolls the same road around
-            // whatever has been built since
+            // nav query on its own cadence: the same field the horde
+            // walks, so the boss follows the road around whatever has
+            // been built since
             if (now >= b.next_path_ask) {
                 b.next_path_ask = now + kPathAskEvery;
                 int tx = 0, ty = 0, tz = 0;
@@ -483,19 +466,18 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             }
         }
 
-        // --- the step itself, the wall's own veto ---
-        // A face taller than kMaxClimb at the cell it would roll onto is
-        // refused - save in the fury, where the breaker's own stroke
-        // takes the band of it between its top and a climb under the
-        // feet, no stair ever cut below, and the ball rolls through the
-        // breach on the next beat.
+        // --- the move itself, with the wall veto ---
+        // A face taller than kMaxClimb at the destination cell refuses
+        // the step - except in the fury, where the breaker stroke cuts
+        // the band between its top and a climb under the feet (never
+        // below), and the boss rolls through the breach on the next
+        // beat.
         float moved = 0.0F;
         if (b.leaping) {
-            // the bound's free arc: the dead fear no landing, and the
-            // ground itself says where it comes down. What the arc
-            // will meet, the breaker's stroke takes on the dig's own
-            // cadence - a bound never passes through a wall again,
-            // it breaks its own way through, band by band.
+            // free arc: no fall damage, the ground decides the landing.
+            // Whatever the arc would meet, the breaker stroke clears
+            // it on its own cadence - a leap never passes through a
+            // wall, it digs its way through band by band.
             const float nx = b.pos.x + b.vel.x * dt;
             const float ny = b.pos.y + b.vel.y * dt;
             if (now >= b.next_dig) {
@@ -530,9 +512,9 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             } else if ((b.phase == Boss::Phase::Fury ||
                         b.phase == Boss::Phase::Flee) &&
                        now >= b.next_dig) {
-                // the breaker's stroke, the ball's own breadth of it -
-                // in the fury on the hunt, and in the flee between the
-                // bounds, for the way away owes the walls no courtesy
+                // breaker stroke over the boss's breadth - in the
+                // fury on the hunt, and in the flee between leaps:
+                // the way out owes the walls nothing
                 b.next_dig = now + kFuryDigEvery;
                 const int cx = static_cast<int>(std::floor(nx));
                 const int cy = static_cast<int>(std::floor(ny));
@@ -544,13 +526,13 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             }
         }
 
-        // --- the breaker's own patience ---
-        // The fury and the flee owe the walls no courtesy - their own
-        // stroke answers a refusal on its own cadence. The other phases
-        // press politely instead: two whole seconds against a face that
-        // will not let it roll, and the breaker's DNA the ball carries
-        // answers - the band of the way ahead comes down, the same
-        // stroke the fury cuts, and the way opens on the next beat.
+        // --- stuck handling against blocking walls ---
+        // The fury and the flee answer a refusal with a breaker stroke
+        // on their own cadence. The other phases press politely: after
+        // two whole seconds against a face that refuses the step, the
+        // fallback breaker stroke fires - the band of the way ahead
+        // comes down, the same stroke the fury cuts, and the way opens
+        // on the next beat.
         if (speed > 0.0F && !b.leaping) {
             const float intended = speed * dt;
             if (moved < intended * 0.25F) {
@@ -575,8 +557,8 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                             for (int dy = -1; dy <= 1; ++dy)
                                 host.boss_dig(cx + dx, cy + dy, gz, z_to);
                     } else {
-                        // the wall would not break: the ball takes
-                        // a flank and rides it a while instead
+                        // the wall would not break: take a flank and
+                        // follow it a while instead
                         const int side = b.avoid_side;
                         b.avoid_side = -side;
                         b.avoid_x = -diry * side;
@@ -593,13 +575,12 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             b.stuck_for = 0.0;
         }
 
-        // --- the shove's own step, the knock ---
-        // The shove the hurt gave it walks the ball back a hundredth
-        // of a block a point of hurt, spent over its own while: the
-        // same wall's veto stands in its way - a face too tall eats
-        // the shove whole - and mid-bound the arc owns the ball, the
-        // shove spending itself against the air on its own clock.
-        // The ground under it keeps the ball as it keeps any step.
+        // --- knockback step ---
+        // Damage shoves the boss back, spent over its own time constant:
+        // the same wall veto stands in its way - a face too tall eats
+        // the shove whole - and mid-leap the arc owns the boss, so the
+        // shove spends itself against the air on its own clock. The
+        // ground keeps the boss as it keeps any step.
         if (!b.leaping) {
             const float kl = std::sqrt(b.knock.x * b.knock.x +
                                       b.knock.y * b.knock.y);
@@ -621,10 +602,10 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
         b.knock.x *= damp;
         b.knock.y *= damp;
 
-        // --- the map's own walls, the ten blocks it owes the edge ---
-        // Whatever drove the ball - the walk, the bound, the shove -
-        // the border eats the far side of the step and the ball
-        // slides along the line it keeps.
+        // --- map border clamp ---
+        // Whatever moved the boss - walk, leap, knockback - the border
+        // eats the far side of the step and the boss slides along the
+        // line it keeps.
         {
             const float edge_max_x =
                 static_cast<float>(SolidMap::SIZE_X) - kEdgeMargin;
@@ -636,21 +617,20 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             if (b.pos.y > edge_max_y) b.pos.y = edge_max_y;
         }
 
-        // --- the ground's own keep ---
+        // --- ground keep ---
         const int gz = ground_z(map, static_cast<int>(std::floor(b.pos.x)),
                                 static_cast<int>(std::floor(b.pos.y)),
                                 b.pos.z + kRadius);
         const float surface = static_cast<float>(gz);
         const float bottom = b.pos.z + kRadius;
         if (b.leaping) {
-            // the bound's own arc: the climb the leap armed spends
-            // itself against the gravity, and the ground under it
-            // says nothing until the arc comes back down - the ball
-            // left the floor, and the floor waits for it
+            // leap arc: the vertical velocity spends itself against
+            // gravity, and the ground says nothing until the arc
+            // comes back down
             b.vel.z += kGravity * dt;
             b.pos.z += b.vel.z * dt;
             if (b.vel.z >= 0.0F && b.pos.z + kRadius >= surface) {
-                // the arc spent: the ground takes the ball back
+                // arc spent: the ground takes the boss back
                 b.pos.z = surface - kRadius;
                 b.vel.x = 0.0F;
                 b.vel.y = 0.0F;
@@ -658,12 +638,11 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 b.leaping = false;
             }
         } else if (surface < bottom) {
-            // a step under it, or sunk into one: roll up onto
-            // the surface
+            // a step under it, or sunk into one: climb onto the surface
             b.pos.z = surface - kRadius;
             b.vel.z = 0.0F;
         } else if (surface > bottom + 1e-4F) {
-            // a ledge under it: pour off, the dead fear no landing
+            // a ledge under it: fall off, no fall damage
             b.vel.z += kGravity * dt;
             b.pos.z += b.vel.z * dt;
             if (b.pos.z + kRadius >= surface) {
@@ -674,15 +653,15 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             b.vel.z = 0.0F;
         }
 
-        // --- the roll itself ---
-        // No slip: the distance rolled over the radius is the angle turned,
-        // and the bearing is the direction it rolled in. The client turns
-        // the same two numbers into the tumble its eye follows.
+        // --- roll ---
+        // No slip: the distance rolled over the radius is the angle
+        // turned, and the bearing is the direction of the move. The
+        // client renders the same two numbers as the tumble.
         b.omega = moved > 0.0F ? moved / (kRadius * dt) : 0.0F;
         if (moved > 0.0F && !b.leaping) b.yaw = std::atan2(dirx, diry);
     }
 
-    // sweep the fallen out of the world (a ball the void took whole)
+    // remove the dead from the world (a boss taken whole by the void)
     bosses.erase(std::remove_if(bosses.begin(), bosses.end(),
                                 [](const Boss& b) { return !b.alive; }),
                  bosses.end());
@@ -695,14 +674,12 @@ void BossWorld::hurt(int id, int amount, double now, const Vec3* from) {
             continue;
         const int was = b.hp;
         b.hp -= amount;
-        // --- the shove: the more hurt, the farther back ---
-        // A hundredth of a block a point of hurt, spent over the
-        // shove's own while: the speed that covers that ground over
-        // that time, thrown along the horizontal bearing from the
-        // place the hurt landed to the ball's own centre - and the
-        // burst piles its shots onto the shove, held at the speed
-        // the standing shove may ever reach. A hurt with no word of
-        // where it came from shoves nothing.
+        // --- knockback: the more damage, the farther back ---
+        // Speed that covers the knockback distance over the knockback
+        // time, along the horizontal bearing from the impact point to
+        // the boss centre. A burst piles its shots onto the shove,
+        // capped at the standing knockback speed. A hit with no
+        // position shoves nothing.
         if (from != nullptr) {
             const float sdx = b.pos.x - from->x;
             const float sdy = b.pos.y - from->y;
@@ -713,9 +690,9 @@ void BossWorld::hurt(int id, int amount, double now, const Vec3* from) {
                     static_cast<float>(amount) * s_knock_per_hp /
                         s_knock_spend,
                     cap);
-                // the fury digs in: two thirds of the shove's own
-                // ground stays under the ball - the breaker charges, and
-                // the shots' recoil must not toss it off its war
+                // the fury resists: only kFuryKnockShare of the
+                // knockback applies, so recoil does not toss the boss
+                // off its target
                 if (b.phase == Boss::Phase::Fury)
                     v0 *= kFuryKnockShare;
                 b.knock.x += sdx / sl * v0;
@@ -732,13 +709,12 @@ void BossWorld::hurt(int id, int amount, double now, const Vec3* from) {
             b.melee_taken += amount;
         if (b.hp <= 0) {
             b.hp = 0;
-            b.alive = false;  // the wire owes the empty whole on its own
+            b.alive = false;  // the wire owes the empty full packet next
             break;
         }
-        // --- the fury's own doors: the hurt's word alone opens them ---
-        // The burst's ledger first: the hurt of the last window, kept
-        // whole by its own times, and a burst of five hundred inside
-        // three seconds says the fury.
+        // --- fury triggers: damage alone opens them ---
+        // Burst window first: the damage of the last kFuryBurstWindow
+        // seconds, and 500 inside 3 seconds triggers the fury.
         b.hurt_log.emplace_back(now, amount);
         while (!b.hurt_log.empty() &&
                now - b.hurt_log.front().first > kFuryBurstWindow)
@@ -746,10 +722,10 @@ void BossWorld::hurt(int id, int amount, double now, const Vec3* from) {
         int window = 0;
         for (const auto& h : b.hurt_log)
             window += h.second;
-        // The shares: damage crossing one spends it, each but once -
-        // the mend never re-arms a spent share, and never opens one
-        // itself. A share crossed while the fury already stands is
-        // spent in silence: the war owes it no second word.
+        // Shares: damage crossing one spends it, each only once -
+        // healing never re-arms a spent share and never triggers the
+        // fury. A share crossed while the fury already stands is spent
+        // without effect.
         if (b.hp_max > 0) {
             const float was_share =
                 static_cast<float>(was) / static_cast<float>(b.hp_max);
@@ -797,19 +773,18 @@ std::vector<BossState> BossWorld::wire_state() const {
         if (qz < 0) qz = 0;
         if (qz > 255) qz = 255;
         s.z = static_cast<uint8_t>(qz);
-        // the bearing, the turret's own quantization: 128 steps round
+        // bearing, quantized like the turret aim: 128 steps round
         // from +Y, positive toward +X
         double deg = static_cast<double>(b.yaw) * (180.0 / 3.14159265358979323846);
         long yaw = std::lround((deg + 180.0) * 128.0 / 360.0);
         s.yaw_pack = static_cast<uint8_t>(yaw & 127);
-        // the roll's angular speed in 32ths of a radian a second
+        // roll angular speed in 32ths of a radian per second
         long roll = std::lround(std::fabs(static_cast<double>(b.omega)) * 32.0);
         if (roll < 0) roll = 0;
         if (roll > 255) roll = 255;
         s.roll_pack = static_cast<uint8_t>(roll);
-        // the chase byte is a small flag word now: bit 0 the hunt, bit 1
-        // the fury - an old client reads only &1 and never knows the
-        // difference, a new one knows which loop to hum
+        // chase byte as a flag word: bit 0 = hunting, bit 1 = fury.
+        // An old client reads only &1 and never knows the difference.
         s.chase = static_cast<std::uint8_t>((b.chase ? 1 : 0) |
                                            (b.phase == Boss::Phase::Fury
                                                 ? 2 : 0));
@@ -817,9 +792,9 @@ std::vector<BossState> BossWorld::wire_state() const {
         s.hp_max = b.hp_max > 65535 ? 65535
                                   : (b.hp_max < 0 ? 0
                                                   : static_cast<uint16_t>(b.hp_max));
-        // the pieces: the angles carried as the wire's own bytes, theta in
-        // 256ths of the circle, phi in 255ths of the pole-to-pole span,
-        // and the piece's own tilt in 256ths of its own circle
+        // pieces: angles packed as wire bytes, theta in 256ths of the
+        // circle, phi in 255ths of the pole-to-pole span, the tilt in
+        // 256ths of its own circle
         s.pieces.reserve(b.pieces.size());
         for (const Piece& p : b.pieces) {
             BossPieceState w;
@@ -849,15 +824,14 @@ std::vector<BossState> BossWorld::wire_state() const {
     return list;
 }
 
-// --- the module's own wire: moved out of Protocol.cpp, subs and all -------
-// The writes pack the structs above onto the Smoke extension's channel:
-// the packet id is the channel's own, the subs are the module's.
+// --- module wire functions: on the Smoke extension channel; the packet
+// id is the channel's, the subs are the module's ---
 
 void write_full(proto::ByteWriter& bw, const std::vector<BossState>& bosses) {
     bw.write_u8(static_cast<uint8_t>(proto::PacketId::Smoke));
     bw.write_u8(kSubFull);
-    // A ball past the byte is the ball it is sent as: a world with that
-    // many bosses rolling at once has other problems first.
+    // a count past the byte is sent as the byte's max: that many bosses
+    // at once is a bigger problem first
     const uint8_t count = static_cast<uint8_t>(
         bosses.size() > 255 ? 255 : bosses.size());
     bw.write_u8(count);
@@ -913,7 +887,7 @@ void write_damage(proto::ByteWriter& bw, uint8_t id, int damage,
     bw.write_u8(id);
     bw.write_u16(static_cast<uint16_t>(
         damage < 0 ? 0 : (damage > 65535 ? 65535 : damage)));
-    // the place the shot met the ball, said as the move says a place
+    // impact position, encoded like write_move's positions
     const int px = static_cast<int>(at.x * 8.0f + (at.x >= 0.0f ? 0.5f : -0.5f));
     const int py = static_cast<int>(at.y * 8.0f + (at.y >= 0.0f ? 0.5f : -0.5f));
     const int pz = static_cast<int>(at.z * 4.0f + 0.5f);
