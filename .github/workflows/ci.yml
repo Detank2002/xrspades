@@ -20,7 +20,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: "Release version (v0.3.0): signs the Quest APK with the release key"
+        description: "Release version (v0.3.0): signs the Quest APK with the release key, or a throwaway debug key when the keystore secret is absent"
         type: string
         required: false
         default: ""
@@ -386,9 +386,10 @@ jobs:
           cmake --build build --parallel $(nproc)
 
   # The Quest 3 APK: libmain.so and the paks for arm64 Android, packaged by
-  # android/build-apk.sh. A release (release.yml, with a version) signs it with
-  # the key every earlier Quest build was signed with, so headsets update in
-  # place; anything else signs with a throwaway key, for testing only.
+  # android/build-apk.sh. A release (release.yml, with a version) signs it
+  # with the release key when the ANDROID_KEYSTORE_B64 secret is set, so
+  # headsets update in place; without the secret, or without a version, it
+  # signs with a throwaway debug key.
   build-android:
     name: Build (Quest 3 APK)
     if: ${{ !inputs.focused }}
@@ -469,13 +470,11 @@ jobs:
           ANDROID_KEYSTORE_PASS: ${{ inputs.version != '' && secrets.ANDROID_KEYSTORE_PASS || '' }}
           ANDROID_KEY_ALIAS: ${{ inputs.version != '' && secrets.ANDROID_KEY_ALIAS || '' }}
         run: |
-          if [ -n "$VERSION" ]; then
-            if [ -z "$KEYSTORE_B64" ]; then
-              echo "::error::a release APK needs the ANDROID_KEYSTORE_B64 secret"
-              exit 1
-            fi
+          if [ -n "$VERSION" ] && [ -n "$KEYSTORE_B64" ]; then
             export ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$ANDROID_KEYSTORE"
+          elif [ -n "$VERSION" ]; then
+            echo "::warning::ANDROID_KEYSTORE_B64 is not set: the Quest APK ships signed with a throwaway debug key, which cannot install over an earlier signed release"
           fi
           version_args=()
           [ -n "$VERSION" ] && version_args=(--version "$VERSION" --release)
