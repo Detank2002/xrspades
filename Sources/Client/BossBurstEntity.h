@@ -34,14 +34,15 @@ namespace spades {
 		class GameMap;
 		class IRenderer;
 
-		/** The ball's own death: the whole of it blown apart at once,
-		 *  every piece it hung on flying the way it pointed out - so
-		 *  the burst reads as the ball coming apart, not as an
-		 *  explosion at its centre - and fat chunks of the mass
-		 *  between them. The body burst's own physics (tumble,
-		 *  gravity, bounces, blood where the pieces land), worn by
-		 *  the boss; a single entity handles all the pieces of one
-		 *  burst. */
+		/** The ball's own death, said in two words a second apart:
+		 *  the first the burst alone - fountain, sound, fat chunks
+		 *  of the mass - and the second every piece it hung on
+		 *  flying the way it pointed out, so the fall reads as the
+		 *  ball coming apart on its own second stroke, not as one
+		 *  explosion at its centre. The body burst's own physics
+		 *  (tumble, gravity, bounces, blood where the pieces land),
+		 *  worn by the boss; a single entity handles all the pieces
+		 *  of one death. */
 		class BossBurstEntity : public ILocalEntity {
 			Client* client;
 			IRenderer& renderer;
@@ -93,10 +94,18 @@ namespace spades {
 			void Render3D() override;
 
 		private:
+			/** The parts as they hung on the ball, held back from
+			 *  the first explosion: the limbs fly only at the
+			 *  second word, from the seats they were last drawn
+			 *  in. */
+			std::vector<PieceSpec> pending;
 			/** The explosion itself, said whole: the blood fountain
 			 *  at the heart and the burst sound - the part of the
 			 *  death that is said rather than thrown. */
 			void Detonate();
+			/** The ball's own parts, each flying the way it pointed
+			 *  out; returns how many it threw, under the cap. */
+			int ThrowPieces();
 			/** A volley of the mass's chunks out of the centre,
 			 *  under the cap; returns how many it threw. */
 			int ThrowChunks();
