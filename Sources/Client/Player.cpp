@@ -315,9 +315,8 @@ namespace spades {
 			pendingHealth = hp;
 			pendingRestockHealth = true;
 
-			// A SetHP that raises the health is a mend, not a hurt: the
-			// hurt's own word - the flash, the sound - waits for the
-			// health to fall.
+			// A SetHP that raises the health is a mend, not a hurt: the hurt's own
+			// signs - the flash, the sound - wait for the health to fall.
 			if (hp < health && world.GetListener())
 				world.GetListener()->LocalPlayerHurt(type, p);
 		}
@@ -441,16 +440,14 @@ namespace spades {
 
 			MovePlayer(dt);
 
-			// The walking dead borrow a living player's shape, and the
-			// swing the wire animates in their hands must stay a show:
-			// the block-health trail below is the living digger's own
-			// paper. A remote spade in a zombie's hands cracks the
-			// blocks its facing names - the first of the living's two
-			// hits, never the second, for the destroy is the local
-			// player's alone to send - and the walls all along the
-			// horde's way would read as half-dug forever, cracking and
-			// healing and never breaking. The horde's own strokes are
-			// the server's, block for block, and they need no help here.
+			// Zombies use a living player's shape, and the swing the wire animates
+			// in their hands must stay visual only: the block-health trail below
+			// belongs to living diggers. A remote spade in a zombie's hands would
+			// crack the blocks it faces - the first of the two hits, never the
+			// second, since the destroy command is the local player's alone to
+			// send - and the walls along the horde's path would read as half-dug
+			// forever, cracking and healing and never breaking. The horde's own
+			// digs are the server's, block for block, and they need no help here.
 			if (tool == ToolSpade && (isLocal || !IsZombie())) {
 				if (weapInput.primary) {
 					if (world.GetTime() > nextSpadeTime) {
@@ -973,12 +970,11 @@ namespace spades {
 
 			if (IsLocalPlayer()) {
 				Vector3 const dir = GetToolDirection();
-				// The RPG's tube: press and release fire a rocket, not a
-				// throw. No grenade enters the world here - the listener
-				// sends the word to the server (a fuse below zero means
-				// "rocket" on the wire) and spawns the flying one, and
-				// the server books the burst where the flight ends. The
-				// tube then takes its time to be loaded again.
+				// The RPG's tube: press and release fire a rocket, not a throw. No
+				// grenade enters the world here - the listener tells the server (a fuse
+				// below zero means "rocket" on the wire) and spawns the flying one, and
+				// the server registers the burst where the flight ends. The tube then
+				// takes its time to load again.
 				if (rocketLauncher) {
 					Vector3 const muzzle = GetToolOrigin() + (dir * 1.2F);
 					auto rocket = stmp::make_unique<Grenade>(
@@ -1042,9 +1038,8 @@ namespace spades {
 					Player& other = maybeOther.value();
 					if (!other.IsAlive() || other.IsSpectator())
 						continue; // filter deads/spectators
-					// From the eye, as on a monitor (the spade is in the
-					// hand in VR). The Tower Defense ladder lends the
-					// swing its reach.
+					// From the eye, as on a monitor (the spade is in the hand in VR). The
+					// Tower Defense ladder sets the swing's reach.
 					const float meleeRange = MELEE_DISTANCE * spadeRangeScale;
 					if ((other.GetEye() - GetEye()).GetSquaredLength() >
 					    (meleeRange * meleeRange))
@@ -1081,9 +1076,8 @@ namespace spades {
 					if (outBlockPos.z < (editMode ? map->GroundDepth() + 1 : map->GroundDepth())) {
 						if (!dig) {
 							uint32_t col = map->GetColor(outBlockPos.x, outBlockPos.y, outBlockPos.z);
-							// The ladder's bite: the stock spade chips
-							// half a block's health a swing, a higher
-							// rung bites deeper.
+							// The ladder's damage: the stock spade chips half a block's health a
+							// swing, a higher rung digs deeper.
 							const int chip =
 								static_cast<int>(50.0F * spadeDamageScale);
 							// Edit Mode: a block goes at the first hit
