@@ -3429,7 +3429,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // said empty is the fall's own word to every eye, and a tick
         // that bowed out the moment the last ball fell never said it
         // - the ghost rolled on where the world had watched it die.
-        if (!tower_defense_mode() || !horde) return;
+        // The mode owes the tick nothing: the bow-out reads the
+        // world's own ledger alone - an empty world that never said
+        // a whole owes nothing, and one that did owes its own empty
+        // word still.
+        if (bosses.empty() && !bosses_sent_any) return;
         std::vector<Vec3> people;
         for (auto& q : players)
             if (q && q->alive && !q->zombie && q->playing() &&
@@ -7509,12 +7513,16 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             // The guns' own beat, after the horde's, so a scan never
             // looks at a wave before the wave takes its step.
             turret_tick();
-            // The ball's own beat, after the horde's for the same
-            // reason: the way it asks for is the way the wave just
-            // walked off.
-            boss_tick();
         } else {
             tutorial_tick();
+        }
+        // The ball's own beat, in whatever mode the world stands in:
+        // the boss owes the tower defense nothing - it rolls
+        // wherever a /boss stood it up, and bows out on an empty
+        // world of its own accord. In the tower defense it still
+        // rides after the horde's step, the way it asks for being
+        // the way the wave just walked off.
+        boss_tick();
         }
         for (size_t i = 0; i < grenades.size();) {
             if (world_time >= grenades[i].explode_at) {
