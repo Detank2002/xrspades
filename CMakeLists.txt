@@ -46,6 +46,16 @@ if(POLICY CMP0072)
 	cmake_policy(SET CMP0072 NEW)
 endif()
 
+# CMP0079: a link may name a target built in another directory - the
+# ATYHA word links Threads::Threads, a target ngnet's own make stands
+# up, into the training test binaries the Training subdirectory built.
+# The 3.10 floor never knew the policy, and the macOS configure reads
+# it OLD and refuses the link; NEW lets the link reach across, which
+# the ATYHA build asks for and every platform takes.
+if(POLICY CMP0079)
+	cmake_policy(SET CMP0079 NEW)
+endif()
+
 # Rendering backend options
 # Android has no desktop OpenGL (and no GLEW): the game there is Vulkan only.
 if(ANDROID)
