@@ -235,10 +235,11 @@ namespace spades {
 			/** The tentacles drawn: drop loops grown out of the
 			 * ball's heart, hugging the skin and shrinking back
 			 * to nothing on their own pulse, and one straight
-			 * strand per limb piece, along the limb's own
-			 * bearing, its free end as far out as the limb's
-			 * reach - quick to swell, slow to relax, three times
-			 * as fast in the fury. The segment kv6 drawn again
+			 * strand per fourth limb piece, along the limb's own
+			 * bearing, reaching past the skin and pulling back
+			 * into the limb until nothing of it is left - quick
+			 * to swell, slow to relax, three times as fast in
+			 * the fury. The segment kv6 drawn again
 			 * along each curve, its neutral voxels recoloured -
 			 * green at rest, the Boomer head blink in the fury;
 			 * nothing here reads or writes the wire. */
