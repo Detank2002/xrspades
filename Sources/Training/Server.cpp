@@ -4051,7 +4051,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                         p.id);
             return;
         }
-        // The card is owned the moment the verdict speaks, so the
+        // The card is owned the moment the verdict returns, so the
         // effects read the new rung there: a dress re-reads its gun's
         // ladder with the rung on it, and the gun in hand climbs at
         // once instead of at its next spawn. A card that cannot be
@@ -4065,9 +4065,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         }
         p.zc -= price;
         // A dress that moved the held gun's rung hands it over loaded:
-        // the new magazine is filled and told at once, without a reload
-        // asked. The ammo card fills too; until now its fill went
-        // unannounced, the owner counting the old rounds until a reload.
+        // the new magazine is filled and announced at once, without a
+        // reload asked. The ammo card fills too; until now its fill
+        // went unannounced, the owner counting the old rounds until a
+        // reload.
         const bool rung_moved = p.gun.tier != rung_before;
         if (rung_moved) p.gun.reset();
         if (rung_moved || item.effect == store::kEffectAmmo)
@@ -4078,8 +4079,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         store_state_send();
     }
 
-    // The words for what stands in the store, said to one player: the
-    // three sections, and what each offers.
+    // The words for what stands in the store, sent to one player:
+    // the three sections, and what each offers.
     void store_category_words(Player& p) {
         std::string text = "The store's shelves: ";
         for (int cat = 0; cat < store::kCategoryCount; ++cat) {
@@ -4194,7 +4195,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             }
             case store::kEffectTurret: {
                 // The word that places a pillar is the word that asks for
-                // its coin, so its own verdict is the store's: it says
+                // its coin, so its own verdict is the store's: it answers
                 // whether one stands where the eye looks, and takes what
                 // it asked. A refusal takes nothing.
                 std::string reply;
@@ -4255,13 +4256,13 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     }
 
     // A brute by the word of a person: the kind named, stood at one of
-    // the places the waves themselves are born, drawn of the pool at
+    // the places the waves themselves spawn, drawn of the pool at
     // random - the site map named or one of the built ten - on the very
     // floor the march stands its own walkers on, dressed as its wave
     // dresses it. A testing tool first: the wave keeps its own ledger
     // without it, so its life and its death move no count, and a brute
-    // born at a wave door walks the way the waves walk. Says the kinds
-    // when the word says none.
+    // spawned at a wave door walks the way the waves walk. Names the
+    // kinds when the word names none.
     void brute_command(Player& p, const std::string& text) {
         const std::string word = lowered(text);
         const std::string rest =
@@ -4286,10 +4287,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             system_chat("The waves alone stand a brute.", p.id);
             return;
         }
-        // Born where the waves are born: a site drawn of the pool at
+        // Spawned where the waves spawn: a site drawn of the pool at
         // random, its own floor first and one of its square around,
         // then the next site of the pool the same way, until a floor
-        // the stand says yes to. That floor is the one the wave stands
+        // the stand accepts. That floor is the one the wave stands
         // its walkers on - never a perch over it, never a room under.
         const horde::Config& hc = horde->config();
         const int pool_n = horde->spawn_pool();
@@ -4330,7 +4331,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // vetoes keep whatever the column is now. A third number names the
     // layer the core's foot block stands in - 61, say, on the bedrock of
     // a cave - and with it the column stands two blocks tall, the same
-    // reading the map's own z has; without it, the walk to land speaks.
+    // reading the map's own z has; without it, the walk to land decides.
     void core_command(Player& p, const std::string& text) {
         if (!tower_defense_mode() || !horde) {
             system_chat("The core only stands in a tower defense world.", p.id);
@@ -4436,7 +4437,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // when the walker has come nearer a later print - a print overtaken
     // or flung over is behind the walk and owed no step. The ring is
     // walked newest first, the nearest distance of everything later
-    // carried down through the ages as it goes: one pass, and the last
+    // carried down through the ring as it goes: one pass, and the last
     // print still standing is the oldest one owed. -1: nothing owed -
     // the line's heel is held the plain way, at the body.
     // Trodden beside: a print the walker has stepped past, inside the
@@ -4487,8 +4488,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // walk has no honest word for - `leg_led` is that word, read at the
     // feet by the caller: a straight-line walking aid is not a word.
     // The crossing the dig walk hands back may be a step the legs make
-    // after all, a drop walked straight off (the
-    // dead fear no landing), or a climb beyond the jump: and a climb is
+    // after all, a drop walked straight off (a
+    // walker fears no landing), or a climb beyond the jump: and a climb is
     // the spade's own work. The walker plants itself facing the column
     // it cannot take and empties the crossing's top off it, one voxel a
     // dig_seconds - the living digger's own pace, three blocks the
@@ -4530,7 +4531,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // The miller's licence: stillness is only one way to be pinned.
         // A pack far from the stairs shuffles every window and so
         // never reads stuck, yet gains not a step of ground - the dig
-        // watch says so where the stuck clock cannot, and the licence
+        // watch reports so where the stuck clock cannot, and the licence
         // this second reading owes opens the same wall either way.
         const bool watch_licence = p.dig_watch_at >= 0.0 &&
                                    world_time - p.dig_watch_at >= kDigWatchSeconds &&
@@ -4541,7 +4542,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // the road to its open gate in hundreds while the spade
         // prices the crossing at the walled one in tens, and the
         // head packed at the walled gate reads that road for as long
-        // as the walk is taken at its word - the shuffle hides it
+        // as the walk reads honest - the shuffle hides it
         // from the stuck clock, the shuffling of the pack winds the
         // watch anew, and the siege mills at the wall it should open.
         // So the stalemate is weighed instead of honoured: a head
@@ -4562,7 +4563,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // The grip of work: a stroke within kDigStaySeconds keeps the
         // gate and the advice both, so a face once begun is a face
         // that gets finished, whatever the field's half-second churn
-        // reads into the value of it mid-hammer.
+        // reads into the value of it mid-stroke.
         const bool working = world_time - p.spade_at < kDigStaySeconds;
         // THE ROAD IS THE ROAD: the spade is a rescue and only that.
         // A shortcut priced against the walk is a coin flipped at
@@ -4585,7 +4586,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             // stuck head faces prices nothing downhill, whatever its
             // height: without this second reading the licence the
             // comment above promises would be a no-op, the advice
-            // silent at every wall in the land. So the licensed head -
+            // silent at every wall on the map. So the licensed head -
             // or the working head, whose grip on its face outlasts a
             // reading that merely churned - reads the one column it
             // faces straight off the map:
@@ -4606,12 +4607,12 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             tx = cx + sx;
             ty = cy + sy;
             // A face may hang as well as stand: a lip of the hill
-            // riding over a passage corners the walker as surely as
+            // hanging over a passage corners the walker as surely as
             // a chest high wall does, and the one trapped under it
             // reads solid overhead at the walking head with open air
             // below - every field and every probe keyed on the
-            // chest cell saw no wall there at all, and the mouth
-            // starved with the spade holstered. The lip is a face to
+            // chest cell saw no wall there at all, and the passage
+            // went unserved with the spade holstered. The lip is a face to
             // stand against the same: its run starts at the hanging
             // cell and climbs to its own crest.
             const bool hanging =
@@ -4644,8 +4645,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             // THE FRONTAL OATH: the advice hands back the crossing it
             // priced cheapest, and the cheapest crossing of a long mass
             // is a saddle over at its end - a walk along the base, a
-            // stair dug SIDEWAYS into the body, a gallery that crawls
-            // the wall all evening and never once tops out, for the
+            // stair dug SIDEWAYS into the body, a gallery that follows
+            // the wall forever and never once tops out, for the
             // crossing it serves lies elsewhere than where the spade
             // bites. So the wall decides, not the counsel: of the four
             // neighbours, the face is the one solid at the standing head
@@ -4664,7 +4665,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 // The hanging face ranks here as well: open at the
                 // chest and solid at the walking head is a wall the
                 // body cannot walk under, and a passage mouthed
-                // under such a lip starved whole packs - the old
+                // under such a lip served no pack - the old
                 // probe called it no wall at all, no face was found,
                 // and the spade stayed down while no surface the
                 // walk could price existed under the lip. The run
@@ -4705,7 +4706,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // stroke takes the focus voxel and its two lateral mates at
         // once, the left and the right of it on the axis the walk
         // does not step along, and the lane is wide the whole way
-        // down: the mates ride along only onto rock, the core holds
+        // down: the mates are taken only onto rock, the core holds
         // its blocks against any of the three, and each fallen voxel
         // carries its own BlockAction to the wire.
         const int fx = tx - cx, fy = ty - cy;
@@ -4726,13 +4727,13 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             if (!map.solid(tx, ty, spade_z)) return true;   // the field has not caught up yet
             if (core_column_cell(tx, ty, spade_z)) return true;
             // The marker's ground holds the marker's word: the
-            // zone takes no spade, the dead walk the last strides.
+            // zone takes no spade, the zombies walk the last strides.
             if (core_zone_cell(tx, ty, spade_z)) return true;
             std::vector<Cell> removed;
             bool took = false;   // a stroke that moved nothing is no work
             if (flight) {
                 // The staircase cut whole flights at a stroke: the
-                // chip that came one voxel at a time walked the dead
+                // chip that came one voxel at a time walked the zombies
                 // into a breach their own bodies could not follow -
                 // a door a cube wide is a wall to the box. So one
                 // stroke takes the full flight: the strips run into
@@ -4745,12 +4746,12 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 // step the legs make of it being a hop that spends
                 // the crown of its arc against whatever ceiling the
                 // slot left standing - so a flight of body-tall
-                // rooms cuts a stair the dead walk under and never
+                // rooms cuts a stair the zombies walk under and never
                 // once take, and the gallery it mouths fills with
                 // the stuck, the very cave the pack was found
                 // milling in. Two clear over the stand is the arc
                 // the climb asks, and the stair the stroke leaves
-                // is a stair the dead actually climb.
+                // is a stair the zombies actually climb.
                 // The lane holds its three widths for the walk and
                 // its shoulder besides: a wall standing at the side
                 // of the trench presses the pack into the width of
@@ -4762,7 +4763,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 // of the rooms it cuts, and a wall nearer than
                 // three blocks to the walking line comes down with
                 // the stroke: the core holds against every cell
-                // still, the air rides along unharmed, and the
+                // still, the air is left untouched, and the
                 // ground every tread stands on is left standing.
                 for (int i = 0; i < kDigFlightDepth; ++i) {
                     const int sx = tx + fx * i;
@@ -4851,7 +4852,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         const int cx = static_cast<int>(std::floor(p.body.pos.x));
         const int cy = static_cast<int>(std::floor(p.body.pos.y));
         // The road the pack reads: the spade's trace, the same way home
-        // the advice names with - the legs' trace dies where the legs
+        // the advice names with - the legs' trace ends where the legs
         // do, and a head pinned is exactly there. No trace, no mercy.
         std::vector<horde::RouteCell> route;
         // The road must also run long enough to serve: a trace of a
@@ -4996,7 +4997,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // crossing the advice prices holds the key at its approach and
     // lets the physics spend it, tick after tick, the flight its own
     // cadence: grounded again under the same crossing, it presses.
-    // The ponce stays the stuck clock alone - a wall that owes no
+    // The pounce stays the stuck clock alone - a wall that owes no
     // jump lands the walker and keeps the fling it is owed.
     void vault_crossing(Player& p, int fz, int tz, float gap) {
         if (fz - tz != horde::Config::kWalkClimb) return;
@@ -5063,12 +5064,12 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // steers first; the straight press at the person is the word a
     // walker falls back to where the field holds its silence. The
     // Leaper presses the whole way, to the teeth; a Boomer handed the
-    // chase presses the same, for its burst is a tooth of contact; the
+    // chase presses the same, for its burst needs the contact; the
     // Spitter holds its own ground inside the reach of the spit and
     // lets the acid close.
     // A stair either way is hopped where the face reads it, and the
     // common answers hold - the hop, the fling - all but the road:
-    // the mercy rides the walk to the core, and the hunt never rides.
+    // the mercy follows the walk to the core, and the hunt never does.
     void hunt_tick(Player& p, int cx, int cy, int fz) {
         const Player* t = hunt_focus_;
         if (t == nullptr || !t->alive) return;   // nobody: the hunt stands
@@ -5090,7 +5091,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // The stand, kept inside the band the tuning draws: no nearer
         // than the band's own edge lets stand, and a breath the walls
         // shut out hands the walker back to the road, for a stand
-        // without a riding line holds nothing.
+        // without a line in flight holds nothing.
         const float band_stand = std::max(1.0f, std::min(
             kSpitHold, static_cast<float>(spitter.range)));
         const bool breath = p.brute != kSpitter ||
@@ -5100,8 +5101,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             // The person walked the band in, the line holds, and the
             // stand keeps the distance it was made to keep: a plain
             // walk back out to the edge the band draws. The arc and
-            // the pool are the only teeth this brute carries, and
-            // the shuffle back is the run the hunted gets to make.
+            // the pool are the only weapons this brute carries, and the
+            // shuffle back is the run the hunted gets to make.
             p.body.ori = Vec3{-dx / d, -dy / d, 0.0f};
             p.input.mf = true;
             p.input.sprint = false;
@@ -5113,8 +5114,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         if (!p.body.airborne) hop_step(p, cx, cy, fz);
         // The hunt probe, at its own beat: what the field holds for
         // the column underfoot and the step it lends. A hunter lost
-        // on a slope reads a field of no word about it, and the line
-        // says so aloud - the reading a stuck chase
+        // on a slope reads a field of no word about it, and the log
+        // line says so - the reading a stuck chase
         // begins with. -1 is that silence; the step is the cell the
         // walk names, or none, and the body presses straight.
         if (map_probe && world_time - p.hunt_probe_at >= kProbeAgain) {
@@ -5134,12 +5135,12 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // The hunter's leap, a leaper's own: the arc the chase takes when
     // the ground around the person lends it. Two flights and a stand
     // between them - the flight out to a perch that stands above the
-    // person, the coil upon it that says the pounce is owed, and the
-    // pounce itself, an arc at where the person is going. Every leg is
-    // loud: the perch is plain to see, the coil plainer in its squat,
-    // and both buy the hunted their beat to move.
+    // person, the coil upon it that signals the pounce is owed, and the
+    // pounce itself, an arc at where the person is going. Every phase
+    // is visible: the perch is plain to see, the coil plainer in its
+    // squat, and both buy the hunted their beat to move.
     // The coil between the two flights: a squat held half a second
-    // to one, the tuning holds its ceiling and the draw rides
+    // to one, the tuning holds its ceiling and the draw falls
     // under it - the person earns their beat to read the squat and
     // move before the pounce takes them, and the pounce owes them
     // the shorter read a beat that brief buys.
@@ -5182,7 +5183,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // The flight steers itself whole: every tick its own line and
         // its own speed, the share of what it still owes - and a lift
         // at the takeoff that thins on the way, so the road reads as
-        // an arc in the air, never a throw of a dice.
+        // an arc in the air, never a random throw.
         // The pounce is a homing one: the person the coil sprang
         // at keeps their feet while the flight is in the air, and a
         // flight aimed only at where they stood lands where they
@@ -5263,7 +5264,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             p.leap_until = world_time + coil_hold();
             return;
         }
-        // The country of the pattern: the chase walks the map until
+        // The range of the pattern: the chase walks the map until
         // the person stands about this many blocks off, and only
         // then do the two flights begin - the perch first, the
         // pounce from it.
@@ -5311,7 +5312,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                0x10, 0x70, 3, 2);
     }
 
-    // The Boomer: a bladder on legs that walks the wave to the person,
+    // The Boomer: a walking bomb that walks the wave to the person,
     // the wall, or the core, and lights at whichever it meets first.
     // The flare it walks under is a dark orange, and once the wick
     // is lit the skin and the highlight blink a shade against its
@@ -5321,8 +5322,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // is a burst that
     // carves the ground it stood on and bites whatever stands in it,
     // its own side as much as the people's. A wall built to stop it
-    // becomes the very thing it answers for: the wise shoot it while
-    // it is still out among its own.
+    // becomes the very thing it answers for: shoot it while it is
+    // still out among its own.
     void boomer_tick(Player& p) {
         if (p.brute != kBoomer || !tower_defense_mode()) return;
         const int cx = static_cast<int>(std::floor(p.body.pos.x));
@@ -5354,7 +5355,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             return;
         }
         if (world_time >= p.bomb_at) {
-            // The burst: it dies on its own word, and the fall says
+            // The burst: it ends on its own clock, and the fall reports
             // the rest.
             kill(p, nullptr, kGrenadeKill);
             return;
@@ -5362,10 +5363,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // The blink, on a beat that quickens as the wick shortens:
         // the shade flips between a colour and its dim mate - plain
         // red once the last stretch begins - and the flag the mark
-        // carries says the head itself, that the skin the player
+        // carries marks the head itself, that the skin the player
         // packs may pulse its skull at the beat and flash the black
         // voxels of its head in the shade. A little smoke at its
-        // feet says the count aloud.
+        // feet reports the count.
         if (world_time >= p.bomb_beat_at) {
             const double rest = p.bomb_at - world_time;
             const double beat = std::max(
@@ -5389,7 +5390,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             // The bed at its feet stays, thicker than before, and a
             // column of its own colour rises off its head at every
             // beat: the beats themselves quicken as the wick goes,
-            // so the plume pulses the count out loud.
+            // so the plume pulses the count.
             vapour(0, proto::SmokeStyle::Ground, at, 2,
                    shade_r, shade_g, shade_b, 0x70, 2, 1);
             vapour(1, proto::SmokeStyle::Column, at, 1,
@@ -5429,7 +5430,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         if (dug) touched(removed, false);
         // The bite: the grenade's own blast, the same box of reach,
         // the same fall with distance, the same wall between - each
-        // body it sees pays the grenade's own toll, dead side and
+        // body it sees pays the grenade's own toll, zombie side and
         // people alike, and a boomer caught in a boomer's burst goes
         // with it, the chain ending where the sight lines no longer
         // read.
@@ -5446,10 +5447,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // four cells out, and the core standing in them pays.
         if (horde->near_core(bx, by, 4))
             horde->on_core_damaged(boomer_core_hurt);
-        // The say: the rocket's own burst, the one the fork stood
+        // The announcement: the rocket's own burst, the one the fork stood
         // behind - a blast style the client paints at a stroke: the
-        // wide clouds, the light that dies in half a second with
-        // the boom riding it, then the dark smoke that climbs. A
+        // wide clouds, the light that fades in half a second with
+        // the boom on it, then the dark smoke that climbs. A
         // client that knows no blast reads a plain cloud instead.
         const Vec3 at{bx + 0.5f, by + 0.5f, bz + 1.0f};
         vapour(0, proto::SmokeStyle::Blast, at, 4, 0xE0, 0x60, 0x00,
@@ -5463,7 +5464,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // all of it alike, the stair of one as much as the wall, carved at
     // the face, the focus column and its two mates, a cut four high at
     // the walker's own pace of stroke, onto rock only - the air
-    // rides along unharmed and the core holds against every cell, for
+    // is left untouched and the core holds against every cell, for
     // the teeth answer the core standing on its own ground, as they do
     // for any walker that arrives. The charge sprints while the march
     // is long, and walks the line in close. And the line is a siege of
@@ -5529,8 +5530,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         if (climb > horde::Config::kWalkClimb) {
             // The flight: the same strips and the same lane the oath
             // cuts, and the same guards - the core holds every cell of
-            // its column, and a voxel that did not come off tells no
-            // lie to the wire and winds no clock.
+            // its column, and a voxel that did not come off reports
+            // nothing to the wire and winds no clock.
             const int gx = fx - cx, gy = fy - cy;
             for (int i = 0; i < kDigFlightDepth; ++i) {
                 const int sx = fx + gx * i;
@@ -5694,14 +5695,14 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             }
             return;
         }
-        // A Spitter rides no pack: the pack pours along its road with
+        // A Spitter follows no pack: the pack pours along its road with
         // its teeth ahead of it, and a ranged brute carried at a heel
         // walks clean past the band it was made to keep. Its own hunt
-        // is its road - the stand, the arc, the walk for a riding
-        // line - so it hands the pack on and walks the hunt alone.
+        // is its road - the stand, the arc, the walk for a line in
+        // flight - so it hands the pack on and walks the hunt alone.
         // The Boomer's short chase: inside the reach the tuning draws,
-        // the person's own ground is its road - the burst is a tooth
-        // of contact, and neither the pack's prints nor the road to
+        // the person's own ground is its road - the burst needs the
+        // contact, and neither the pack's prints nor the road to
         // the core hold it out of the wick's way. Outside that reach
         // it walks the pack's road like any walker of the ramp.
         const bool boomer_chases =
@@ -5730,22 +5731,22 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             p.brute == kSpitter || p.brute == kBreaker ||
             (p.brute == kLeaper && p.hunts) || boomer_chases
                 ? nullptr : pack_ahead;
-        // The hunt owns its hunter only while the field of it speaks
+        // The hunt owns its hunter only while the field of it reads
         // at the feet: flooded from the person, over ground the legs
         // themselves can walk, it holds no word about a perch, a
         // tower, a town the person climbed or sealed beyond the
         // reach of the walk. And silence is not a standstill the
         // hunt answers: the press it leaves behind - straight at a
         // wall the field has no word about - is a wedge no clock of
-        // the hunt opens, for the hunt never rode the mercy and
+        // the hunt opens, for the hunt never used the mercy and
         // never drew the spade. So a hunt gone silent hands its
         // hunter to the road the whole pack walks - to the core,
         // with the clocks, the spade and the mercy that road has
         // always kept - and takes the hunter back the moment the
-        // field reads again: a breach the dead open, a step the
+        // field reads again: a breach the zombies open, a step the
         // person takes down off their perch, and the chase is on
         // once more. A Spitter keeps its stand even so while its
-        // line rides - the arc crosses what the walk refuses - and
+        // line flies - the arc crosses what the walk refuses - and
         // a Leaper mid pattern keeps its two flights: the pattern
         // owns its own air.
         const bool hunts_mind = p.brute == kSpitter ||
