@@ -127,7 +127,7 @@ void BossWorld::spawn(const SolidMap& map, const Vec3& at, int hp_max) {
 }
 
 void BossWorld::tick(Nav& nav, const SolidMap& map,
-                     const std::vector<Vec3>& people, Host& host,
+                     const std::vector<Target>& people, Host& host,
                      double now, double dt) {
     // phase transitions, each resetting its own clocks
     auto enter_seek = [&](Boss& b) {
@@ -163,18 +163,44 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
 
     for (Boss& b : bosses) {
         if (!b.alive) continue;
-        // --- target selection: nearest living player ---
-        const Vec3* at = nullptr;
-        float bestd = -1.0F;
-        for (const Vec3& q : people) {
-            const float dx = q.x - b.pos.x, dy = q.y - b.pos.y;
-            const float d2 = dx * dx + dy * dy;
-            if (at == nullptr || d2 < bestd) { bestd = d2; at = &q; }
+        // --- target selection: the heat first, then the nearest ---
+        // Rest drains the ledger; damage fills it. The hottest entry
+        // holds the hunt, whatever the distance; a world with no heat
+        // falls back to the nearest player. A turret never stands in
+        // for one.
+        for (auto it = b.aggro.begin(); it != b.aggro.end();) {
+            it->second -= kAggroDecay * static_cast<float>(dt);
+            if (it->second <= 0.0F)
+                it = b.aggro.erase(it);
+            else
+                ++it;
         }
-        const float hunt_d = at != nullptr ? std::sqrt(bestd) : 0.0F;
+        const Target* at = nullptr;
+        float heat = 0.0F;
+        for (const Target& q : people) {
+            const auto it = b.aggro.find(q.id);
+            if (it == b.aggro.end()) continue;
+            if (it->second > heat) { heat = it->second; at = &q; }
+        }
+        if (at == nullptr) {
+            float bestd = -1.0F;
+            for (const Target& q : people) {
+                if (q.id >= kTurretTargetBase) continue;
+                const float dx = q.pos.x - b.pos.x, dy = q.pos.y - b.pos.y;
+                const float d2 = dx * dx + dy * dy;
+                if (at == nullptr || d2 < bestd) { bestd = d2; at = &q; }
+            }
+        }
+        const float hunt_d =
+            at != nullptr
+                ? std::sqrt((at->pos.x - b.pos.x) * (at->pos.x - b.pos.x) +
+                            (at->pos.y - b.pos.y) * (at->pos.y - b.pos.y))
+                : 0.0F;
         const bool in_reach =
-            at != nullptr && hunt_d <= kChaseRange &&
+            at != nullptr &&
             hunt_d > 0.001F;   // same spot: distance decides, not reach
+        // a turret on the hunt: the bite is the dig, not the crush
+        const bool turret_at = at != nullptr && at->id >= kTurretTargetBase;
 
         // --- phase thresholds: damage-driven ones first ---
         // The flee gets its full heal: no threshold interrupts it
@@ -215,23 +241,38 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 enter_seek(b);
             } else {
                 b.chase = true;
-                dirx = (at->x - b.pos.x) / hunt_d;
-                diry = (at->y - b.pos.y) / hunt_d;
+                dirx = (at->pos.x - b.pos.x) / hunt_d;
+                diry = (at->pos.y - b.pos.y) / hunt_d;
                 speed = kMeleeSpeed;  // the crush run rides at a player's sprint
                 // crush reach: the run closes to kCrushCover of the
                 // target, bites from directly over it, then stands off.
                 // At arm's length the bite read as an attack that never
-                // connected.
-                const float dz = std::fabs(at->z - b.pos.z);
-                if (hunt_d <= kCrushCover && dz <= 5.0F) {
+                // connected. A turret takes the dig stroke instead:
+                // its column gone, the server's own upkeep takes the
+                // gun down, and the hunt never stands off it.
+                const float dz = std::fabs(at->pos.z - b.pos.z);
+                if (turret_at && hunt_d <= kTurretDigReach && dz <= 6.0F) {
+                    if (now >= b.next_crush) {
+                        b.next_crush = now + kCrushEvery;
+                        const int col =
+                            static_cast<int>(std::floor(at->pos.x));
+                        const int row =
+                            static_cast<int>(std::floor(at->pos.y));
+                        const int top =
+                            static_cast<int>(std::floor(at->pos.z));
+                        host.boss_dig(col, row, top, top - 1);
+                    }
+                } else if (!turret_at && hunt_d <= kCrushCover &&
+                           dz <= 5.0F) {
                     if (now >= b.next_crush) {
                         b.next_crush = now + kCrushEvery;
                         host.boss_crush(b.pos, kCrushHurt);
                     }
                     enter_ranged(b);
-                } else if (now - b.phase_at >= kMeleeTimeout ||
-                           static_cast<float>(b.melee_taken) >=
-                               kMeleeGiveUp) {
+                } else if (!turret_at &&
+                           (now - b.phase_at >= kMeleeTimeout ||
+                            static_cast<float>(b.melee_taken) >=
+                                kMeleeGiveUp)) {
                     enter_ranged(b);
                 }
             }
@@ -243,23 +284,24 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 b.chase = true;
                 // hold the band: in to it, off it, standing in the middle
                 if (hunt_d > kRangedBand + 3.0F) {
-                    dirx = (at->x - b.pos.x) / hunt_d;
-                    diry = (at->y - b.pos.y) / hunt_d;
+                    dirx = (at->pos.x - b.pos.x) / hunt_d;
+                    diry = (at->pos.y - b.pos.y) / hunt_d;
                     speed = kChaseSpeed;
                 } else if (hunt_d < kRangedBand - 3.0F) {
-                    dirx = (b.pos.x - at->x) / hunt_d;
-                    diry = (b.pos.y - at->y) / hunt_d;
+                    dirx = (b.pos.x - at->pos.x) / hunt_d;
+                    diry = (b.pos.y - at->pos.y) / hunt_d;
                     speed = kChaseSpeed * 0.7F;
                 }
                 // burst bolts, fired after the tell window
                 if (now >= b.next_shot) {
-                    host.boss_spit(Vec3{b.pos.x, b.pos.y, b.pos.z}, *at);
+                    host.boss_spit(Vec3{b.pos.x, b.pos.y, b.pos.z},
+                                   at->pos);
                     --b.shots_left;
                     b.next_shot = now + kRangedGap;
                     if (b.shots_left <= 0) enter_melee(b);
                 }
                 // a player under it still takes the crush
-                const float dz = std::fabs(at->z - b.pos.z);
+                const float dz = std::fabs(at->pos.z - b.pos.z);
                 if (hunt_d <= kCrushRange && dz <= 5.0F &&
                     now >= b.next_crush) {
                     b.next_crush = now + kCrushEvery;
@@ -275,16 +317,17 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             } else {
                 if (in_reach) {
                     b.chase = true;
-                    dirx = (at->x - b.pos.x) / hunt_d;
-                    diry = (at->y - b.pos.y) / hunt_d;
+                    dirx = (at->pos.x - b.pos.x) / hunt_d;
+                    diry = (at->pos.y - b.pos.y) / hunt_d;
                     speed = kMeleeSpeed;  // the fury rides the crush run's speed
                     // one head throw per second beside the crush:
                     // the boomer's head in place of the acid bolt
                     if (now >= b.next_spit) {
                         b.next_spit = now + kFurySpitEvery;
-                        host.boss_head(Vec3{b.pos.x, b.pos.y, b.pos.z}, *at);
+                        host.boss_head(Vec3{b.pos.x, b.pos.y, b.pos.z},
+                                       at->pos);
                     }
-                    const float dz = std::fabs(at->z - b.pos.z);
+                    const float dz = std::fabs(at->pos.z - b.pos.z);
                     if (hunt_d <= kCrushRange && dz <= 5.0F &&
                         now >= b.next_crush) {
                         b.next_crush = now + kCrushEvery;
@@ -351,8 +394,8 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 enter_seek(b);
             } else if (at != nullptr && hunt_d > 0.001F && !b.leaping) {
                 // away from the nearest player, on its own cadence
-                dirx = (b.pos.x - at->x) / hunt_d;
-                diry = (b.pos.y - at->y) / hunt_d;
+                dirx = (b.pos.x - at->pos.x) / hunt_d;
+                diry = (b.pos.y - at->pos.y) / hunt_d;
                 speed = kPathSpeed;
                 // map walls block the flee: where the way out would
                 // cross the kEdgeMargin band, the outward axis is
@@ -377,8 +420,8 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                     } else {
                         // facing the border head on: take the tangent,
                         // the side whose path stays inside the map
-                        const float tx = (b.pos.x - at->x) / hunt_d;
-                        const float ty = (b.pos.y - at->y) / hunt_d;
+                        const float tx = (b.pos.x - at->pos.x) / hunt_d;
+                        const float ty = (b.pos.y - at->pos.y) / hunt_d;
                         dirx = -ty;
                         diry = tx;
                         if (b.pos.x + dirx * kEdgeLook < kEdgeMargin ||
@@ -667,13 +710,17 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                  bosses.end());
 }
 
-void BossWorld::hurt(int id, int amount, double now, const Vec3* from) {
+void BossWorld::hurt(int id, int amount, double now, const Vec3* from,
+                    int attacker) {
     if (amount <= 0) return;
     for (Boss& b : bosses) {
         if (b.id != static_cast<std::uint8_t>(id) || !b.alive)
             continue;
         const int was = b.hp;
         b.hp -= amount;
+        // the attacker's heat: damage fills the ledger the hunt reads
+        if (attacker >= 0)
+            b.aggro[attacker] += static_cast<float>(amount) * kAggroPerHp;
         // --- knockback: the more damage, the farther back ---
         // Speed that covers the knockback distance over the knockback
         // time, along the horizontal bearing from the impact point to
