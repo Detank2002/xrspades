@@ -937,10 +937,9 @@ namespace spades {
 			return MakeVector3(st * cp, ct * cp, -std::sin(phi));
 		}
 
-		// The tentacles seeded from the wire id: eight strands off
-		// the skin and two arcs between seats, the same
-		// numbers on every client, so every player sees the
-		// tentacles the others do
+		// The tentacles seeded from the wire id: ten loops, the
+		// same numbers on every client, so every player sees
+		// the tentacles the others do
 		void BossEntity::SeedTentacles() {
 			tentacles.clear();
 			std::uint32_t seed = 0x9E3779B9u * wireId + 0x85EBCA6Bu;
@@ -955,18 +954,11 @@ namespace spades {
 			};
 			for (int i = 0; i < 10; ++i) {
 				Tentacle t;
-				t.arc = i >= 8; // the last two bridge two seats
 				t.theta = Unit() * (float)kTwoPi;
 				// a little under the horizon to a good way up: the
 				// centre rides a radius above the floor, so even the
 				// low ones stay clear of it
 				t.phi = -0.25F + Unit() * 1.7F;
-				if (t.arc) {
-					// the second seat: near enough to read as one
-					// tentacle, apart enough to arch between
-					t.theta2 = t.theta + 0.5F + Unit() * 0.8F;
-					t.phi2 = -0.25F + Unit() * 1.7F;
-				}
 				t.period = 5.0F + Unit() * 4.0F; // its own pulse
 				t.phase = Unit();
 				t.sway = Unit() * (float)kTwoPi;
@@ -1003,17 +995,13 @@ namespace spades {
 			if (limbLen < 0.05F)
 				limbLen = kBossRadius * 0.35F;
 
-			// the tentacles live outside the skin: a strand
-			// stands on it and reaches out, an arc bridges two
-			// seats and arches over it. The reach is sized
-			// against the ball first, the limb only tuning it,
-			// so no limb measurement ever buries a tentacle
+			// the loops live outside the skin: each swells out of
+			// the heart and comes back beyond the surface. The
+			// reach is sized against the ball first, the limb only
+			// tuning it, so no limb measurement ever buries a loop
 			// inside the mass
-			const float reach =
-				std::max(limbLen * 1.5F, kBossRadius * 0.8F);
-			const float arcReach =
-				std::max(limbLen * 0.75F, kBossRadius * 0.5F);
-			const float anchor = kBossRadius * 0.92F; // a seat, just under the skin
+			const float loopReach =
+				std::max(limbLen * 1.5F, kBossRadius * 1.3F);
 
 			// the segment: a quarter over its share of the curve,
 			// so the joints overlap on a bend
@@ -1031,16 +1019,18 @@ namespace spades {
 			const Vector3 base = position + MakeVector3(0.0F, 0.0F, sink);
 
 			// the colour the tentacles wear this frame, read by
-			// DrawSegment below: a toxic green at rest, and in the
+			// DrawSegment below: the kv6's neutral voxels - colour
+			// (0,0,0) - take it. A toxic green at rest, and in the
 			// fury a fast flash between red and orange, set per
 			// tentacle in the loop
 			Vector3 tentColor = MakeVector3(0.10F, 0.85F, 0.25F);
 
 			// one segment drawn frame: standing at its place, its
 			// local +Z - the kv6 capped end - along the tangent,
-			// the frame every piece stands in
+			// the frame every piece stands in. `size` tapers the
+			// segment, so a loop reads pointed toward the heart
 			const auto DrawSegment = [&](const Vector3& at,
-				const Vector3& tangent) {
+				const Vector3& tangent, float size) {
 				const float tl = tangent.GetLength();
 				if (tl < 0.001F)
 					return;
@@ -1053,9 +1043,10 @@ namespace spades {
 				const Vector3 fwd =
 					Vector3::Cross(along, right).Normalize();
 				ModelRenderParam param;
+				param.customColor = tentColor;
 				param.matrix =
 					Matrix4::FromAxis(right, fwd, along, at) *
-					Matrix4::Scale(segScale) *
+					Matrix4::Scale(segScale * size) *
 					Matrix4::Translate(-tCentre);
 				if ((float)cg_bossXray) {
 					param.xray = true;
@@ -1090,104 +1081,69 @@ namespace spades {
 				const Vector3 dirA =
 					TentacleBearing(t.theta, t.phi);
 
-				if (!t.arc) {
-					// a strand: the curve runs from its seat on the skin
-					// out along its bearing, a small live bend on two
-					// axes across it;
-					// the pulse reveals the curve up to its grown share,
-					// so the tentacle reaches and pulls back with nothing
-					// of it stretching
-					Vector3 e1 = Vector3::Cross(
-						MakeVector3(0.0F, 0.0F, 1.0F), dirA);
-					if (e1.GetSquaredLength() < 0.001F)
-						e1 = MakeVector3(1.0F, 0.0F, 0.0F);
-					e1 = e1.Normalize();
-					const Vector3 e2 =
-						Vector3::Cross(dirA, e1).Normalize();
-					const float bend = reach * 0.18F;
-					const auto Point = [&](float s) {
-						return dirA * (anchor + reach * s) +
-							e1 * (std::sin(s * 5.1F + age * t.swayPace +
-							     t.sway) * s * bend) +
-							e2 * (std::sin(s * 3.3F - age * t.swayPace *
-							     0.83F + t.sway * 1.7F) * s * bend);
-					};
-					const int n = std::max(4, std::min(12,
-						  (int)(reach / spacing + 0.5F)));
-					for (int i = 0; i < n; ++i) {
-						const float s0 = (float)i / n;
-						const float s1 = (float)(i + 1) / n;
-						if ((s0 + s1) * 0.5F > g)
-							break; // past the grown share
-						const Vector3 p0 = Point(s0);
-						const Vector3 p1 = Point(s1);
-						const Vector4 w0 = orientation *
-							  MakeVector4(p0.x, p0.y, p0.z, 0.0F);
-						const Vector4 w1 = orientation *
-							  MakeVector4(p1.x, p1.y, p1.z, 0.0F);
-						DrawSegment(
-							base + MakeVector3(w0.x + w1.x, w0.y + w1.y,
-							                   w0.z + w1.z) * 0.5F,
-							MakeVector3(w1.x - w0.x, w1.y - w0.y,
-							           w1.z - w0.z));
-					}
-				} else {
-					// a bridge: both ends stay at their seats on the ball,
-					// and the arc between them deploys outward - a
-					// quadratic Bezier whose control rides the midway
-					// bearing, out to the arc own height over the skin at
-					// the pulse peak
-					const Vector3 dirB =
-						TentacleBearing(t.theta2, t.phi2);
-					Vector3 mid = dirA + dirB;
-					if (mid.GetSquaredLength() < 0.001F)
-						mid = dirA; // opposite seats: any midway serves
-					mid = mid.Normalize();
-					// the control small live sway, so a fully grown
-					// bridge still reads alive
-					Vector3 cSway = Vector3::Cross(
-						MakeVector3(0.0F, 0.0F, 1.0F), mid);
-					if (cSway.GetSquaredLength() < 0.001F)
-						cSway = MakeVector3(1.0F, 0.0F, 0.0F);
-					cSway = cSway.Normalize();
-					const float apex =
-						anchor + g * (kBossRadius + arcReach - anchor);
-					const Vector3 a0 = dirA * anchor;
-					const Vector3 a1 = dirB * anchor;
-					const Vector3 c =
-						mid * apex +
-						cSway * (std::sin(age * t.swayPace + t.sway) *
-						         arcReach * 0.15F);
-					const auto ArcPoint = [&](float s) {
-						const float w = 1.0F - s;
-						return a0 * (w * w) + c * (2.0F * s * w) +
-							     a1 * (s * s);
-					};
-					// the arc own length, sampled: the pulse changes it,
-					// and the segment count follows
-					float len = 0.0F;
-					Vector3 prev = ArcPoint(0.0F);
-					for (int k = 1; k <= 16; ++k) {
-						const Vector3 p = ArcPoint((float)k / 16.0F);
-						len += (p - prev).GetLength();
-						prev = p;
-					}
-					const int n = std::max(4, std::min(14,
-						  (int)(len / spacing + 0.5F)));
-					for (int i = 1; i <= n; ++i) {
-						const Vector3 p0 =
-							ArcPoint((float)(i - 1) / n);
-						const Vector3 p1 = ArcPoint((float)i / n);
-						const Vector4 w0 = orientation *
-							  MakeVector4(p0.x, p0.y, p0.z, 0.0F);
-						const Vector4 w1 = orientation *
-							  MakeVector4(p1.x, p1.y, p1.z, 0.0F);
-						DrawSegment(
-							base + MakeVector3(w0.x + w1.x, w0.y + w1.y,
-							                   w0.z + w1.z) * 0.5F,
-							MakeVector3(w1.x - w0.x, w1.y - w0.y,
-							           w1.z - w0.z));
-					}
+				// a drop-shaped loop: the pointed end stands at the
+				// ball's heart, the loop swells out along its bearing
+				// and comes back to its far end beyond the skin. The
+				// pulse scales the whole loop about the heart, so it
+				// grows out of the mass and sinks back into it, with
+				// nothing of it stretching
+				Vector3 e1 = Vector3::Cross(
+					MakeVector3(0.0F, 0.0F, 1.0F), dirA);
+				if (e1.GetSquaredLength() < 0.001F)
+					e1 = MakeVector3(1.0F, 0.0F, 0.0F);
+				e1 = e1.Normalize();
+				const Vector3 e2 =
+					Vector3::Cross(dirA, e1).Normalize();
+				// the loop own size, off the seed: the same set on
+				// every client, no two loops alike
+				const float reach = loopReach *
+					(0.8F + 0.4F * (t.sway * (1.0F / (float)kTwoPi)));
+				// the far end, kept beyond the skin so both ends of
+				// the loop read: one at the heart, one outside
+				const float endDist =
+					kBossRadius + (reach - kBossRadius) * 0.45F;
+				const float width = reach * 0.45F;
+				// the loop plane turns slowly about its bearing, each
+				// loop at its own pace, so a fully grown loop still
+				// reads alive
+				const float spin = t.sway + age * t.swayPace * 0.5F;
+				const Vector3 side =
+					e1 * std::cos(spin) + e2 * std::sin(spin);
+				const auto Point = [&](float s) {
+					const float bow =
+						std::sin(0.5F * (float)kTwoPi * s);
+					return (dirA * (endDist * s +
+					           (reach - 0.5F * endDist) * bow) +
+						side * (width * bow)) * g;
+				};
+				// the loop own length, sampled: the pulse changes it,
+				// and the segment count follows
+				float len = 0.0F;
+				Vector3 prev = Point(0.0F);
+				for (int k = 1; k <= 16; ++k) {
+					const Vector3 p = Point((float)k / 16.0F);
+					len += (p - prev).GetLength();
+					prev = p;
+				}
+				const int n = std::max(5, std::min(14,
+					  (int)(len / spacing + 0.5F)));
+				for (int i = 0; i < n; ++i) {
+					const float s0 = (float)i / n;
+					const float s1 = (float)(i + 1) / n;
+					const Vector3 p0 = Point(s0);
+					const Vector3 p1 = Point(s1);
+					const Vector4 w0 = orientation *
+						  MakeVector4(p0.x, p0.y, p0.z, 0.0F);
+					const Vector4 w1 = orientation *
+						  MakeVector4(p1.x, p1.y, p1.z, 0.0F);
+					// the taper: pointed at the heart, full girth at
+					// the swell
+					DrawSegment(
+						base + MakeVector3(w0.x + w1.x, w0.y + w1.y,
+						                   w0.z + w1.z) * 0.5F,
+						MakeVector3(w1.x - w0.x, w1.y - w0.y,
+						           w1.z - w0.z),
+						0.55F + 0.45F * (s0 + s1) * 0.5F);
 				}
 			}
 		}
@@ -1215,9 +1171,8 @@ namespace spades {
 				r->RenderModel(*model, param);
 			}
 
-			// the tentacles: strands the ball grows off its skin
-			// and arcs it bridges between two of its seats, drawn
-			// after the mass so they read in front of it
+			// the tentacles: drop loops the ball grows out of its
+			// heart, drawn after the mass so they read in front of it
 			RenderTentacles();
 		}
 	} // namespace client
