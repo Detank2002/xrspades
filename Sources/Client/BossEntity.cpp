@@ -1021,8 +1021,8 @@ namespace spades {
 			// the colour the tentacles wear this frame, read by
 			// DrawSegment below: the kv6's neutral voxels - colour
 			// (0,0,0) - take it. A toxic green at rest, and in the
-			// fury a fast flash between red and orange, set per
-			// tentacle in the loop
+			// fury the Boomer head blink, set per tentacle in the
+			// loop
 			Vector3 tentColor = MakeVector3(0.10F, 0.85F, 0.25F);
 
 			// one segment drawn frame: standing at its place, its
@@ -1068,12 +1068,20 @@ namespace spades {
 					continue; // pulled all the way in
 
 				// the colour this pulse wears: green at rest, and in
-				// the fury a red-orange flash about seven times a
-				// second, the tentacle's own sway offset in it
+				// the fury the blink of a Boomer's head on its wick -
+				// the shade flips between a red and its dim mate on
+				// a beat four a second, each tentacle its own offset
+				// in the beat. The shades are the boomer's own
+				// (Training/Server.cpp: kBoomRed, kBoomRedDim)
 				if (fury) {
-					const float f = 0.5F + 0.5F * std::sin(
-						age * 44.0F + t.sway * 3.0F);
-					tentColor = MakeVector3(1.0F, 0.15F + 0.40F * f, 0.05F);
+					float phase = std::fmod(
+						age * 4.0F +
+							t.sway * (1.0F / (float)kTwoPi), 1.0F);
+					if (phase < 0.0F)
+						phase += 1.0F;
+					tentColor = phase < 0.5F
+						? MakeVector3(1.0F, 0.125F, 0.125F) // 0xFF2020
+						: MakeVector3(0.561F, 0.063F, 0.063F); // 0x8F1010
 				} else {
 					tentColor = MakeVector3(0.10F, 0.85F, 0.25F);
 				}
