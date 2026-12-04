@@ -805,6 +805,16 @@ struct EconomyTuning {
     int refund = 70;         // percent back at the word that takes down
 };
 
+// The three stands of the fight. Normal is the tuning as written;
+// Easy leans the fight to the defender, Hard thins both its legs -
+// the guns' bite and the wave's pay. The multipliers are the whole
+// of it: tune in play, then freeze the winners.
+enum class Difficulty { Normal, Easy, Hard };
+constexpr float kEasyTurretDamage = 1.4F;  // Easy: the guns bite 40% harder
+constexpr float kEasyWavePay = 2.0F;       // Easy: the wave pays double
+constexpr float kHardTurretDamage = 0.8F;  // Hard: the guns bite 20% softer
+constexpr float kHardWavePay = 0.5F;       // Hard: the wave pays half
+
 // The brutes of the horde, six specials, each its own face and its
 // own toll. A special with a chance set rolls its percentile once a
 // wave for a place - the chance itself climbing a notch a wave -
@@ -1594,6 +1604,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     std::vector<Turret> turrets;
     TurretTuning turret_cfg;
     EconomyTuning economy;
+    Difficulty difficulty = Difficulty::Normal;  // the fight's own stand
     // The six brutes, as the table above reads them; the waves draw the
     // specials of a common wave from it. The boomer owns no place in
     // that plan - it walks only the rounds the tuning gives it whole.
@@ -1904,13 +1915,53 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         send(p, bw);
     }
 
+    // A defender's rise: a random column in a ring around the core,
+    // rerolled every respawn, kept 30 blocks off every standing
+    // zombie where the map allows. The ring widens until a clean
+    // column is found; a map pressed on every side stands the last
+    // roll anyway.
+    Vec3 defender_spawn() {
+        constexpr float kSpawnKeep = 30.0F;  // blocks off a standing zombie
+        constexpr float kSpawnRing = 50.0F;  // blocks out from the core
+        constexpr int kSpawnRolls = 16;  // rolls a ring, then it widens
+        for (float radius = kSpawnRing; radius < 600.0F;
+             radius += 25.0F) {
+            const int reach = static_cast<int>(radius);
+            const int x1 = std::max(0, horde_cfg.core_x - reach);
+            const int y1 = std::max(0, horde_cfg.core_y - reach);
+            const int x2 = std::min(static_cast<int>(SolidMap::SIZE_X) - 1,
+                                    horde_cfg.core_x + reach);
+            const int y2 = std::min(static_cast<int>(SolidMap::SIZE_Y) - 1,
+                                    horde_cfg.core_y + reach);
+            for (int roll = 0; roll < kSpawnRolls; ++roll) {
+                const Vec3 at = random_location(x1, y1, x2, y2);
+                bool clean = true;
+                for (auto& z : players) {
+                    if (!z || !z->alive || !z->zombie) continue;
+                    const float dx = z->body.pos.x - at.x;
+                    const float dy = z->body.pos.y - at.y;
+                    if (dx * dx + dy * dy < kSpawnKeep * kSpawnKeep) {
+                        clean = false;
+                        break;
+                    }
+                }
+                if (clean) return at;
+            }
+        }
+        // the whole map pressed: the core's own ground stands in
+        return random_location(horde_cfg.core_x - 2, horde_cfg.core_y - 2,
+                               horde_cfg.core_x + 3, horde_cfg.core_y + 3);
+    }
+
     // A target on its lane of the range, a person at the start.
     Vec3 spawn_location(Player& p) {
         if (p.zombie && p.has_spawn_at) return p.spawn_at;
         if (p.aim_bot && p.has_spawn_at) return p.spawn_at;
-        if (tower_defense_mode())
+        if (tower_defense_mode()) {
+            if (!p.zombie) return defender_spawn();
             return random_location(horde_cfg.core_x - 2, horde_cfg.core_y - 2,
                                    horde_cfg.core_x + 3, horde_cfg.core_y + 3);
+        }
         if (aim_mode() && !p.aim_bot)
             return Vec3{static_cast<float>(training::kAimSpawnX), static_cast<float>(training::kAimSpawnY),
                         static_cast<float>(map.get_z(training::kAimSpawnX, training::kAimSpawnY))};
@@ -2617,6 +2668,38 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         foul_score();
     }
 
+    // The fight's own stand: /difficulty easy|normal|hard, the word
+    // said to the whole world. Normal is the tuning as written; the
+    // other two wear it by the multipliers above. A cheat word all
+    // the same: the run's score stands down for it.
+    void difficulty_command(Player& p, const std::string& text) {
+        std::string word = text.substr(11);
+        for (char& ch : word)
+            if (ch >= 'A' && ch <= 'Z')
+                ch = static_cast<char>(ch - 'A' + 'a');
+        while (!word.empty() && word.front() == ' ') word.erase(0, 1);
+        while (!word.empty() && word.back() == ' ') word.pop_back();
+        const char* said = "The stand reads nothing: /difficulty easy, "
+                           "/difficulty normal, /difficulty hard";
+        if (word == "easy") {
+            difficulty = Difficulty::Easy;
+            said = "Difficulty: easy - the guns bite 40% harder, "
+                   "the wave pays double.";
+        } else if (word == "normal") {
+            difficulty = Difficulty::Normal;
+            said = "Difficulty: normal - the fight as it always stood.";
+        } else if (word == "hard") {
+            difficulty = Difficulty::Hard;
+            said = "Difficulty: hard - the guns bite 20% softer, "
+                   "the wave pays half.";
+        } else {
+            system_chat(said, p.id);
+            return;
+        }
+        system_chat(said);
+        foul_score();
+    }
+
     // towerdefense.toml beside the server, seen again at every start of
     // a tower defense world: sections under [brackets], `key = value`
     // lines, values a number or a list of numbers in brackets, comments
@@ -3081,6 +3164,29 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         if (q < 0) q = 0;
         if (q > 127) q = 127;
         return static_cast<uint8_t>(q);
+    }
+
+    // The difficulty's own two levers, read where the guns bite and
+    // the wave pays: the tuning as written, worn to the stand.
+    float difficulty_turret_scale() const {
+        switch (difficulty) {
+            case Difficulty::Easy: return kEasyTurretDamage;
+            case Difficulty::Hard: return kHardTurretDamage;
+            default: return 1.0F;
+        }
+    }
+    float difficulty_wave_pay() const {
+        switch (difficulty) {
+            case Difficulty::Easy: return kEasyWavePay;
+            case Difficulty::Hard: return kHardWavePay;
+            default: return 1.0F;
+        }
+    }
+    // One shot's hurt, the table's own number worn to the stand.
+    int turret_shot_damage(const Turret& t) const {
+        const float base = static_cast<float>(
+            turret_cfg.damage[static_cast<size_t>(t.level) - 1]);
+        return static_cast<int>(base * difficulty_turret_scale() + 0.5F);
     }
 
     // The whole set, as the wire sends it.
@@ -3814,8 +3920,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                         if (op && op->named && !op->zombie && op->playing()) credit = op;
                     }
                     const Vec3 muzzle = turret_muzzle(t);
-                    set_hp(*q, q->hp -
-                                   turret_cfg.damage[static_cast<size_t>(t.level) - 1],
+                    set_hp(*q, q->hp - turret_shot_damage(t),
                            credit, kWeaponKill, &muzzle);
                     ByteWriter bw;
                     proto::write_turret_shot(bw, t.id);
@@ -3879,9 +3984,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                     t.next_fire =
                         world_time + turret_cfg.interval[
                             static_cast<size_t>(t.level) - 1];
-                    bosses.hurt(b.id,
-                                turret_cfg.damage[
-                                    static_cast<size_t>(t.level) - 1],
+                    bosses.hurt(b.id, turret_shot_damage(t),
                                 world_time, &muzzle,
                                 boss::kTurretTargetBase +
                                     static_cast<int>(t.id));
@@ -6977,11 +7080,18 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 ++down;
             }
         horde->clear_wave(world_time);
+        // The balls sweep out with the wave: the boss's own beat sends
+        // the wire its empty word the moment after.
+        const int balls_down = static_cast<int>(bosses.bosses.size());
+        bosses.clear();
         if (tower_defense_mode() && !cfg.map_file.empty()) build_core_column();
         char text[96];
         std::snprintf(text, sizeof text, "%d down; the core mends to %d",
                       down, horde->core_hp());
         system_chat(text);
+        if (balls_down > 0)
+            system_chat(balls_down > 1 ? "The balls sweep out with the wave."
+                                       : "The ball sweeps out with the wave.");
         if (defeated)
             system_chat("The defeat is called off; the next wave is coming.");
     }
@@ -7158,6 +7268,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                         // balls' alone.
                         const int balls = ball_wave_count(horde->wave());
                         if (balls > 0) {
+                            // no special the last wave still owed walks
+                            // the tranche: the balls stand alone
+                            special_due.clear();
                             const int pool = horde->spawn_pool();
                             for (int k = 0; k < balls; ++k) {
                                 int ax = -1, ay = -1;
@@ -7219,7 +7332,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                     system_chat(text);
                     // The pay of the wave: a bonus that climbs with it,
                     // every hand still in the world the richer for it.
-                    const int bonus = economy.wave_bonus + horde->wave();
+                    const int bonus = static_cast<int>(
+                        static_cast<float>(economy.wave_bonus +
+                                          horde->wave()) *
+                            difficulty_wave_pay() +
+                        0.5F);
                     for (auto& o : players) {
                         if (!o || o->zombie || o->aim_bot || !o->playing())
                             continue;
@@ -8739,7 +8856,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             {"/clearwave", "Clear wave",
              "Deactivates score tracking for this run", false},
             {"/dosh 100", "Dosh 100",
-             "Deactivates score tracking for this run", false}}},
+             "Deactivates score tracking for this run", false},
+            {"/difficulty easy", "Difficulty",
+             "easy stand of the fight", false}}},
           {kPieBlock,
            "Point",
            {{"/pingmark %h Enemy Here!", "Enemy Here!", "", false},
@@ -8958,6 +9077,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             } else if (tower_defense_mode() &&
                        text.rfind("/dosh", 0) == 0) {
                 dosh_command(p, text);
+            } else if (tower_defense_mode() &&
+                       text.rfind("/difficulty", 0) == 0) {
+                difficulty_command(p, text);
             }
             else if ((text == "/money" || text == "/credits") &&
                      tower_defense_mode())
@@ -8985,7 +9107,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 map_advance_command(p);
             } else if (tower_defense_mode())
                 system_chat("Commands here: /clearwave, /dosh, /kill, "
-                            "/boss, /turret, /core, /money, /va, /brute, /buy",
+                            "/boss, /turret, /core, /money, /va, /brute, "
+                            "/buy, /difficulty",
                             p.id);
             else system_chat(aim_mode() ? "Commands here: /restart, /kill"
                                         : "Commands here: /kill", p.id);
