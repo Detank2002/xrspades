@@ -161,6 +161,16 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
         b.fury_due = false;  // request consumed
     };
 
+    // The bite on a turret target: the dig stroke that eats the gun's
+    // own column, both blocks of it. The host's own upkeep takes the
+    // gun down the tick the column stops standing.
+    auto dig_at_target = [&](const Target& at) {
+        const int col = static_cast<int>(std::floor(at.pos.x));
+        const int row = static_cast<int>(std::floor(at.pos.y));
+        const int top = static_cast<int>(std::floor(at.pos.z));
+        host.boss_dig(col, row, top, top - 1);
+    };
+
     for (Boss& b : bosses) {
         if (!b.alive) continue;
         // --- target selection: the heat first, then the nearest ---
@@ -254,13 +264,7 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 if (turret_at && hunt_d <= kTurretDigReach && dz <= 6.0F) {
                     if (now >= b.next_crush) {
                         b.next_crush = now + kCrushEvery;
-                        const int col =
-                            static_cast<int>(std::floor(at->pos.x));
-                        const int row =
-                            static_cast<int>(std::floor(at->pos.y));
-                        const int top =
-                            static_cast<int>(std::floor(at->pos.z));
-                        host.boss_dig(col, row, top, top - 1);
+                        dig_at_target(*at);
                     }
                 } else if (!turret_at && hunt_d <= kCrushCover &&
                            dz <= 5.0F) {
@@ -328,8 +332,17 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                                        at->pos);
                     }
                     const float dz = std::fabs(at->pos.z - b.pos.z);
-                    if (hunt_d <= kCrushRange && dz <= 5.0F &&
-                        now >= b.next_crush) {
+                    if (turret_at && hunt_d <= kTurretDigReach &&
+                        dz <= 6.0F) {
+                        // the fury's bite on the builder's works: the
+                        // dig stroke eats the gun's column, at the
+                        // crush's own beat, and the fury runs on
+                        if (now >= b.next_crush) {
+                            b.next_crush = now + kCrushEvery;
+                            dig_at_target(*at);
+                        }
+                    } else if (hunt_d <= kCrushRange && dz <= 5.0F &&
+                               now >= b.next_crush) {
                         b.next_crush = now + kCrushEvery;
                         // the crush connected: the fury ends and the
                         // crush run takes over
