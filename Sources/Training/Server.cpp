@@ -8027,7 +8027,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 // Offered: kick reasons, Teamplay, the lights (flashlights and
                 // the time of day), message types, the outfits and the smoke -
                 // the smoke at its third version, whose paths draw a way in
-                // whole and whose sentry guns are said over their own blocks,
+                // whole and whose sentry guns are sent over their own blocks,
                 // so a client that knows them is sent neither vapour it does
                 // not need nor a pillar without its works. A horde world adds
                 // the pie menu on top: the wheel the middle button opens is
@@ -8089,7 +8089,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 p.ext_flashlight = fl;
                 const bool po = m.offers(proto::Extension::PlayerOutfit);
                 if (po && !p.ext_outfit) {
-                    // Team 1 wears the walking dead in the tower defense
+                    // Team 1 wears the zombies in the tower defense
                     // alone: outfit 64, which its holders draw from
                     // Models/Player/Custom as the grunts. An outfit shows at
                     // its player's next spawn, and every wave the horde
@@ -8098,7 +8098,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                     if (tower_defense_mode()) {
                         ByteWriter outfits_bytes;
                         proto::write_team_outfit(outfits_bytes, 1, proto::kOutfitZombie);
-                        // The specials already standing are said again, so a
+                        // The specials already standing are sent again, so a
                         // latecomer sees the true faces of the wave in progress.
                         for (auto& z : players) {
                             if (!z || !z->zombie ||
@@ -8137,7 +8137,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                     if (p.loading) p.saved.push_back(guns.data);
                     else send(p, guns);
                 }
-                // The boss ball rides the same extension whatever its
+                // The boss ball uses the same extension whatever its
                 // version: a client that claimed the smoke at all is owed
                 // the whole of it for the claim - held for it if it is
                 // still loading - pieces and all, and the same
@@ -8342,8 +8342,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             log("%s joined", p.name.c_str());
         }
         set_weapon(p, weapon > 2 ? 0 : weapon);
-        // The dead are announced to a newcomer as fallen, or it draws them
-        // standing about.
+        // Dead zombies are announced to a newcomer as fallen, or the
+        // client draws them standing about.
         for (auto& o : players) {
             if (!o || o.get() == &p || !o->named || o->alive || o->spectator()) continue;
             ByteWriter bw;
@@ -8430,8 +8430,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // may take: the same spheres the guns' rays read, so a
         // grenade bounces off the ball and a rocket bursts on its
         // skin. The list is the balls' standing at the release - the
-        // word the whole flight is booked by, for better or worse the
-        // same bet the map itself is (it may change under a three
+        // word the whole flight is booked by, the same bet the
+        // map itself takes (it may change under a three
         // second fuse too).
         std::vector<nade::Ball> balls;
         for (const boss::Boss& b : bosses.bosses)
@@ -8507,7 +8507,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         };
         if (value == kBuildBlock) {
             // The marker's ground is off the builders: the refusal
-            // spends no block, the same word the seal veto speaks.
+            // spends no block, the same word the seal veto uses.
             if (core_zone_cell(x, y, z)) {
                 system_chat("The core's ground takes no brick.", p.id);
                 return;
@@ -8583,7 +8583,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             if (map.solid(c.x, c.y, c.z)) continue;
             // The marker's ground is off the builders here too: a
             // line that crosses it is refused whole, the same word
-            // the seal veto speaks for a line.
+            // the seal veto uses for a line.
             if (core_zone_cell(c.x, c.y, c.z)) {
                 system_chat("The core's ground takes no brick.", p.id);
                 return;
@@ -8616,11 +8616,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // The middle button opens a wheel of rings, and a menu a server sends
     // replaces the client built-in rings entirely, ring for ring - so the
     // Tower Defense ring is served first, the page the wheel opens on every
-    // time it is opened, and behind it the built-in rings are said again, their
+    // time it is opened, and behind it the built-in rings are sent again, their
     // words and their marks, that nothing the wheel always offered is lost
     // to the server word. A ring is six slices whatever fills them: the
     // empty ones draw nothing and cannot be chosen. A slice is a chat line
-    // the client speaks as the player picks it, on team chat or the whole
+    // the client sends as the player picks it, on team chat or the whole
     // server by its flag: the turret words and the wave word land in the
     // command own hands, the mark words carry the aimed place as their
     // first numbers, and the rest are chat as they always were. The context
@@ -8651,9 +8651,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // dead and spectating with the rest, for the wave word is owed
     // wherever a defender stands. The built-in rings behind it keep the
     // order the client ships them: the pointing ring that marks the
-    // aimed place with a ping the server takes, the words said to
-    // no-one in particular, the warnings and the asking said to the
-    // player under the crosshair alone, the taunt said to the whole
+    // aimed place with a ping the server takes, the words sent to
+    // no-one in particular, the warnings and the asking sent to the
+    // player under the crosshair alone, the taunt sent to the whole
     // server, and the pointing ring again wherever a player is the
     // ground aimed at.
     static const std::vector<PieRingDef>& pie_rings() {
@@ -8781,7 +8781,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         if (!p.alive || !p.playing()) return;
         if (world_time - p.last_ping < kPingInterval) return;
         std::vector<double> ns;
-        // The word is kept as it was said, case and all: the numbers parse
+        // The word is kept as it was sent, case and all: the numbers parse
         // the same whatever their case, and the words of the reason are
         // the words the wheel drew.
         const std::string cut = trimmed(text.substr(9));
@@ -8829,8 +8829,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         }
     }
 
-    // The word said to the one player alone: "/pm #N words", the aimed
-    // player the client names for the %p of its own. The words are spoken
+    // The word sent to the one player alone: "/pm #N words", the aimed
+    // player the client names for the %p of its own. The words are sent
     // as the sender team read, to the named player only - the same line
     // the team reads, word for word, minus everybody else.
     void pm_command(Player& p, const std::string& text) {
@@ -8953,7 +8953,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         proto::FlashlightMsg m;
         if (!p.ext_flashlight || !proto::read_flashlight(br, m)) return;
         if (m.sub != proto::FlashlightSub::Light) return;   // the rest are ours to send
-        // The dead and the spectators carry no lamp; Kill Action puts one out.
+        // Dead players and spectators carry no lamp; Kill Action puts one out.
         if (!p.alive || p.spectator()) return;
         if (p.lamp == m.on) return;
         p.lamp = m.on;
@@ -9140,7 +9140,7 @@ bool Server::start(std::string& err) {
         // again at every start of a tower defense world.
         s.load_turrets_tuning();
         // The store's words for its prices, from the same file the pak
-        // ships: what the shelf says is what the purse pays.
+        // ships: what the shelf lists is what the purse pays.
         s.load_store_items_txt();
         s.build_core_column();
         s.map.to_solid_map(s.phys_map);
