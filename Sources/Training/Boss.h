@@ -12,14 +12,16 @@
 // ticks it, and ports the client side with it (see docs/boss-module.md).
 //
 // Movement model: the boss is a centre and a radius. Its bottom rests on
-// the top face of the column under it, like a walker's feet. While
-// walking in it asks the host's Nav field for the next step, so it
-// follows the same road the horde walks, around walls and over stairs.
-// A player within kChaseRange switches it to a straight chase bearing.
+// the top face of the column under it, like a walker's feet. The hunt
+// rides the target the aggro ledger names, whatever the distance: a
+// straight bearing, no range limit. With no target standing it asks
+// the host's Nav field for the next step, so it follows the same road
+// the horde walks, around walls and over stairs.
 // It climbs steps up to kMaxClimb in one roll and refuses taller faces;
 // it falls off any ledge (bosses take no fall damage).
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -50,11 +52,23 @@ constexpr float kChaseSpeed = 4.6F;  // blocks/s while hunting (the band it hold
 constexpr float kMeleeSpeed = 9.36F; // blocks/s: 0.9x a player's sprint
                                      // (sprint = 1.3 x 0.325 vel units x32,
                                      // minus a tenth)
-constexpr float kChaseRange = 80.0F; // blocks: closer than this, it hunts
 constexpr int kDefaultHp = 8000;    // default HP for /boss and wave spawns
 constexpr float kGravity = 25.0F;   // blocks/s^2, z down as everywhere here
 constexpr float kMaxClimb = 1.6F;   // max step height climbed in one roll
 constexpr double kPathAskEvery = 0.25; // s between pathfinding queries
+
+// --- Aggro: the hunt's own ledger ---
+// Damage fills a target's counter, rest drains it. The fullest counter
+// holds the hunt, whatever the distance; when it drains, the next
+// fullest takes over. No heat at all: the nearest player stands in.
+// Tune in play, then freeze the winners.
+constexpr float kAggroPerHp = 1.0F;  // heat a point of damage adds
+constexpr float kAggroDecay = 15.0F; // heat drained per second of rest
+// A turret on the ledger is named by this base plus its own wire id: the
+// ball hunts it like a player, save the bite, which is the dig stroke
+// that eats the column it stands on.
+constexpr int kTurretTargetBase = 1000;
+constexpr float kTurretDigReach = 5.5F; // blocks centre-to-column of the dig
 
 // --- Phase constants ---
 // Melee: a straight crush run. It ends three ways - the target enters
@@ -177,6 +191,15 @@ class Nav {
 public:
     virtual ~Nav() = default;
     virtual bool next_step(int x, int y, int z, int& tx, int& ty, int& tz) = 0;
+};
+
+// One huntable body the host names each tick: a player slot
+// (id 0..31) or a turret (kTurretTargetBase + the gun's wire id). The
+// ball keeps its heat per id, so the same body keeps its ledger across
+// ticks.
+struct Target {
+    int id = -1;
+    Vec3 pos{};
 };
 
 // --- Wire structs packed by the write_* functions below --------------
@@ -311,6 +334,8 @@ struct Boss {
                                  // bit a share, never re-armed by the heal
     std::deque<std::pair<double, int>> hurt_log;  // damage entries in the
                                                   // burst window, with times
+    std::map<int, float> aggro;  // the hunt's ledger: heat per target id,
+                                 // filled by damage, drained by rest
 };
 
 class BossWorld {
@@ -331,13 +356,15 @@ public:
     // One step of every ball: the phase logic - walking in, the crush
     // run, the ranged stand-off, the fury, the flee - then the wall
     // blocking, the ground keeping and the roll itself.
-    // `people` are the positions of the living players the host counts
-    // huntable; the ball picks its own nearest. The nav is handed in
+    // `people` are the living bodies the host counts huntable, named by
+    // id: the players, and the turrets the ball has heat on. The hunt
+    // rides the hottest ledger entry, whatever the distance; no heat,
+    // and the nearest player holds it. The nav is handed in
     // mutably: its next_step reads (and so in this codebase is) a living
     // field, not a const one. The host speaks the wire: bolts, crushes,
     // strokes and smoke tells are asked of it.
     void tick(Nav& nav, const SolidMap& map,
-              const std::vector<Vec3>& people, Host& host, double now,
+              const std::vector<Target>& people, Host& host, double now,
               double dt);
 
     // Apply damage: hp down, the melee ledger up, and a boss paid out
@@ -345,11 +372,27 @@ public:
     // beats; `now` is the burst window's clock. `from`, when the host
     // names it, is where the damage landed - the direction the shot
     // came from - and the boss is thrown back along it, by the knockback
-    // numbers (kKnock*): the more damage, the farther back.
-    void hurt(int id, int amount, double now, const Vec3* from = nullptr);
+    // numbers (kKnock*): the more damage, the farther back. `attacker`,
+    // when the host names one, is the heat's owner: the damage fills
+    // its ledger entry, and the hunt reads it.
+    void hurt(int id, int amount, double now, const Vec3* from = nullptr,
+              int attacker = -1);
 
     // The complete wire state, balls and pieces and all.
     std::vector<BossState> wire_state() const;
+
+    // Whether any standing ball holds heat on the named target. The
+    // host asks it for the turret list: only a turret the ball has
+    // heat on hunts like a player.
+    bool aggro_on(int target_id) const {
+        for (const Boss& b : bosses)
+            if (b.alive) {
+                const auto it = b.aggro.find(target_id);
+                if (it != b.aggro.end() && it->second > 0.0F)
+                    return true;
+            }
+        return false;
+    }
 
     std::vector<Boss> bosses;
 };
