@@ -1048,7 +1048,8 @@ namespace spades {
 					Matrix4::Translate(-tCentre);
 				if ((float)cg_bossXray) {
 					param.xray = true;
-					param.xrayColor = tentColor;
+					param.xrayColor =
+						MakeVector3(0.0F, 0.0F, 0.0F);
 				}
 				r->RenderModel(*tentacleModel, param);
 			};
@@ -1107,10 +1108,10 @@ namespace spades {
 				// every client, no two loops alike
 				const float reach = loopReach *
 					(0.8F + 0.4F * (t.sway * (1.0F / (float)kTwoPi)));
-				// the far end, kept beyond the skin so both ends of
-				// the loop read: one at the heart, one outside
-				const float endDist =
-					kBossRadius + (reach - kBossRadius) * 0.45F;
+				// the far end, kept back near the heart so the loop
+				// closes: the drop comes home, its far end inside
+				// the mass, no loose end out in the air
+				const float endDist = reach * 0.3F;
 				const float width = reach * 0.45F;
 				// the loop plane turns slowly about its bearing, each
 				// loop at its own pace, so a fully grown loop still
@@ -1159,14 +1160,18 @@ namespace spades {
 
 			// the straight tentacles: one per limb piece the wire
 			// sent, along the limb's own bearing, the way the limb
-			// itself points - one end at the heart, the free end as
-			// far out as the limb's own reach. The pulse reveals the
-			// strand from the heart, so it reaches out and pulls
-			// back in whole
+			// itself points - from the heart to as far out as the
+			// limb's own reach. Only the part past the skin draws:
+			// the strand reaches out of the limb and pulls back
+			// into it until nothing of it is left
+			int limbCount = 0;
 			for (std::size_t pi = 0; pi < pieces.size(); ++pi) {
 				const ServerBossPiece &p = pieces[pi];
 				if (!p.alive || p.part < 2 || p.part > 5)
 					continue; // the limbs alone: arms and legs
+				// one strand per fourth limb: a bristle, not a brush
+				if ((limbCount++ & 3) != 0)
+					continue;
 				// the strand's own pulse, off the wire id and its
 				// place in the wire's list: the same numbers on
 				// every client
@@ -1202,6 +1207,12 @@ namespace spades {
 					const float s1 = (float)(i + 1) / n;
 					if ((s0 + s1) * 0.5F > g)
 						break; // past the grown share
+					// only the part past the skin draws: the rest sits
+					// inside the mass, so the strand reads as the
+					// limb's own tail, reaching out of it and pulling
+					// back in until nothing of it is left
+					if ((s0 + s1) * 0.5F * strandLen < kBossRadius)
+						continue;
 					const Vector3 p0 = dirA * (strandLen * s0);
 					const Vector3 p1 = dirA * (strandLen * s1);
 					const Vector4 w0 = orientation *
