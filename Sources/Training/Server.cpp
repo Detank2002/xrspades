@@ -76,16 +76,16 @@ constexpr double kPingInterval = 1.0;
 constexpr float kTargetRespawn = 2.0f;
 // On the course a person is always blue; the targets are green.
 constexpr int kPeople = 0, kTargets = 1;
-// A zombie fresh out of the pile walks through its own for this long,
-// until the wave has settled into single file. Two is enough: they are
-// born a cell apart in the clearing, and the longer window only ever
-// bought the pile its twenty seconds of standing still.
+// A zombie fresh out of the pile walks through its own pack for this
+// long, until the wave has settled into single file. Two is enough:
+// they spawn a cell apart in the clearing, and the longer window only
+// ever gave the pile its twenty seconds of standing still.
 constexpr double kZombieSettle = 2.0;
-// The dead's own answer to the walk's two-block step - a crossing the
-// field prices as one jump, though the hop it gives on its own rises a
-// block and a half and dies pressed against the face it meant to clear.
+// The zombie answer to the walk's two-block step - a crossing the
+// field prices as one jump, though the hop it gives on its own rises
+// a block and a half and stops pressed against the face it clears.
 // A stuck walker flings itself high enough to stand on what it could
-// not climb: the vault the reading promised it, paid for in one lunge.
+// not climb: the vault the reading promised, paid for in one lunge.
 constexpr float kDeadPounce = -0.45f;
 constexpr double kPounceWindup = 1.0;    // this long stuck before the first fling
 constexpr double kPounceAgain = 1.2;     // and this long between two of them
@@ -194,18 +194,19 @@ constexpr double kStuckHeadDisband = 6.0;
 constexpr double kStuckTeleport = 15.0;
 constexpr double kTeleportAgain = 20.0;
 constexpr int kTeleportAhead = 12;
-// The beat the probe speaks on: a walker the map asked to hear about
-// says its piece on this clock and no sooner, that the log the doctor
-// reads stays a line, not a scream.
+// The beat the probe reports on: a walker the map asked to hear
+// about is logged on this clock and no sooner, so the log stays one
+// line per walker, not a stream.
 constexpr double kProbeAgain = 2.0;
-// The beat the way in's vapour is laid afresh on: the reading re-read,
-// the beds re-said, an obstacle answered within the beat - the trail
-// follows the ground, and the ground is moved on while the walk is on.
+// The beat the way in's vapour is laid afresh on: the reading is
+// recomputed, the beds resent, an obstacle answered within the beat -
+// the trail follows the ground, and the ground is moved while the
+// walk is on.
 constexpr double kRouteBlink = 0.8;
-// The beat every path is said again whole, changed or not: the lines are
-// a few bytes the dozen, so saying them all over costs nothing next to a
-// client that finished loading mid-wave and otherwise stared at a map
-// its ways in were drawn on somewhere else.
+// The beat every path is sent again whole, changed or not: the lines
+// are a few bytes the dozen, so sending them all again costs nothing
+// next to a client that finished loading mid-wave and would otherwise
+// stare at a map whose ways in were drawn somewhere else.
 constexpr double kTrailResend = 5.0;
 // A colour a spawn point: one fixed colour held solid along its whole
 // way in - the trail of it and its ping alike - so a wave of many
@@ -232,11 +233,11 @@ constexpr uint8_t kTurretBlockId = 255;
 // wear.
 constexpr uint32_t kAcidColour = 0x7F000000u | 0x5AFF3Cu;   // acid green
 constexpr uint8_t kAcidBlockId = 254;
-// The pool is a peril while it holds: the paint burns at whoever stands
+// The pool hurts while it holds: the paint damages whoever stands
 // their ground inside it, a share of a grenade hurt a beat, until the
 // melt takes the blocks out from under them - and the cells come down
-// one a crumble apart once the melt clock runs out, the ground saying
-// so a cell at a time rather than one lone collapse of the paint.
+// one a crumble apart once the melt clock runs out, so the ground
+// clears cell by cell rather than in one collapse of the paint.
 constexpr float kAcidBeat = 0.5f;
 constexpr float kAcidCrumble = 0.12f;
 // The acid's own beds of vapour, ids held off the top of the bed
@@ -277,29 +278,28 @@ constexpr float kBreakerCharge = 24.0f;
 // The span a shadow keeps: a healer with nobody to follow takes its
 // place behind the walker nearest it inside this many blocks.
 constexpr float kHealJoin = 24.0f;
-// The stand of the Spitter: the acid works from its own ground, and the
-// walker keeps this stand off the hunted, in and out of the field,
-// while the slow arc does the closing - a ride the hunted watches come
-// and steps aside from.
+// The stand of the Spitter: the acid works from its own ground, and
+// the walker keeps this stand off the hunted, in and out of the
+// field, while the slow arc does the closing - a flight the hunted
+// watches come and steps aside from.
 constexpr float kSpitHold = 30.0f;
-// How much afoot a landing reads as a breath shut out: the arc went at
-// its person and never arrived, so a wall stood on the way, and the
-// stand is worth nothing until the walker has moved to a line the
-// acid can ride again.
+// How much afoot a landing reads as a breath shut out: the arc went
+// at its person and never arrived, so a wall stood on the way, and
+// the stand is worth nothing until the walker has moved to a line
+// the acid can fly again.
 constexpr float kSpitOffShut = 3.0f;
-// The bounds of the ride itself, in flight seconds: nothing asked
+// The bounds of the flight itself, in flight seconds: nothing asked
 // quicker than a hop off the lip, and none longer than the ceiling
 // of fuse a client flies - a bolt crosses three seconds of sky and
-// no more, so a ride asked longer never comes, and the pace of the
-// ride is what the tuning slows.
+// no more, so a flight asked longer never comes, and the pace of the
+// flight is what the tuning slows.
 constexpr float kSpitMinFlight = 0.6f;
 constexpr float kSpitMaxFlight = nade::kMaxFuse;
-// The blink between hurts, the body's own moment: a person the war
-// just bit holds it, and no word the war says in that moment reaches
-// them - the second bite waits its own beat, and a heal rides
-// through untouched the way it always did. The horde and the range's
-// own walkers hold no such moment: only a person standing in the
-// war does.
+// The blink between hurts, the body's own moment: a person just hit
+// holds it, and no damage in that moment reaches them - the second
+// hit waits its own beat, and a heal passes through untouched as it
+// always did. The horde and the range's own walkers hold no such
+// moment: only a person standing in combat does.
 constexpr double kInvulnTime = 0.75;
 // The core's own mender, the ground it works at: a person standing
 // in the core's reach holds a hand on it, and the hand gives the
@@ -566,8 +566,8 @@ struct Player {
     int tool = kToolWeapon;
     uint32_t color = 0x707070;   // 0xRRGGBB
     int kills = 0;
-    // The coin of the horde, the Zedcred: what a kill of the walking dead
-    // pays, what a sentry or its raising costs, kept plain on the player.
+    // The coin of the horde, the Zedcred: what a zombie kill pays, what a
+    // sentry or its raising costs, kept plain on the player.
     int zc = 0;                  // Zedcreds in hand
     bool zc_staked = false;      // the purse opened once, at the first rise
     // The store's own account: which gun a player has bought open, the
@@ -579,15 +579,15 @@ struct Player {
     bool weapon_open[3] = {true, false, false};  // the rifle is always yours
     int max_hp_bonus = 0;          // Tough skin's standing
     int speed_bonus_pct = 0;       // Light feet's standing
-    // One of the walking dead worth more than a grunt wears its own outfit
-    // and pays its own bounty; a grunt wears 64 and pays the rate.
+    // A zombie worth more than a grunt wears its own outfit and pays its
+    // own bounty; a grunt wears 64 and pays the rate.
     uint8_t outfit = 64;         // the outfit the client dresses it with
     int bounty = 0;              // a special asks it; a grunt pays the rate
 
     bool alive = false;
     int hp = 0;
-    // The dust of the hurts a tank stands: the share a volley pays in
-    // rounds, come whole a whole at a time.
+    // The hurt a tank stands: the share a volley pays in rounds, booked
+    // whole a whole at a time.
     double hide_dust = 0.0;
     int grenades = 3, blocks = 50;
     Gun gun;
@@ -598,8 +598,8 @@ struct Player {
     bool line_started = false;
     double respawn_at = -1;
     double last_ping = -1e9;
-    // The moment the last hurt landed: the blink under it is the
-    // body's own, and the war holds its tongue through it.
+    // The moment the last hurt landed: the blink under it is the body's
+    // own, and no further hit lands inside it.
     double hurt_at = -1.0;
 
     bool client_info = false;
@@ -636,9 +636,9 @@ struct Player {
     double last_restock = -1e9;
     double last_hit_at = -1e9;
     bool head_this_shot = false;
-    // The boss's own shot clock: the eye's ray last paid the ball's
-    // hide at this time, held to the gun's own cadence - the server
-    // owes the crush run its reads, and the crosshair says nothing.
+    // The boss's own shot clock: the eye's ray last hit the ball's hide
+    // at this time, held to the gun's own cadence - the server owes the
+    // crush run its reads, and the crosshair reports nothing.
     double boss_hit_at = -1e9;
     // Tutorial: the steps done (bits of training::Step) and the one pinged.
     int steps_done = 0;
@@ -653,9 +653,9 @@ struct Player {
     // Which brute this walker stands as, one of SpecialKind, or -1 for a
     // plain grunt: the wave dressed it, the behaviour reads it.
     int brute = -1;
-    // The leapers are two minds under one skin: most walk with the
-    // pack like any grunt, a rare few hunt the living on their own -
-    // which one it is, the spawner draws at the turn of the roll.
+    // The leapers come in two behaviours: most walk with the pack like
+    // any grunt, a rare few hunt the living on their own - which one it
+    // is, the spawner draws at the turn of the roll.
     bool hunts = false;
     // The hunter's leap: the leg it stands on - none, the flight out to
     // the perch, the coil upon it, the flight of the pounce itself -
@@ -671,18 +671,18 @@ struct Player {
     double bomb_at = -1.0;
     double bomb_beat_at = 0.0;
     bool bomb_red = false;
-    // A brute stood by the word of a person, not by the wave: it walks
-    // and bites all the same, yet the wave keeps its ledger without it.
+    // A brute placed by a person, not by the wave: it walks and bites
+    // all the same, yet the wave keeps its ledger without it.
     bool off_ledger = false;
     // The Spitter clock: when its next breath of acid may leave it.
     double next_spit = 0.0;
-    // The last breath gone afoot: how much its landing fell from the
-    // aim the arc was owed. Zero says nothing yet - a clean line, the
-    // stand holds - and past kSpitOffShut says the wall on the way,
-    // which hands the stand back to the road until another line rides.
+    // The last breath gone afoot: how much its landing fell from the aim
+    // the arc was owed. Zero reports nothing yet - a clean line, the
+    // stand holds - and past kSpitOffShut reports a wall on the way,
+    // which hands the stand back to the road until another line flies.
     float spit_off = 0.0f;
-    // The breath told before it flies: the green plume at the head was
-    // lit for the spit about to leave, and one window lights it once.
+    // The breath announced before it flies: the green plume at the head
+    // was lit for the spit about to leave, and one window lights it once.
     bool spit_warned = false;
     Vec3 walk_ref{};             // where it last stood, to catch a stuck one
     double walk_ref_at = 0.0;
@@ -732,24 +732,24 @@ struct Player {
     double detour_at = -1.0;
     // When it last flung itself at the step it could not climb.
     double pounce_at = -1e9;
-    // When it last spoke its probe line: the debug a map asks for
+    // When its probe line was last logged: the debug a map asks for
     // keeps its peace until this clock comes round again.
     double probe_at = -1e9;
-    // When its hunt last spoke its probe line: the chasers carry
-    // their own clock, for their beat shares no slot with the
-    // breath probe of the spit.
+    // When the hunt probe line was last logged: the chasers carry their
+    // own clock, for their beat shares no slot with the spit's breath
+    // probe.
     double hunt_probe_at = -1e9;
-    // When its line last rode the last resort down the road: the mercy
-    // re-arms slower than anything else the stuck are owed, that the
-    // road, more than the carrying, stays the way home.
+    // When its line last used the last resort down the road: the mercy
+    // re-arms slower than anything else the stuck are owed, so the road,
+    // more than the carrying, stays the way home.
     double teleport_at = -1e9;
     // When its spade last took a block off what it faces: the pace of the
     // dig, one voxel a dig_seconds, and the tell that tells the unstick
     // its windows apart - a digger stands by design, and the hop and the
     // fling would only spoil its work.
     double spade_at = -1e9;
-    // The spawn point it walked in on: the corner its pack belongs to, so
-    // a front's trail says itself from its own pack's head, in its own
+    // The spawn point it walked in on: the corner its pack belongs to,
+    // so a front's trail is drawn from its own pack's head, in its own
     // colour. A person's is nobody's.
     int spawn_corner = -1;
     // Its heel prints: the places its feet were set, half a pace apart,
@@ -776,11 +776,11 @@ struct Player {
 // off the eye the ground may be to found a gun on, and for each level
 // the damage a shot does and the seconds between shots; the defaults
 // are those of the machine gun family.
-// The sentry family walks the classes of the real guns: the light SMG
-// that bodies the base gun, its raising to the MG, and at last the
-// spinning Minigun - a level buys weight of round or rate of fire,
-// never both at once, and no level outclasses a whole park of
-// guns standing below it.
+// The sentry family maps onto the classes of the real guns: the
+// light SMG behind the base gun, its raising to the MG, and last
+// the spinning Minigun - a level buys weight of round or rate of
+// fire, never both at once, and no level outclasses a whole park
+// of guns standing below it.
 struct TurretTuning {
     float range = 48.0f;
     double scan = 0.25;
@@ -789,12 +789,12 @@ struct TurretTuning {
     double interval[kTurretLevels] = {0.17, 0.17, 0.066};
 };
 
-// The coin of the horde, the Zedcred: a kill pays it, a wave cleared adds
-// a bonus on top, and a sentry is bought and raised with it. A new gun
-// climbs a flat step by each pillar standing already - the park stays
-// buyable as long as the game runs - and a raising is a fixed price the
-// park never touches. towerdefense.toml says all of it again, by the same word
-// as the tables above.
+// The coin of the horde, the Zedcred: a kill pays it, a wave cleared
+// adds a bonus on top, and a sentry is bought and raised with it. A
+// new gun climbs a flat step by each pillar standing already - the
+// park stays buyable as long as the game runs - and a raising is a
+// fixed price the park never touches. towerdefense.toml restates all
+// of it, by the same word as the tables above.
 struct EconomyTuning {
     int per_kill = 1;        // the bounty of a grunt; specials ask more
     int start = 24;          // the purse a first rise: three guns deep
@@ -805,16 +805,16 @@ struct EconomyTuning {
     int refund = 70;         // percent back at the word that takes down
 };
 
-// The brutes of the horde, six specials, each its own face and its own
-// toll. A special with a chance set rolls its percentile once a wave for
-// a place - the chance itself climbing a notch a wave - and the rolls
-// grow by the wave the tuning says. One with no chance stands by count:
-// one wave each every_wave, and every wave from the wave its growth
-// starts, when one more stands each so many waves, held at a cap. The
-// tank keeps a share of each hurt standing; the healer stands for a
-// grunt no column leads, and walks the shadow it finds.
-// towerdefense.toml says all of it again, by the same word as the table
-// here.
+// The brutes of the horde, six specials, each its own face and its
+// own toll. A special with a chance set rolls its percentile once a
+// wave for a place - the chance itself climbing a notch a wave -
+// and the rolls grow by the wave the tuning says. One with no
+// chance stands by count: one wave each every_wave, and every wave
+// from the wave its growth starts, when one more stands each so
+// many waves, held at a cap. The tank keeps a share of each hurt
+// standing; the healer stands for a grunt no column leads, and
+// walks the shadow it finds. towerdefense.toml restates all of it,
+// by the same word as the table here.
 enum SpecialKind { kSpitter = 0, kTank, kHealer, kLeaper, kBreaker, kBoomer,
                    kSpecialCount };
 struct SpecialTuning {
@@ -833,14 +833,14 @@ struct SpecialTuning {
     int keeps = 100;         // the share of a hurt it stands, its hide
 };
 
-// The breath of the Spitter, as towerdefense.toml says it: how often a
-// spit may leave it, the span it picks its person from and the floor
-// inside it no arc owes its rider, the lag its aim is read through -
-// where a body stood, not where it stands - the pace the arc rides at
-// (the slower the ride, the higher the climb its landing owes), the
-// share of a grenade hurt its acid does to people, how long the ground
-// it lands on is held before it melts, and the reach of the pool
-// painted where it lands.
+// The breath of the Spitter, as towerdefense.toml defines it: how
+// often a spit may leave it, the span it picks its person from and
+// the floor inside it no arc owes its target, the lag its aim is
+// read through - where a body stood, not where it stands - the
+// pace the arc flies at (the slower the flight, the higher the
+// climb its landing owes), the share of a grenade hurt its acid
+// does to people, how long the ground it lands on is held before
+// it melts, and the reach of the pool painted where it lands.
 struct SpitterTuning {
     double every = 2.5;    // seconds between its spits
     int range = 30;        // blocks it picks its person from
@@ -852,11 +852,12 @@ struct SpitterTuning {
     int pool = 1;          // blocks around the landing the pool holds
 };
 
-// One placed gun: a pillar of two real blocks the server aims and fires.
-// The blocks are the game's own map - walked on, shot at, torn down like
-// any wall - and the entity is only the server's own play upon them: what
-// it has found to shoot, when it looks next, and the aim as the wire
-// quantizes it for the clients that draw the works over the blocks.
+// One placed gun: a pillar of two real blocks the server aims and
+// fires. The blocks are the game's own map - walked on, shot at,
+// torn down like any wall - and the entity holds only the server
+// state around them: what it has found to shoot, when it looks
+// next, and the aim as the wire quantizes it for the clients that
+// draw the works over the blocks.
 struct Turret {
     uint8_t id = 0;              // the wire's own name for it, 1..255
     int level = 1;               // 1..3: an index of the tuning tables
@@ -867,8 +868,8 @@ struct Turret {
     bool locked = false;
     uint8_t yaw_pack = 0, pitch_pack = 0;   // the aim, quantized for the wire
     double next_scan = 0.0, next_fire = 0.0;
-    // What its buyer sank into it, base and raisings alike: the word that
-    // takes it back down returns part of this to the builder.
+    // What its buyer paid for it, base and raisings alike: the word
+    // that takes it back down returns part of this to the builder.
     int spent = 0;
 };
 
@@ -891,12 +892,12 @@ struct StorePrice {
     int price = 0;
 };
 
-// The boss brain's own hands live here: Server::Impl speaks the words
-// Boss.cpp asks of its host - the spitter's bolt, the crush of
-// the melee, the breaker's stroke and every tell's smoke - and answers
-// the one word its nav asks, the field's own next step - for the wire,
-// the kitchen and the field belong to this file alone, and the brain
-// owns none of them.
+// The boss brain's interface lives here: Server::Impl exposes the
+// calls Boss.cpp asks of its host - the spitter's bolt, the crush
+// of the melee, the breaker's stroke and every tell's smoke - and
+// answers the one word its nav asks, the field's own next step -
+// for the wire, the internals and the field belong to this file
+// alone, and the brain owns none of them.
 struct Server::Impl : public boss::Host, public boss::Nav {
     HostConfig cfg;
     ENetHost* host = nullptr;
@@ -932,16 +933,16 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // band each time a spit breaks open.
     uint8_t acid_smoke_next = 0;
     // The healer's own clocks and words: the beat its mend and its beds
-    // ride, the beds walked a body a beat, the reach it reads the hurt
+    // use, the beds walked a body a beat, the reach it reads the hurt
     // in; and the breaker's own pace of stroke, apart from the grunt
-    // spade its errands ride; and the band around the core, in blocks,
-    // the breaker sieges in - its line begins only inside it.
+    // spade its errands run on; and the band around the core, in
+    // blocks, the breaker sieges in - its line begins only inside it.
     double heal_beat_at = 0.0;
     uint8_t heal_bed_next = 0;
     float healer_reach = 20.0f;
     double breaker_stroke = 1.5;
     double breaker_dig_range = 50.0;
-    // Every leaper is born a hunter of the living; the share in a
+    // Every leaper spawns a hunter of the living; the share in a
     // hundred may soften it back for a gentler chase.
     int leaper_hunt_chance = 100;
     // The hunter's own arc: how long between leaps, how long the
@@ -974,10 +975,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     double boomer_arm = 10.0;
     double boomer_red_lead = 5.0;
     int boomer_core_hurt = 30;
-    // The boomer's own short chase: inside this many blocks of a
-    // living person, the pack's road to the core ends and the
-    // person's own ground begins - the burst is a tooth of contact,
-    // and the chase is the road that runs it home.
+    // The boomer's own short chase: inside this many blocks of a living
+    // person, the pack's road to the core ends and the person's own
+    // ground begins - the burst needs this contact, and the chase is
+    // the road that closes it.
     double boomer_chase = 30.0;
     // The colours of its flare: the dark orange it walks under, and
     // the plain red its final stretch blinks.
@@ -1025,8 +1026,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     bool job_running = false;
     uint64_t job_rev = 0;
     std::shared_ptr<const std::vector<uint8_t>> job_result;
-    // The dead side wears a darker green, a shade off the grass they
-    // walk on, that what moves on the field stays easy to tell apart.
+    // The zombie side wears a darker green, a shade off the grass they
+    // walk on, so what moves on the field stays easy to tell apart.
     const uint32_t team_color[2] = {0x0000C4, 0x1B5E20};
 
     // Aim: the run as the server keeps it; published to cfg.aim every tick.
@@ -1536,10 +1537,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // bedrock of the room its town hides in, named so the core can stand
     // inside and not on the hill above it.
     int map_core_x = -1, map_core_y = -1, map_core_z = -1;
-    // The map asking for the pinned walkers to say their piece in the
-    // log, one ladder a walker a probe beat: the settings of the map
-    // carry the switch, for the stuck a map cannot see stays stuck
-    // until the one reading it learns why.
+    // The map asking for the pinned walkers to report in the log, one
+    // ladder a walker a probe beat: the settings of the map carry the
+    // switch, for a stuck walker a map cannot see stays stuck until
+    // the one reading the log learns why.
     int map_probe = 0;
     // The spawn sites the map settings list, when they list any (the
     // zombie_spawn_position key): the fronts come from these cells, in
@@ -1570,10 +1571,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // streams its wave: one marker every few seconds survives a client's
     // map load, which a single early ping never did.
     double corner_ping_next[horde::Config::kSpawnSites] = {};
-    // When the way in's vapour is next laid again: the trail is said in
+    // When the way in's vapour is next laid again: the trail is sent in
     // beds of ground vapour, one a blink, and the world is built on
-    // while the dead walk it - so the reading is traced over and over
-    // and the vapour never says a way in the walk has stopped walking.
+    // while the zombies walk it - so the reading is traced over and
+    // over, and the vapour never marks a way in as abandoned.
     double route_smoke_next = 0.0;
     // The ways in, said as paths: the turns each front's way was last
     // told as, so a reading that changed is the only one sent again -
@@ -1611,9 +1612,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     std::vector<proto::StoreState> store_sent;
     bool store_sent_any = false;
     double store_resend_next = 0.0;
-    // The specials the wave rides: one takes the tread of the grunt it
-    // stands for, at the place the tread names, until the queue is
-    // spent - the dead of a wave walk in single file, and the tread
+    // The specials the wave carries: one takes the tread of the grunt
+    // it stands for, at the place the tread names, until the queue is
+    // spent - the zombies of a wave walk in single file, and the tread
     // holds a walker either way, whatever its skin.
     std::vector<int> special_due;
     SpitterTuning spitter;
@@ -1621,10 +1622,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     double turret_resend_next = 0.0;
     std::vector<proto::TurretState> turrets_sent;
     bool turrets_sent_any = false;
-    // The core as the wire last said it, and when its word is owed whole
-    // again: the flag the clients draw as the core moves with it (/core),
-    // and the smoke's fifth word is the only packet that can say a move
-    // without telling of a game of capture nobody played.
+    // The core as the wire last sent it, and when its word is owed
+    // whole again: the flag the clients draw as the core moves with it
+    // (/core), and the smoke's fifth word is the only packet that can
+    // report a move without signalling a capture game nobody played.
     int core_sent_x = -1, core_sent_y = -1, core_sent_z = -1;
     double core_resend_next = 0.0;
     void serve_maps() {
@@ -1692,8 +1693,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // The blue tent the client draws for team 0's base: the checkpoint
     // model its own scene stands at the base's cell, one plane beneath
     // the column's top - the bottom block of the core, whose feet share
-    // the ground it stands on. The zombies' side keeps its buried
-    // nothing: only the dress of the defence is drawn.
+    // the ground it stands on. The zombies' side draws nothing: only
+    // the defence is dressed.
     Vec3 core_base_pos() const {
         return Vec3{static_cast<float>(horde_cfg.core_x) + 0.5f,
                     static_cast<float>(horde_cfg.core_y) + 0.5f,
@@ -1888,8 +1889,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // full on the client too). Only when nearly out, since a restock plays its
     // sound; not in the middle of a reload, which carries on with what it had.
     void keep_stocked(Player& p) {
-        // The war hands its grenades out by the wave alone and keeps no
-        // nurse on the field: the range restocks its own, the war does not.
+        // Combat hands its grenades out by the wave alone and has no
+        // restock on the field: the range restocks its own, combat does not.
         if (tower_defense_mode()) return;
         if (!p.peer || !p.alive || p.aim_bot || p.zombie || p.gun.reloading) return;
         const bool low = p.gun.stock <= p.gun.spec().clip || p.grenades <= 0 || p.blocks <= 10;
@@ -1923,9 +1924,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     void spawn(Player& p) {
         p.respawn_at = -1;
         if (p.team == -2) return;
-        // The purse opens once: the first rise of a person - never a
-        // walker, never a range target - is where the opening hand of
-        // the economy lands.
+        // The purse opens once: the first rise of a person - never a walker,
+        // never a range target - is where the economy starts paying out.
         if (tower_defense_mode() && p.playing() && !p.zombie && !p.zc_staked) {
             p.zc_staked = true;
             p.zc = economy.start;
