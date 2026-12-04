@@ -71,8 +71,11 @@ implements:
   (the tower defense: `/boss`, and every 10th wave past 20 a slice of
   balls), `clear()` when the mode resets.
 - The tick: `BossWorld::tick(nav, solid_map, people, host, now, dt)` once
-  a server tick, `hurt(id, amount, now)` whenever the mode's own damage
-  lands on a boss (guns' raycast, blasts, turrets).
+  a server tick, `hurt(id, amount, now, from, attacker)` whenever the
+  mode's own damage lands on a boss (guns' raycast, blasts, turrets).
+  `people` are `boss::Target` bodies - the players, plus the turrets the
+  balls have aggro heat on. The hunt rides the hottest heat, whatever
+  the distance; the nearest player stands in when nobody has any.
 - The wire: send `boss::write_full` to every connection that claimed the
   Smoke extension at once when a boss spawns or dies and whole again
   every five seconds; `boss::write_move` at a tenth of a second while
