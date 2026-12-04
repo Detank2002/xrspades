@@ -161,6 +161,23 @@ namespace spades {
 			std::uint16_t hp = 0, hp_max = 0;
 			bool fury = false;  // the wire says the fury, the loop plays it
 			std::vector<ServerBossPiece> pieces;
+			// the tentacles: the ball own strands, grown out of the
+			// centre and pulled back, some bridging two seats in
+			// an arc. The client alone owns them: the wire never
+			// carries them, for they touch nothing and decide
+			// nothing - and seeded from the wire id, so every
+			// client grows the same set
+			Handle<IModel> tentacleModel;
+			struct Tentacle {
+				float theta = 0.0F, phi = 0.0F; // the bearing (an arc first seat)
+				float theta2 = 0.0F, phi2 = 0.0F; // an arc second seat
+				bool arc = false;
+				float period = 6.0F; // seconds one whole pulse takes
+				float phase = 0.0F; // where in its pulse a tentacle starts
+				float sway = 0.0F; // the idle bend phase
+				float swayPace = 1.0F; // the idle bend pace, rad/s
+			};
+			std::vector<Tentacle> tentacles;
 
 			bool dead = false;  // the wire took it down: swept by Update
 
@@ -213,6 +230,18 @@ namespace spades {
 			/** The game's own zombie outfits, guarded one by one: a
 			 * missing file leaves the piece undrawn. */
 			void LoadModels();
+			/** The tentacles fixed set, seeded from the wire id:
+			 * eight strands and two arcs, the same numbers on
+			 * every client, so every player sees the tentacles the
+			 * others do. */
+			void SeedTentacles();
+			/** The tentacles drawn: strands reach out of the centre
+			 * and pull back, arcs bridge two seats and deploy
+			 * outward, each on its own pulse - quick to swell,
+			 * slow to relax, three times as fast in the fury. The
+			 * segment kv6 drawn again along each curve; nothing
+			 * here reads or writes the wire. */
+			void RenderTentacles();
 			/** One drop of the trail: blood out of the ball's centre,
 			 * a jittered dark red sprite flung a random way, the
 			 * game's own gore particle look. */
