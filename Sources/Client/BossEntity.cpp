@@ -937,8 +937,8 @@ namespace spades {
 			return MakeVector3(st * cp, ct * cp, -std::sin(phi));
 		}
 
-		// The tentacles seeded from the wire id: eight strands out
-		// of the centre and two arcs between seats, the same
+		// The tentacles seeded from the wire id: eight strands off
+		// the skin and two arcs between seats, the same
 		// numbers on every client, so every player sees the
 		// tentacles the others do
 		void BossEntity::SeedTentacles() {
@@ -1003,9 +1003,17 @@ namespace spades {
 			if (limbLen < 0.05F)
 				limbLen = kBossRadius * 0.35F;
 
-			const float reach = limbLen * 1.5F; // a strand full length
-			const float arcReach = limbLen * 0.75F; // an arc over the skin
-			const float anchor = kBossRadius * 0.55F; // an arc seat depth
+			// the tentacles live outside the skin: a strand
+			// stands on it and reaches out, an arc bridges two
+			// seats and arches over it. The reach is sized
+			// against the ball first, the limb only tuning it,
+			// so no limb measurement ever buries a tentacle
+			// inside the mass
+			const float reach =
+				std::max(limbLen * 1.5F, kBossRadius * 0.8F);
+			const float arcReach =
+				std::max(limbLen * 0.75F, kBossRadius * 0.5F);
+			const float anchor = kBossRadius * 0.92F; // a seat, just under the skin
 
 			// the segment: a quarter over its share of the curve,
 			// so the joints overlap on a bend
@@ -1021,6 +1029,12 @@ namespace spades {
 			// ground gap they ride down by
 			const float sink = (float)cg_bossGroundSink;
 			const Vector3 base = position + MakeVector3(0.0F, 0.0F, sink);
+
+			// the colour the tentacles wear this frame, read by
+			// DrawSegment below: a toxic green at rest, and in the
+			// fury a fast flash between red and orange, set per
+			// tentacle in the loop
+			Vector3 tentColor = MakeVector3(0.10F, 0.85F, 0.25F);
 
 			// one segment drawn frame: standing at its place, its
 			// local +Z - the kv6 capped end - along the tangent,
@@ -1045,7 +1059,7 @@ namespace spades {
 					Matrix4::Translate(-tCentre);
 				if ((float)cg_bossXray) {
 					param.xray = true;
-					param.xrayColor = MakeVector3(0.0F, 0.0F, 0.0F);
+					param.xrayColor = tentColor;
 				}
 				r->RenderModel(*tentacleModel, param);
 			};
@@ -1062,12 +1076,24 @@ namespace spades {
 				if (g < 0.02F)
 					continue; // pulled all the way in
 
+				// the colour this pulse wears: green at rest, and in
+				// the fury a red-orange flash about seven times a
+				// second, the tentacle's own sway offset in it
+				if (fury) {
+					const float f = 0.5F + 0.5F * std::sin(
+						age * 44.0F + t.sway * 3.0F);
+					tentColor = MakeVector3(1.0F, 0.15F + 0.40F * f, 0.05F);
+				} else {
+					tentColor = MakeVector3(0.10F, 0.85F, 0.25F);
+				}
+
 				const Vector3 dirA =
 					TentacleBearing(t.theta, t.phi);
 
 				if (!t.arc) {
-					// a strand: the curve runs from the centre along its
-					// bearing, a small live bend on two axes across it;
+					// a strand: the curve runs from its seat on the skin
+					// out along its bearing, a small live bend on two
+					// axes across it;
 					// the pulse reveals the curve up to its grown share,
 					// so the tentacle reaches and pulls back with nothing
 					// of it stretching
@@ -1080,7 +1106,7 @@ namespace spades {
 						Vector3::Cross(dirA, e1).Normalize();
 					const float bend = reach * 0.18F;
 					const auto Point = [&](float s) {
-						return dirA * (reach * s) +
+						return dirA * (anchor + reach * s) +
 							e1 * (std::sin(s * 5.1F + age * t.swayPace +
 							     t.sway) * s * bend) +
 							e2 * (std::sin(s * 3.3F - age * t.swayPace *
@@ -1189,7 +1215,7 @@ namespace spades {
 				r->RenderModel(*model, param);
 			}
 
-			// the tentacles: strands the ball grows out of its centre
+			// the tentacles: strands the ball grows off its skin
 			// and arcs it bridges between two of its seats, drawn
 			// after the mass so they read in front of it
 			RenderTentacles();
