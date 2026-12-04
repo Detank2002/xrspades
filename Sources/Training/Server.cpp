@@ -3329,9 +3329,25 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         broadcast(bw, false);
     }
 
+    // The builder's works pay the ball's own bites: the blocks a
+    // standing gun is made of, within `radius` of `at`, are dug out
+    // with the breaker stroke's own word. The gun's own upkeep takes
+    // it down the tick its column stops standing.
+    void turret_bite(const Vec3& at, float radius) {
+        const float r2 = radius * radius;
+        for (const Turret& t : turrets) {
+            const float dx = static_cast<float>(t.x) + 0.5F - at.x;
+            const float dy = static_cast<float>(t.y) + 0.5F - at.y;
+            const float dz = static_cast<float>(t.z) + 0.5F - at.z;
+            if (dx * dx + dy * dy + dz * dz > r2) continue;
+            boss_dig(t.x, t.y, t.z, t.z - 1);
+        }
+    }
+
     // The crush of the melee reach: every living person within the
     // radius pays the bite's own hurt, no one's hand on the ledger -
-    // a body the ball takes leaves only the ragdoll's own fall. The
+    // a body the ball takes leaves only the ragdoll's own fall. A
+    // gun standing in the skin pays it in its own blocks. The
     // word comes back true when a body paid, that the fury may know
     // its own bite landed.
     bool boss_crush(const Vec3& at, float radius) override {
@@ -3370,6 +3386,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             }
             took = true;
         }
+        // the contact of the ball itself: a gun under the skin pays
+        // the bite in the blocks it stands on
+        turret_bite(at, radius);
         return took;
     }
 
@@ -7594,9 +7613,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             return;
         }
         // The fury's own head spends itself at the landing: a quarter
-        // of the grenade's burst on the people, and not a block of the
-        // world bitten - the visual is the client's alone, the hurt a
-        // quarter of a grenade's, and no hand owns it.
+        // of the grenade's burst on the people, and of the world only
+        // the builder's guns bitten - the visual is the client's own,
+        // the hurt a quarter of a grenade's, and no hand owns it.
         if (g.head) {
             const Vec3& pos = g.pos;
             if (pos.x < 0 || pos.x > 512 || pos.y < 0 || pos.y > 512 ||
@@ -7611,6 +7630,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 set_hp(*pp, pp->hp - static_cast<int>(dmg), nullptr,
                        kFallKill, &pos);
             }
+            // the burst bites the builder's works too: a gun within
+            // the burst's own reach pays in the blocks it stands on
+            turret_bite(pos, 2.0F);
             return;
         }
         Player* owner = players[g.owner].get();
