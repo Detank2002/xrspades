@@ -219,12 +219,13 @@ namespace spades {
 			/** The game's own zombie outfits, guarded one by one: a
 			 * missing file leaves the piece undrawn. */
 			void LoadModels();
-			/** The tentacles drawn: one straight strand per
-			 * fourth limb piece, along the limb's own bearing,
+			/** The tentacles drawn: one strand per fourth limb piece, along
+			 * the limb's own bearing, curling at its free end,
 			 * born in the ball's heart, reaching out to its
 			 * full extension and pulling back into the heart
-			 * on its own pulse - quick to swell, slow to
-			 * relax, three times as fast in the fury. The
+			 * on its own pulse - quick out and quick
+			 * back, a long quiet between shows, three times as
+			 * fast in the fury. The
 			 * segment kv6 drawn again along each strand, its
 			 * neutral voxels recoloured - green at rest, the
 			 * Boomer head blink in the fury; nothing here
