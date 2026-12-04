@@ -117,7 +117,6 @@ namespace spades {
 		    : client(client), wireId(wireId),
 		      orientation(Matrix4::Identity()) {
 			LoadModels();
-			SeedTentacles();
 			// the silhouette needs the frame to run the renderer's x-ray
 			// pass, which no revealed player opens on its own: the ball
 			// holds one request for its whole life, so the gate is
@@ -937,42 +936,14 @@ namespace spades {
 			return MakeVector3(st * cp, ct * cp, -std::sin(phi));
 		}
 
-		// The tentacles seeded from the wire id: ten loops, the
-		// same numbers on every client, so every player sees
-		// the tentacles the others do
-		void BossEntity::SeedTentacles() {
-			tentacles.clear();
-			std::uint32_t seed = 0x9E3779B9u * wireId + 0x85EBCA6Bu;
-			auto Next = [&seed]() {
-				seed ^= seed << 13;
-				seed ^= seed >> 17;
-				seed ^= seed << 5;
-				return seed;
-			};
-			const auto Unit = [&Next]() {
-				return (float)(Next() >> 8) * (1.0F / 16777216.0F);
-			};
-			for (int i = 0; i < 10; ++i) {
-				Tentacle t;
-				t.theta = Unit() * (float)kTwoPi;
-				// a little under the horizon to a good way up: the
-				// centre rides a radius above the floor, so even the
-				// low ones stay clear of it
-				t.phi = -0.25F + Unit() * 1.7F;
-				t.period = 5.0F + Unit() * 4.0F; // its own pulse
-				t.phase = Unit();
-				t.sway = Unit() * (float)kTwoPi;
-				t.swayPace = 0.7F + Unit() * 0.9F;
-				tentacles.push_back(t);
-			}
-		}
-
-		// The tentacles drawn. Nothing here reads or writes the
-		// wire: the bearings and pulses came off the seed, and
-		// the fury flag alone turns the pulse fast
+		// The tentacles drawn: the strands alone, the drop loops
+		// gone. Nothing here reads or writes the wire: each
+		// strand's numbers come off the wire id and its place in
+		// the wire's list, and the fury flag alone turns the
+		// pulse fast
 		void BossEntity::RenderTentacles() {
 			auto *r = &client.GetRenderer();
-			if (!tentacleModel || tentacles.empty() || !positioned)
+			if (!tentacleModel || !positioned)
 				return;
 			if (!(float)cg_bossTentacles)
 				return;
@@ -994,12 +965,6 @@ namespace spades {
 			}
 			if (limbLen < 0.05F)
 				limbLen = kBossRadius * 0.35F;
-
-			// the loops hug the ball: each swells out of the
-			// heart and comes back, its farthest reach only just
-			// past the skin, so the ball keeps its mass and the
-			// drops read as its own pulses
-			const float loopReach = kBossRadius * 1.25F;
 
 			// the segment: drawn well over its step along the curve,
 			// so the joints overlap on a bend, even through the taper
@@ -1072,105 +1037,11 @@ namespace spades {
 					: MakeVector3(0.561F, 0.063F, 0.063F); // 0x8F1010
 			};
 
-			for (const Tentacle &t : tentacles) {
-				// the pulse: each tentacle on its own period, the fury
-				// running the same curve three times as fast
-				const float period =
-					fury ? t.period * (1.0F / 3.0F) : t.period;
-				float u = std::fmod(age / period + t.phase, 1.0F);
-				if (u < 0.0F)
-					u += 1.0F;
-				const float g = TentacleGrowth(u);
-				if (g < 0.02F)
-					continue; // pulled all the way in
-
-				// the colour this drop wears this pulse
-				tentColor = TentColor(
-					t.sway * (1.0F / (float)kTwoPi));
-
-				const Vector3 dirA =
-					TentacleBearing(t.theta, t.phi);
-
-				// a drop-shaped loop: the pointed end stands at the
-				// ball's heart, the loop swells out along its bearing
-				// and comes back to its far end beyond the skin. The
-				// pulse draws its own share of the loop from the
-				// heart, so the drop reaches out of the mass and
-				// pulls back into it, its scale swelling and
-				// thinning with the same pulse
-				Vector3 e1 = Vector3::Cross(
-					MakeVector3(0.0F, 0.0F, 1.0F), dirA);
-				if (e1.GetSquaredLength() < 0.001F)
-					e1 = MakeVector3(1.0F, 0.0F, 0.0F);
-				e1 = e1.Normalize();
-				const Vector3 e2 =
-					Vector3::Cross(dirA, e1).Normalize();
-				// the loop own size, off the seed: the same set on
-				// every client, no two loops alike
-				const float reach = loopReach *
-					(0.8F + 0.4F * (t.sway * (1.0F / (float)kTwoPi)));
-				// the far end, kept back near the heart so the loop
-				// closes: the drop comes home, its far end inside
-				// the mass, no loose end out in the air
-				const float endDist = reach * 0.3F;
-				const float width = reach * 0.45F;
-				// the drop's own scale pulse: it swells as it reaches
-				// out and thins as it pulls back, while the drawn
-				// share alone carries its reach
-				const float breath = 0.65F + 0.35F * g;
-				// the loop plane turns slowly about its bearing, each
-				// loop at its own pace, so a fully grown loop still
-				// reads alive
-				const float spin = t.sway + age * t.swayPace * 0.5F;
-				const Vector3 side =
-					e1 * std::cos(spin) + e2 * std::sin(spin);
-				const auto Point = [&](float s) {
-					const float bow =
-						std::sin(0.5F * (float)kTwoPi * s);
-					return (dirA * (endDist * s +
-					           (reach - 0.5F * endDist) * bow) +
-						side * (width * bow)) * breath;
-				};
-				// the loop own length, sampled: the pulse changes it,
-				// and the segment count follows
-				float len = 0.0F;
-				Vector3 prev = Point(0.0F);
-				for (int k = 1; k <= 16; ++k) {
-					const Vector3 p = Point((float)k / 16.0F);
-					len += (p - prev).GetLength();
-					prev = p;
-				}
-				const int n = std::max(5, std::min(14,
-					  (int)(len / spacing + 0.5F)));
-				for (int i = 0; i < n; ++i) {
-					const float s0 = (float)i / n;
-					const float s1 = (float)(i + 1) / n;
-					if ((s0 + s1) * 0.5F > g)
-						break; // past the grown share
-					const Vector3 p0 = Point(s0);
-					const Vector3 p1 = Point(s1);
-					const Vector4 w0 = orientation *
-						  MakeVector4(p0.x, p0.y, p0.z, 0.0F);
-					const Vector4 w1 = orientation *
-						  MakeVector4(p1.x, p1.y, p1.z, 0.0F);
-					// the taper, and the pulse's own scale over the
-					// whole drop: it swells out of the heart and
-					// shrinks back to nothing, segments and all
-					DrawSegment(
-						base + MakeVector3(w0.x + w1.x, w0.y + w1.y,
-						                   w0.z + w1.z) * 0.5F,
-						MakeVector3(w1.x - w0.x, w1.y - w0.y,
-						           w1.z - w0.z),
-						(0.55F + 0.45F * (s0 + s1) * 0.5F) * breath);
-				}
-			}
-
-			// the straight tentacles: one per limb piece the wire
-			// sent, along the limb's own bearing, the way the limb
-			// itself points - from the heart to as far out as the
-			// limb's own reach. Only the part past the skin draws:
-			// the strand reaches out of the limb and pulls back
-			// into it until nothing of it is left
+			// the straight tentacles: one per fourth limb piece
+			// the wire sent, along the limb's own bearing. Each
+			// strand is born in the ball's heart, reaches out to
+			// its full extension, then pulls back into the heart
+			// until nothing of it is left
 			int limbCount = 0;
 			for (std::size_t pi = 0; pi < pieces.size(); ++pi) {
 				const ServerBossPiece &p = pieces[pi];
@@ -1214,12 +1085,6 @@ namespace spades {
 					const float s1 = (float)(i + 1) / n;
 					if ((s0 + s1) * 0.5F > g)
 						break; // past the grown share
-					// only the part past the skin draws: the rest sits
-					// inside the mass, so the strand reads as the
-					// limb's own tail, reaching out of it and pulling
-					// back in until nothing of it is left
-					if ((s0 + s1) * 0.5F * strandLen < kBossRadius)
-						continue;
 					const Vector3 p0 = dirA * (strandLen * s0);
 					const Vector3 p1 = dirA * (strandLen * s1);
 					const Vector4 w0 = orientation *
