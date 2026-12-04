@@ -161,11 +161,12 @@ namespace spades {
 			std::uint16_t hp = 0, hp_max = 0;
 			bool fury = false;  // the wire says the fury, the loop plays it
 			std::vector<ServerBossPiece> pieces;
-			// the tentacles: the ball own loops, drop-shaped,
-			// grown out of the heart and pulled back. The client
-			// alone owns them: the wire never carries them, for
-			// they touch nothing and decide nothing - and seeded
-			// from the wire id, so every client grows the same set
+			// the tentacles: the ball own drops and strands, the
+			// drops seeded off the wire id, the strands riding
+			// the limbs' own bearings. The client alone owns
+			// them: the wire never carries them, for they touch
+			// nothing and decide nothing - and seeded or placed
+			// off the wire, every client grows the same set
 			Handle<IModel> tentacleModel;
 			struct Tentacle {
 				float theta = 0.0F, phi = 0.0F; // the bearing a loop swells along
@@ -231,13 +232,15 @@ namespace spades {
 			 * ten loops, the same numbers on every client, so
 			 * every player sees the tentacles the others do. */
 			void SeedTentacles();
-			/** The tentacles drawn: each a drop-shaped loop grown
-			 * out of the ball's heart, its pointed end at the
-			 * centre and its swell beyond the skin, scaled by its
-			 * own pulse - quick to swell, slow to relax, three
-			 * times as fast in the fury. The segment kv6 drawn
-			 * again along the curve, its neutral voxels recoloured
-			 * - green at rest, the Boomer head blink in the fury;
+			/** The tentacles drawn: drop loops grown out of the
+			 * ball's heart, hugging the skin and shrinking back
+			 * to nothing on their own pulse, and one straight
+			 * strand per limb piece, along the limb's own
+			 * bearing, its free end as far out as the limb's
+			 * reach - quick to swell, slow to relax, three times
+			 * as fast in the fury. The segment kv6 drawn again
+			 * along each curve, its neutral voxels recoloured -
+			 * green at rest, the Boomer head blink in the fury;
 			 * nothing here reads or writes the wire. */
 			void RenderTentacles();
 			/** One drop of the trail: blood out of the ball's centre,
