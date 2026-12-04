@@ -7188,13 +7188,15 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             horde->ball_wave_next(
                 ball_wave_count(horde->wave() + 1));
         }
-        horde->tick(world_time);
-        // The balls the field still stands, sent fresh every tick:
-        // the running wave waits its own walkers AND the balls out,
-        // and no tranche clears while a ball still rolls.
+        // The balls the field still stands, said BEFORE the field reads
+        // them: a tranche clears the tick the last ball falls, and a
+        // tranche just born keeps its hold - the count said after the
+        // tick read the balls not yet risen as none, and the wave
+        // cleared under them.
         if (tower_defense_mode())
             horde->balls_standing(
                 static_cast<int>(bosses.bosses.size()));
+        horde->tick(world_time);
         // The focus of the hunt: the person the hunters hold nearest most
         // between them - one name for the one field every hunter walks,
         // read fresh every tick. Nobody hunting or nobody living means
@@ -7243,8 +7245,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // The safety net: the rare wave that neither falls nor wins
         // would hold the game hostage - once the clock the wave was
         // spawned holding runs out, the net takes it here, and the clear
-        // answers for the rest.
-        if (horde->safety_net_fired()) {
+        // answers for the rest. A standing ball holds the net: the
+        // fight it stands is long by design, and the wave it holds
+        // clears by the ball's own fall alone - or by the clear word.
+        if (horde->safety_net_fired() && bosses.empty()) {
             system_chat("The safety net takes the wave: it stood too long.");
             clear_wave();
         }
