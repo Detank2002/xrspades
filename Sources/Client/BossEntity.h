@@ -227,7 +227,7 @@ namespace spades {
 			 * back, a long quiet between shows, three times as
 			 * fast in the fury. The
 			 * segment kv6 drawn again along each strand, its
-			 * neutral voxels recoloured - green at rest, the
+			 * neutral voxels recoloured - red at rest, the
 			 * Boomer head blink in the fury; nothing here
 			 * reads or writes the wire. */
 			void RenderTentacles();
