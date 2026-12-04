@@ -161,8 +161,8 @@ namespace spades {
 			std::uint16_t hp = 0, hp_max = 0;
 			bool fury = false;  // the wire says the fury, the loop plays it
 			std::vector<ServerBossPiece> pieces;
-			// the tentacles: the ball own strands, grown out of the
-			// centre and pulled back, some bridging two seats in
+			// the tentacles: the ball own strands, grown off
+			// the skin and pulled back, some bridging two seats in
 			// an arc. The client alone owns them: the wire never
 			// carries them, for they touch nothing and decide
 			// nothing - and seeded from the wire id, so every
@@ -235,12 +235,13 @@ namespace spades {
 			 * every client, so every player sees the tentacles the
 			 * others do. */
 			void SeedTentacles();
-			/** The tentacles drawn: strands reach out of the centre
+			/** The tentacles drawn: strands reach off the skin
 			 * and pull back, arcs bridge two seats and deploy
 			 * outward, each on its own pulse - quick to swell,
 			 * slow to relax, three times as fast in the fury. The
-			 * segment kv6 drawn again along each curve; nothing
-			 * here reads or writes the wire. */
+			 * segment kv6 drawn again along each curve, in their
+			 * own colour - green at rest, a red-orange flash in
+			 * the fury; nothing here reads or writes the wire. */
 			void RenderTentacles();
 			/** One drop of the trail: blood out of the ball's centre,
 			 * a jittered dark red sprite flung a random way, the
