@@ -983,10 +983,11 @@ namespace spades {
 
 			// the colour the tentacles wear this frame, read by
 			// DrawSegment below: the kv6's neutral voxels - colour
-			// (0,0,0) - take it. A toxic green at rest, and in the
-			// fury the Boomer head blink, set per tentacle in the
-			// loop
-			Vector3 tentColor = MakeVector3(0.10F, 0.85F, 0.25F);
+			// (0,0,0) - take it. The Boomer's red at rest, and in
+			// the fury its dim mate blinks back on it, set per
+			// tentacle in the loop
+			Vector3 tentColor =
+				MakeVector3(1.0F, 0.125F, 0.125F); // 0xFF2020
 
 			// one segment drawn frame: standing at its place, its
 			// local +Z - the kv6 capped end - along the tangent,
@@ -1019,16 +1020,16 @@ namespace spades {
 				r->RenderModel(*tentacleModel, param);
 			};
 
-			// the colour a tentacle wears this frame: green at
-			// rest, and in the fury the blink of a Boomer's head
-			// on its wick - the shade flips between a red and its
-			// dim mate on a beat four a second. The shades are the
-			// boomer's own (Training/Server.cpp: kBoomRed,
-			// kBoomRedDim). `offset` is the tentacle's own place
-			// in the beat
+			// the colour a tentacle wears this frame: the Boomer's
+			// red at rest, and in the fury the blink of a Boomer's
+			// head on its wick - the shade flips between that red
+			// and its dim mate on a beat four a second. The
+			// shades are the boomer's own (Training/Server.cpp:
+			// kBoomRed, kBoomRedDim). `offset` is the tentacle's
+			// own place in the beat
 			const auto TentColor = [&](float offset) {
 				if (!fury)
-					return MakeVector3(0.10F, 0.85F, 0.25F);
+					return MakeVector3(1.0F, 0.125F, 0.125F); // 0xFF2020
 				float phase = std::fmod(age * 4.0F + offset, 1.0F);
 				if (phase < 0.0F)
 					phase += 1.0F;
