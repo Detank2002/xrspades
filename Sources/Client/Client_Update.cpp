@@ -1149,11 +1149,11 @@ namespace spades {
 			SPADES_MARK_FUNCTION();
 
 			if (!IsMuted()) {
-				// The RPG's cook is a raised tube and a closed sight, not
-				// a pulled pin: the dress pak's own raise sample speaks.
+				// The RPG's cook is a raised tube and a closed sight, not a
+				// pulled pin: the dress pak's own raise sample plays.
 				const bool rocket = p.IsLocalPlayer() && WeaponDressTierFor(4) >= 1;
-				// RegisterSound takes its path as a plain C string, so the
-				// dress's own path is said through the string's own word.
+				// RegisterSound takes its path as a plain C string, so the dress's
+				// own path is passed as a string literal.
 				const std::string raised =
 					WeaponDressPath(4, "Sounds/Weapons/Rifle/RaiseLocal.opus");
 				Handle<IAudioChunk> c =
@@ -1186,10 +1186,10 @@ namespace spades {
 
 			if (g && p.IsLocalPlayer()) {
 				activeNet->SendGrenade(*g);
-				// A fuse below zero is the RPG's rocket: the word is
-				// already on the wire, and the flying round is drawn
-				// here. The throw's own sound stays in the tube: the
-				// skin plays the launch, the rocket its flight.
+				// A fuse below zero is the RPG's rocket: the server is already
+				// told, and the flying round is drawn here. The throw's own
+				// sound stays in the tube: the skin plays the launch, the
+				// rocket its flight.
 				if (g->GetFuse() < 0.0F) {
 					Handle<IAudioChunk> woosh;
 					if (!IsMuted())
@@ -1608,9 +1608,9 @@ namespace spades {
 				AddLocalEntity(stmp::make_unique<HeadBurstEntity>(*this, victim.GetEye(), dir));
 			}
 
-				// An explosion in this mode takes the whole body apart: the
-			// four limbs fly with fat chunks of the rest, and no ragdoll
-			// stands in for the torso and the head it blew away.
+				// An explosion in this mode takes the whole body apart: the four
+				// limbs fly with fat chunks of the rest, and no ragdoll replaces
+				// the torso and the head it blew away.
 			const bool bodyBurst = kt == KillTypeGrenade &&
 			                       GetStoreState().received &&
 			                       (bool)cg_bodyBurstGore;
@@ -2032,12 +2032,11 @@ namespace spades {
 		void Client::GrenadeExploded(const Grenade& g) {
 			SPADES_MARK_FUNCTION();
 
-			// The ball's own acid bolt lands the way the spitter's
-			// breath lands: quiet, save the impact sound the spit's
-			// own pak laid, for the pool the server paints is the
-			// whole landing and the pow of steel would speak for
-			// powder that is not there. AddGrenadeToScene flies the
-			// same skin, by the same id.
+			// The ball's acid bolt lands the way the spitter's spit lands:
+			// quiet, except the impact sound from the spit's own pak - the
+			// pool the server paints is the whole landing, and the sound of
+			// steel would imply powder that is not there. AddGrenadeToScene
+			// flies the same skin, by the same id.
 			const int throwerId = g.GetOwnerId();
 			if (throwerId == 254) {
 				if (!IsMuted() && FileManager::FileExists(
@@ -2060,11 +2059,10 @@ namespace spades {
 				return; // the bolt lands quietly, a spit
 			}
 
-			// The fury's own head ends in the grenade's whole show,
-			// and a small plume of black smoke over it - the head's
-			// own word, dark and brief, said once at the burst and
-			// left to climb away. The burst below speaks for the
-			// rest, the way any grenade's does.
+			// The fury's own head ends in the grenade's whole show, plus a
+			// small plume of black smoke over it - dark and brief, emitted
+			// once at the burst and left to rise. The burst below covers
+			// the rest, the way any grenade's does.
 			if (throwerId == 255) {
 				const Vector4 black =
 				  MakeVector4(0.05F, 0.05F, 0.06F, 0.85F);
@@ -2086,10 +2084,10 @@ namespace spades {
 				AddLocalEntity(std::move(ent));
 			}
 
-			// A grenade flown in a set of its own lands as its spit:
-			// the pool the server paints is the whole landing, and
-			// the pow of steel would speak for powder that is not
-			// there. AddGrenadeToScene flies the same skin.
+			// A grenade flown in a set of its own lands as its spit: the pool
+			// the server paints is the whole landing, and the sound of steel
+			// would imply powder that is not there. AddGrenadeToScene
+			// flies the same skin.
 			if (throwerId >= 0 &&
 			    static_cast<size_t>(throwerId) < clientPlayers.size()) {
 				ClientPlayer *thrower =
@@ -2102,16 +2100,13 @@ namespace spades {
 						  "Tool/Grenade.kv6", "Grenade/Grenade.kv6"};
 						for (const char *part : kPaths) {
 							if (FileManager::FileExists((set + part).c_str())) {
-								// The spit lands quiet, save the impact sound its
-								// own pak laid at Sounds/Weapons/Grenade: the
-								// splash belongs to the set as much as the skin.
-								// The voice is a plain local ride: a spatial one
-								// off a blockface reads muffled at an ear this
-								// engine keeps behind its screens, so the fall
-								// with distance is held by hand, over the blocks
-								// between the ear and the pool - loudly under
-								// the eye, a whisper across the field, and never
-								// eaten by the walls.
+								// The spit lands quiet, except the impact sound its own pak
+								// provides at Sounds/Weapons/Grenade: the splash belongs to
+								// the set as much as the skin. The sound is played plain and
+								// local: a spatial sound off a blockface reads muffled in this
+								// engine's listener, so the distance falloff is applied by hand,
+								// over the blocks between the ear and the pool - loud at close
+								// range, a whisper across the field, never muffled by walls.
 								if (!IsMuted() && FileManager::FileExists(
 								      "Sounds/Weapons/Grenade/"
 								      "AcidSpitImpact.opus")) {
