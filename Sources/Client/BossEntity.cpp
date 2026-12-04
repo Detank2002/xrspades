@@ -916,15 +916,15 @@ namespace spades {
 		}
 
 		// one tentacle grown share of its whole pulse: a quick
-		// swell over the first quarter of the cycle, a slow pull
-		// over the rest, the smoothstep curve easing both ends
+		// climb and a quick pull back inside a short share of
+		// the cycle, gone the rest of it. The sine curve holds
+		// at neither end: no pause at the top, a long quiet
+		// between shows
 		static float TentacleGrowth(float u) {
-			if (u < 0.25F) {
-				const float t = u * 4.0F;
-				return t * t * (3.0F - 2.0F * t);
-			}
-			const float t = (1.0F - u) * (4.0F / 3.0F);
-			return t * t * (3.0F - 2.0F * t);
+			const float show = 0.22F;
+			if (u >= show)
+				return 0.0F;
+			return std::sin(0.5F * (float)kTwoPi * (u / show));
 		}
 
 		// one bearing as a direction in the ball own frame: theta
@@ -1061,8 +1061,8 @@ namespace spades {
 					seed ^= seed << 5;
 					return seed;
 				};
-				const float period = 5.0F +
-					(float)(Next() >> 8) * (4.0F / 16777216.0F);
+				const float period = 8.0F +
+					(float)(Next() >> 8) * (7.0F / 16777216.0F);
 				const float phase =
 					(float)(Next() >> 8) * (1.0F / 16777216.0F);
 				const float pulsePeriod =
@@ -1078,6 +1078,26 @@ namespace spades {
 				const Vector3 dirA =
 					TentacleBearing(p.theta, p.phi);
 				const float strandLen = kBossRadius + limbLen;
+				// the tip's own curl: a lateral bow, seeded per
+				// strand, that grows with the square of the length
+				// - the strand leaves the heart straight and bends
+				// toward its free end
+				Vector3 bow1 = Vector3::Cross(
+					MakeVector3(0.0F, 0.0F, 1.0F), dirA);
+				if (bow1.GetSquaredLength() < 0.001F)
+					bow1 = MakeVector3(1.0F, 0.0F, 0.0F);
+				bow1 = bow1.Normalize();
+				const Vector3 bow2 =
+					Vector3::Cross(dirA, bow1).Normalize();
+				const float bowA = (float)(Next() >> 8) *
+					((float)kTwoPi / 16777216.0F);
+				const Vector3 bow =
+					(bow1 * std::cos(bowA) +
+					 bow2 * std::sin(bowA)) * 0.35F;
+				const auto Spine = [&](float s) {
+					return dirA * (strandLen * s) +
+					       bow * (strandLen * s * s);
+				};
 				const int n = std::max(6, std::min(16,
 					  (int)(strandLen / spacing + 0.5F)));
 				for (int i = 0; i < n; ++i) {
@@ -1085,8 +1105,8 @@ namespace spades {
 					const float s1 = (float)(i + 1) / n;
 					if ((s0 + s1) * 0.5F > g)
 						break; // past the grown share
-					const Vector3 p0 = dirA * (strandLen * s0);
-					const Vector3 p1 = dirA * (strandLen * s1);
+					const Vector3 p0 = Spine(s0);
+					const Vector3 p1 = Spine(s1);
 					const Vector4 w0 = orientation *
 						  MakeVector4(p0.x, p0.y, p0.z, 0.0F);
 					const Vector4 w1 = orientation *
