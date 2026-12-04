@@ -237,7 +237,7 @@ namespace spades {
 			 * own pulse - quick to swell, slow to relax, three
 			 * times as fast in the fury. The segment kv6 drawn
 			 * again along the curve, its neutral voxels recoloured
-			 * - green at rest, a red-orange flash in the fury;
+			 * - green at rest, the Boomer head blink in the fury;
 			 * nothing here reads or writes the wire. */
 			void RenderTentacles();
 			/** One drop of the trail: blood out of the ball's centre,
