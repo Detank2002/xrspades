@@ -69,6 +69,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       version: ${{ inputs.version }}
+      macos_soft: true
     secrets: inherit
 
   publish:
@@ -143,7 +144,10 @@ jobs:
           done < artifacts.tsv
           list+="The **ZeroSpadesX-${VERSION}-...** files are the same packages, for ZeroSpades X's self-updater: XRSpades was called ZeroSpades X."$'\n'
 
-          for want in windows-x64 windows-x86 macos-arm64 macos-intel linux-x64 linux-nix; do
+          # macos-arm64 is optional: GitHub's macOS arm64 runner pool is
+          # unreliable, and a release publishes without the arm64 package
+          # when that build could not run; it is listed above when it built.
+          for want in windows-x64 windows-x86 macos-intel linux-x64 linux-nix; do
             [ -f "release-assets/XRSpades-${VERSION}-${want}.zip" ] || { echo "::error::no ${want} package"; exit 1; }
             [ -f "release-assets/ZeroSpadesX-${VERSION}-${want}.zip" ] || { echo "::error::no ${want} package under its old name"; exit 1; }
           done

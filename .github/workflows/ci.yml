@@ -29,6 +29,11 @@ on:
         type: boolean
         required: false
         default: false
+      macos_soft:
+        description: "The Apple Silicon build does not fail the run when GitHub has no macOS arm64 runner (the release then publishes without the arm64 package)"
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   guard:
@@ -185,6 +190,10 @@ jobs:
             arch: arm64
             artifact: XRSpades-macos-arm64
     runs-on: ${{ matrix.runner }}
+    # GitHub's macOS arm64 runner pool is often exhausted ("not acquired by
+    # Runner of type hosted"); with macos_soft the Apple Silicon build fails
+    # the job only, not the run. The xrspades CI keeps it blocking.
+    continue-on-error: ${{ inputs.macos_soft == true && matrix.name == 'Apple Silicon' }}
     env:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
     steps:
