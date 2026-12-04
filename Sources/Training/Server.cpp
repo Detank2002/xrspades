@@ -866,6 +866,7 @@ struct Turret {
     int owner = -1;               // the builder, whose the kills are
     int aim_id = -1;              // the walker it is on, when it is on one
     bool locked = false;
+    bool boss_aim = false;         // the ball holds the aim, not a walker
     uint8_t yaw_pack = 0, pitch_pack = 0;   // the aim, quantized for the wire
     double next_scan = 0.0, next_fire = 0.0;
     // What its buyer paid for it, base and raisings alike: the word
@@ -3435,18 +3436,40 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // a whole owes nothing, and one that did owes its own empty
         // word still.
         if (bosses.empty() && !bosses_sent_any) return;
-        std::vector<Vec3> people;
-        for (auto& q : players)
+        std::vector<boss::Target> people;
+        int pslot = -1;
+        for (auto& q : players) {
+            ++pslot;
             if (q && q->alive && !q->zombie && q->playing() &&
-                q->team == kPeople)
-                people.push_back(q->body.pos);
+                q->team == kPeople) {
+                boss::Target t;
+                t.id = pslot;
+                t.pos = q->body.pos;
+                people.push_back(t);
+            }
+        }
+        // the turrets the ball has heat on hunt like players: their
+        // own column stands in for a body
+        for (const Turret& tr : turrets) {
+            if (!bosses.aggro_on(boss::kTurretTargetBase +
+                                 static_cast<int>(tr.id)))
+                continue;
+            boss::Target t;
+            t.id = boss::kTurretTargetBase + static_cast<int>(tr.id);
+            t.pos = Vec3{static_cast<float>(tr.x) + 0.5F,
+                         static_cast<float>(tr.y) + 0.5F,
+                         static_cast<float>(tr.z) + 0.5F};
+            people.push_back(t);
+        }
         bosses.tick(*this, phys_map, people, *this, world_time, kTick);
         // The guns' own word on the ball: the eye's ray pays the ball's
         // hide at the gun's own cadence - one read a shot, the line of
         // it walked by the solid map the sim itself keeps. The crosshair
         // reports nothing of it: the ball owns no hit feed, and the hurt
         // reads on its own ledger alone.
+        int slot = -1;
         for (auto& q : players) {
+            ++slot;
             if (!q || !q->alive || q->zombie || q->spectator() ||
                 q->team != kPeople)
                 continue;
@@ -3495,7 +3518,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 const Vec3 boss_at{eye.x + dir.x * proj,
                                    eye.y + dir.y * proj,
                                    eye.z + dir.z * proj};
-                bosses.hurt(b.id, boss_dmg, world_time, &boss_at);
+                bosses.hurt(b.id, boss_dmg, world_time, &boss_at, slot);
                 // The shooter's own number: the hurt the server itself
                 // applied, sent by the ball's own Smoke word to the
                 // shooter alone - the turret has no one to tell, and
@@ -3737,9 +3760,14 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 t.next_scan = world_time + turret_cfg.scan;
                 int target = -1;
                 const bool found = turret_targets(t, target);
-                if (found != t.locked) {
-                    t.locked = found;
-                    if (found) t.next_fire = world_time + 0.1;  // a blink to bring the works round
+                if (found) {
+                    t.boss_aim = false;
+                    if (!t.locked) {
+                        t.locked = true;
+                        t.next_fire = world_time + 0.1;  // a blink to bring the works round
+                    }
+                } else if (!t.boss_aim) {
+                    t.locked = false;
                 }
                 t.aim_id = found ? target : -1;
                 if (found) {
@@ -3776,6 +3804,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                         if (o && o->peer && !o->loading && o->ext_turrets && o->playing())
                             send(*o, bw);
                 }
+            } else if (t.boss_aim && bosses.empty()) {
+                // the last ball fell: the works stand down
+                t.boss_aim = false;
+                t.locked = false;
             } else if (!bosses.empty()) {
                 // No walker in range: the ball is a target the works
                 // turn to all the same. The scan's clock stands down
@@ -3783,6 +3815,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 // cadence, and the shot announces itself the same word the
                 // walker's does.
                 const Vec3 muzzle = turret_muzzle(t);
+                bool boss_held = false;
                 for (const boss::Boss& b : bosses.bosses) {
                     if (!b.alive) continue;
                     const float dx = b.pos.x - muzzle.x;
@@ -3791,7 +3824,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                     const float d2 = dx * dx + dy * dy + dz * dz;
                     if (d2 > turret_cfg.range * turret_cfg.range)
                         continue;
-                    if (world_time < t.next_fire) break;
+                    if (world_time < t.next_fire) {
+                        boss_held = true;
+                        break;
+                    }
                     // the line of it: a wall between stands the shot
                     bool clear = true;
                     const float dist = std::sqrt(d2);
@@ -3814,16 +3850,22 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                     }
                     if (!clear) continue;
                     // the works turn to it, and the state's own word
-                    // carries the aim out
+                    // carries the aim out - locked rides along, or
+                    // the client never turns the works
                     t.yaw_pack = turret_yaw_pack(dx, dy);
                     t.pitch_pack = turret_pitch_pack(dx, dy, dz);
+                    t.locked = true;
+                    t.boss_aim = true;
+                    boss_held = true;
                     t.next_fire =
                         world_time + turret_cfg.interval[
                             static_cast<size_t>(t.level) - 1];
                     bosses.hurt(b.id,
                                 turret_cfg.damage[
                                     static_cast<size_t>(t.level) - 1],
-                                world_time, &muzzle);
+                                world_time, &muzzle,
+                                boss::kTurretTargetBase +
+                                    static_cast<int>(t.id));
                     ByteWriter bw;
                     proto::write_turret_shot(bw, t.id);
                     for (auto& o : players)
@@ -3831,6 +3873,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                             o->playing())
                             send(*o, bw);
                     break;
+                }
+                // no ball held the aim: the works stand down
+                if (!boss_held && t.boss_aim) {
+                    t.boss_aim = false;
+                    t.locked = false;
                 }
             }
             ++i;
@@ -7593,7 +7640,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             const float dmg =
                 nade::blast_damage(&phys_map, pos, b.pos, scale, reach_scale);
             if (static_cast<int>(dmg) <= 0) continue;
-            bosses.hurt(b.id, static_cast<int>(dmg), world_time, &pos);
+            bosses.hurt(b.id, static_cast<int>(dmg), world_time, &pos,
+                        g.owner);
             // The thrower's own number, the guns' own honesty: the
             // burst's word on the ball, sent to the hand that threw
             // it alone.
