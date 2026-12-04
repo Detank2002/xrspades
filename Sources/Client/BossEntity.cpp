@@ -995,13 +995,11 @@ namespace spades {
 			if (limbLen < 0.05F)
 				limbLen = kBossRadius * 0.35F;
 
-			// the loops live outside the skin: each swells out of
-			// the heart and comes back beyond the surface. The
-			// reach is sized against the ball first, the limb only
-			// tuning it, so no limb measurement ever buries a loop
-			// inside the mass
-			const float loopReach =
-				std::max(limbLen * 1.5F, kBossRadius * 1.3F);
+			// the loops hug the ball: each swells out of the
+			// heart and comes back, its farthest reach only just
+			// past the skin, so the ball keeps its mass and the
+			// drops read as its own pulses
+			const float loopReach = kBossRadius * 1.25F;
 
 			// the segment: a quarter over its share of the curve,
 			// so the joints overlap on a bend
@@ -1027,8 +1025,8 @@ namespace spades {
 
 			// one segment drawn frame: standing at its place, its
 			// local +Z - the kv6 capped end - along the tangent,
-			// the frame every piece stands in. `size` tapers the
-			// segment, so a loop reads pointed toward the heart
+			// the frame every piece stands in. `size` scales the
+			// segment: a taper, or a pulse's whole own scale
 			const auto DrawSegment = [&](const Vector3& at,
 				const Vector3& tangent, float size) {
 				const float tl = tangent.GetLength();
@@ -1055,6 +1053,24 @@ namespace spades {
 				r->RenderModel(*tentacleModel, param);
 			};
 
+			// the colour a tentacle wears this frame: green at
+			// rest, and in the fury the blink of a Boomer's head
+			// on its wick - the shade flips between a red and its
+			// dim mate on a beat four a second. The shades are the
+			// boomer's own (Training/Server.cpp: kBoomRed,
+			// kBoomRedDim). `offset` is the tentacle's own place
+			// in the beat
+			const auto TentColor = [&](float offset) {
+				if (!fury)
+					return MakeVector3(0.10F, 0.85F, 0.25F);
+				float phase = std::fmod(age * 4.0F + offset, 1.0F);
+				if (phase < 0.0F)
+					phase += 1.0F;
+				return phase < 0.5F
+					? MakeVector3(1.0F, 0.125F, 0.125F) // 0xFF2020
+					: MakeVector3(0.561F, 0.063F, 0.063F); // 0x8F1010
+			};
+
 			for (const Tentacle &t : tentacles) {
 				// the pulse: each tentacle on its own period, the fury
 				// running the same curve three times as fast
@@ -1067,24 +1083,9 @@ namespace spades {
 				if (g < 0.02F)
 					continue; // pulled all the way in
 
-				// the colour this pulse wears: green at rest, and in
-				// the fury the blink of a Boomer's head on its wick -
-				// the shade flips between a red and its dim mate on
-				// a beat four a second, each tentacle its own offset
-				// in the beat. The shades are the boomer's own
-				// (Training/Server.cpp: kBoomRed, kBoomRedDim)
-				if (fury) {
-					float phase = std::fmod(
-						age * 4.0F +
-							t.sway * (1.0F / (float)kTwoPi), 1.0F);
-					if (phase < 0.0F)
-						phase += 1.0F;
-					tentColor = phase < 0.5F
-						? MakeVector3(1.0F, 0.125F, 0.125F) // 0xFF2020
-						: MakeVector3(0.561F, 0.063F, 0.063F); // 0x8F1010
-				} else {
-					tentColor = MakeVector3(0.10F, 0.85F, 0.25F);
-				}
+				// the colour this drop wears this pulse
+				tentColor = TentColor(
+					t.sway * (1.0F / (float)kTwoPi));
 
 				const Vector3 dirA =
 					TentacleBearing(t.theta, t.phi);
@@ -1144,14 +1145,77 @@ namespace spades {
 						  MakeVector4(p0.x, p0.y, p0.z, 0.0F);
 					const Vector4 w1 = orientation *
 						  MakeVector4(p1.x, p1.y, p1.z, 0.0F);
-					// the taper: pointed at the heart, full girth at
-					// the swell
+					// the taper, and the pulse's own scale over the
+					// whole drop: it swells out of the heart and
+					// shrinks back to nothing, segments and all
 					DrawSegment(
 						base + MakeVector3(w0.x + w1.x, w0.y + w1.y,
 						                   w0.z + w1.z) * 0.5F,
 						MakeVector3(w1.x - w0.x, w1.y - w0.y,
 						           w1.z - w0.z),
-						0.55F + 0.45F * (s0 + s1) * 0.5F);
+						(0.55F + 0.45F * (s0 + s1) * 0.5F) * g);
+				}
+			}
+
+			// the straight tentacles: one per limb piece the wire
+			// sent, along the limb's own bearing, the way the limb
+			// itself points - one end at the heart, the free end as
+			// far out as the limb's own reach. The pulse reveals the
+			// strand from the heart, so it reaches out and pulls
+			// back in whole
+			for (std::size_t pi = 0; pi < pieces.size(); ++pi) {
+				const ServerBossPiece &p = pieces[pi];
+				if (!p.alive || p.part < 2 || p.part > 5)
+					continue; // the limbs alone: arms and legs
+				// the strand's own pulse, off the wire id and its
+				// place in the wire's list: the same numbers on
+				// every client
+				std::uint32_t seed = 0x9E3779B9u * wireId +
+					0x85EBCA6Eu + 0x1B873593u * (std::uint32_t)pi;
+				auto Next = [&seed]() {
+					seed ^= seed << 13;
+					seed ^= seed >> 17;
+					seed ^= seed << 5;
+					return seed;
+				};
+				const float period = 5.0F +
+					(float)(Next() >> 8) * (4.0F / 16777216.0F);
+				const float phase =
+					(float)(Next() >> 8) * (1.0F / 16777216.0F);
+				const float pulsePeriod =
+					fury ? period * (1.0F / 3.0F) : period;
+				float u = std::fmod(age / pulsePeriod + phase, 1.0F);
+				if (u < 0.0F)
+					u += 1.0F;
+				const float g = TentacleGrowth(u);
+				if (g < 0.02F)
+					continue;
+				// the colour this strand wears this pulse
+				tentColor = TentColor(phase);
+				const Vector3 dirA =
+					TentacleBearing(p.theta, p.phi);
+				const float strandLen = kBossRadius + limbLen;
+				const int n = std::max(6, std::min(16,
+					  (int)(strandLen / spacing + 0.5F)));
+				for (int i = 0; i < n; ++i) {
+					const float s0 = (float)i / n;
+					const float s1 = (float)(i + 1) / n;
+					if ((s0 + s1) * 0.5F > g)
+						break; // past the grown share
+					const Vector3 p0 = dirA * (strandLen * s0);
+					const Vector3 p1 = dirA * (strandLen * s1);
+					const Vector4 w0 = orientation *
+						  MakeVector4(p0.x, p0.y, p0.z, 0.0F);
+					const Vector4 w1 = orientation *
+						  MakeVector4(p1.x, p1.y, p1.z, 0.0F);
+					// the taper: full at the heart, pointed at the
+					// free end
+					DrawSegment(
+						base + MakeVector3(w0.x + w1.x, w0.y + w1.y,
+						                   w0.z + w1.z) * 0.5F,
+						MakeVector3(w1.x - w0.x, w1.y - w0.y,
+						           w1.z - w0.z),
+						1.0F - 0.45F * (s0 + s1) * 0.5F);
 				}
 			}
 		}
