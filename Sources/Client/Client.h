@@ -182,12 +182,11 @@ namespace spades {
 			bool readyToClose;
 			float worldSubFrame;
 
-			// The spit trail's own clock: when its next green puff may
-			// ride a flight, and the flight its NetLog last spoke of.
-			// Both belong to the game, not the process - a client born
-			// again restarts its clock at zero, and a throttle left
-			// over from the game before would hold its peace through
-			// the minutes the old one ran.
+			// The spit trail's clock: when its next green puff may be emitted
+			// along a flight, and the flight its NetLog last named. Both belong
+			// to the game, not the process - a client restarted resets its
+			// clock to zero, and a throttle left over from the game before
+			// would stay silent through the minutes the old one ran.
 			float nextTrailPuff = 0.0F;
 			const Grenade *spitTrailTold = nullptr;
 
@@ -241,8 +240,8 @@ namespace spades {
 			// drawn with. Empty when the server does not negotiate it.
 			PlayerOutfits playerOutfits;
 			SmokeRegistry smokes;
-			// The Smoke extension's paths (version 2): the ways in this
-			// client draws on its own, a line a front.
+			// The Smoke extension's paths (version 2): the routes this client
+			// draws on its own, one line per front.
 			TrailLayer trails;
 
 			/** The Tower Defense store's standing, as the Smoke extension's
@@ -654,7 +653,7 @@ namespace spades {
 			void OnSpawnPressed();
 			void OnClosePressed();
 
-			// Killsteak sounds
+			// Killstreak sounds
 			std::vector<Handle<IAudioChunk>> killSounds;
 			void LoadKillSounds();
 
