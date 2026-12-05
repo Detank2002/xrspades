@@ -62,7 +62,7 @@ DEFINE_SPADES_SETTING(cg_bossHurtBlood, "1"); // 1 = the hits gush at the ball
 DEFINE_SPADES_SETTING(cg_bossHurtBloodPerHp, "0.25"); // drops per damage point
 DEFINE_SPADES_SETTING(cg_bossAmbient, "1"); // 1 = the ball plays its own loops
 DEFINE_SPADES_SETTING(cg_bossAmbientVolume, "24"); // loop loudness - gunfire is
-                                                 // loud, and the ball plays over it
+                                                 // loud, and the boss plays over it
 DEFINE_SPADES_SETTING(cg_bossXray, "1"); // 1 = the silhouette shows through walls
 DEFINE_SPADES_SETTING(cg_bossKnockPerHp, "0.1"); // blocks of recoil per damage
                                                    // point, played and kept
@@ -90,9 +90,9 @@ namespace spades {
 	namespace {
 		// the two loops' lengths, per the sample files: boss1 walks at
 		// 0.96 s, boss2 plays at 1.05 s, fades included - but the next
-		// trigger comes at HALF the length: the loop rides two deep,
-		// the pass still swelling under the one just begun, and the
-		// ball speaks twice as often
+		// trigger comes at HALF the length: the loop plays two deep, the
+		// pass still swelling under the one just begun, and the boss sounds
+		// twice as often
 		constexpr float kAmbientCalm = 0.48F;
 		constexpr float kAmbientFury = 0.525F;
 		// audible at a distance: farther than the game's own one
@@ -119,7 +119,7 @@ namespace spades {
 		      orientation(Matrix4::Identity()) {
 			LoadModels();
 			// the silhouette needs the frame to run the renderer's x-ray
-			// pass, which no revealed player opens on its own: the ball
+			// pass, which no revealed player opens on its own: the boss
 			// holds one request for its whole life, so the gate is
 			// already open by the time the scene is built
 			client.AddWorldXRayRequest();
@@ -162,10 +162,10 @@ namespace spades {
 				}
 			}
 
-			// the tentacle segment, the one piece of the ball the wire
-			// never names: the client grows it and pulls it back on
-			// its own. Absent, the ball has no tentacles - never the
-			// game down, the discipline the pieces follow
+			// the tentacle segment, the one piece of the boss the wire
+			// never names: the client grows it and pulls it back on its
+			// own. Absent, the boss has no tentacles - never the game
+			// down, the discipline the pieces follow
 			try {
 				tentacleModel =
 				  r->RegisterModel("Models/Boss/Tentacle.kv6");
@@ -179,11 +179,11 @@ namespace spades {
 			return nullptr;
 		}
 
-		// the ball's hide, offered to anything that flies: the first
+		// the boss's hide, offered to anything that flies: the first
 		// skin the segment crosses, the same way the server's rocket
 		// code reads it (the same radius, the same centre the eye
 		// follows, eased toward the wire's last position). A segment
-		// that begins inside a ball meets it where it begins.
+		// that begins inside the boss meets it where it begins.
 		bool BossEntity::SegmentMeetsBoss(const Vector3& from,
 		                                  const Vector3& to,
 		                                  Vector3& outAt,
@@ -204,7 +204,7 @@ namespace spades {
 				float t;
 				if (proj <= 0.0F) {
 					// the centre behind the start: only a start
-					// already inside the ball meets it
+					// already inside the boss meets it
 					if (oc.GetSquaredLength() >
 					    kBossRadius * kBossRadius)
 						continue;
@@ -253,7 +253,7 @@ namespace spades {
 			omega = b.omega;
 			if (!positioned) {
 				// the first packet it ever gets: take the seat at once,
-				// so the ball never slides in from the map's corner
+				// so the boss never slides in from the map's corner
 				position = target;
 				positioned = true;
 			}
@@ -287,7 +287,7 @@ namespace spades {
 				return;
 
 			if (!(float)cg_bossServer) {
-				// the player asked for no balls: every one comes
+				// the player asked for no bosses: every one comes
 				// down - quietly, a console setting, not a death
 				std::vector<BossEntity *> live(s_serverBosses);
 				for (BossEntity *b : live)
@@ -336,7 +336,7 @@ namespace spades {
 				BossEntity *b = FindById(m.id);
 				if (b)
 					b->ApplyMove(m);
-				// a move for a ball never named: the full state was
+				// a move for a boss never named: the full state was
 				// missed (a packet dropped); the five-second full
 				// packet covers it. Nothing to do but wait for it.
 			}
@@ -347,18 +347,18 @@ namespace spades {
 		// read here is the body alone, each packet as the server half
 		// (Training/Boss.h) writes it - so a mode ports the boss by
 		// porting these files, and Smoke.cpp needs no knowledge of
-		// the ball.
+		// the boss.
 		namespace boss {
 		void HandleSmokeSub(std::uint8_t sub, NetPacketReader &r,
 		                    Client &client) {
 			switch (sub) {
 			case kSubFull: {
-				// count then each ball complete: id x y z
+				// count then each boss complete: id x y z
 				// yaw roll chase hp hp_max, a piece count, and
 				// every piece as 4 bytes - the variant, part and
 				// life packed in one, then the three angles of
-				// its place and tilt on the ball. The whole set
-				// of the server's balls, replacing everything
+				// its place and tilt on the boss. The whole set
+				// of the server's bosses, replacing everything
 				// sent before: count 0 is valid too - none stand.
 				if (r.GetNumRemainingBytes() < 1) {
 					SPLog("Dropped a Boss of the wrong size");
@@ -428,7 +428,7 @@ namespace spades {
 				BossEntity::ApplyServerBosses(client, std::move(list));
 				} break;
 			case kSubMove: {
-				// count then each ball's light state, 10 bytes
+				// count then each boss's light state, 10 bytes
 				// apiece: id x y z yaw roll chase hp. The bearing
 				// and the roll speed are the client's own to turn
 				// into the tumble between the full packets.
@@ -500,22 +500,22 @@ namespace spades {
 		}
 		} // namespace boss
 
-		// the ball's damage number: the server's word on the damage it
+		// the boss's damage number: the server's word on the damage it
 		// applied, sent to the shooter alone. The wire owes it - the
-		// ball's hide is the server's own to read, its hp a ledger no
-		// client could predict - so the number is the server's alone,
-		// the same honesty the Damage Markers extension owes a player.
-		// One number per ball: the shots of a burst pile onto it the
-		// way a shotgun's pellets pile on a player, and it never waits
-		// the refusal delay a predicted number does - the server
-		// already said it.
+		// boss's hide is the server's own to read, its hp a value no
+		// client could predict - so the number is the server's alone, the
+		// same record the Damage Markers extension gives a player. One
+		// number per boss: the shots of a burst pile onto it the way a
+		// shotgun's pellets pile on a player, and it never waits the
+		// refusal delay a predicted number does - the server already
+		// said it.
 		void Client::ApplyBossDamage(std::uint8_t bossId, int damage,
 		                             const Vector3& position) {
 			if (damage == 0)
 				return;
 			if (!(bool)cg_damageIndicators)
 				return;
-			// a key no player ever wears: the ball's own wire id,
+			// a key no player ever wears: the boss's own wire id,
 			// lifted past every player slot
 			const int key = 0x100 + bossId;
 			for (DamageIndicator& ind : damageIndicators) {
@@ -532,8 +532,8 @@ namespace spades {
 
 		bool BossEntity::Update(float dt) {
 			if (dead) {
-				// The wire took it down: the ball's death, sent at
-				// once - unless the console asked the balls away,
+				// The wire took it down: the boss's death, sent at
+				// once - unless the console asked the bosses away,
 				// which is a setting and not a death.
 				if (!hushed)
 					Burst();
@@ -543,7 +543,7 @@ namespace spades {
 			// the clock the limbs' ragdoll wobble swings on
 			age += dt;
 
-			// the console values, handed to the ball's brain once a
+			// the console values, handed to the boss brain once a
 			// frame while a boss stands: the knockback numbers and
 			// the chase leap cadence (the brain keeps its own until
 			// this first call)
@@ -555,7 +555,7 @@ namespace spades {
 
 			// the centre eases toward the wire's last position, close
 			// enough to smooth the tenth-of-a-second gaps and quick
-			// enough to never drag behind a rolling ball
+			// enough to never drag behind a rolling boss
 			if (!positioned) {
 				position = target;
 				positioned = true;
@@ -567,7 +567,7 @@ namespace spades {
 			// the roll: turn the whole frame about the axis the bearing
 			// names, the horizontal perpendicular to the right of the
 			// way it rolls. The visual up is -Z (z grows down), so
-			// up x dir is the axis; if the ball tumbles the wrong way in
+			// up x dir is the axis; if the boss tumbles the wrong way in
 			// play, this cross is the one line to flip.
 			if (omega > 0.001F) {
 				const Vector3 dir(std::sin(moveYaw), std::cos(moveYaw), 0.0F);
@@ -578,7 +578,7 @@ namespace spades {
 			}
 
 			// the trail it leaves behind: while it rolls, blood pours
-			// out of the ball's centre, every way at once - the same
+			// out of the boss's centre, every way at once - the same
 			// dark red the game's gore sprays, at the pace the setting
 			// names, fogged out with the rest of the far world. A
 			// carry keeps whole drops out of the fractional rate, so
@@ -601,7 +601,7 @@ namespace spades {
 				bloodCarry = 0.0F;
 			}
 
-			// the ball's own voice, boss1 while it walks and boss2 in
+			// the boss's own voice, boss1 while it walks and boss2 in
 			// the fury: the sample's own length is the loop, for the
 			// audio device has no loop primitive
 			if ((float)cg_bossAmbient && !client.IsMuted())
@@ -722,10 +722,10 @@ namespace spades {
 			                             position, param);
 		}
 
-		// The one place the ball's composition is read: one piece's
+		// The one place the boss's composition is read: one piece's
 		// complete drawn frame - seat, tilt, ragdoll swing, scale - and
 		// the outward direction it points. Render3D draws it and Burst
-		// flies it, the same frame both times, so the ball's death reads
+		// flies it, the same frame both times, so the boss's death reads
 		// as it coming apart where the eye last saw it, and not as an
 		// explosion at its centre.
 		bool BossEntity::PieceFrame(const ServerBossPiece &p,
@@ -740,17 +740,16 @@ namespace spades {
 			if (!model)
 				return false; // the file was absent: no piece there
 
-			// the piece's bearing on the ball, turned by the roll the
-			// client has kept: a direction in the ball's frame. Theta
-			// counts from +Y toward +X (azimuth), phi is the latitude,
-			// positive up (z down), so the direction is the horizontal
-			// (sin theta, cos theta) cos phi, lifted by -sin phi on z.
-			// The old line swapped the factors (x = cos theta sin
-			// theta): no direction could ever carry a strong x, and
-			// every bearing near a quarter turn collapsed onto the
-			// poles - the whole composition crushed into the one
-			// great circle of the Y-Z plane, the ring the eye could
-			// not stop seeing, whatever the depths did
+			// the piece's bearing on the boss, turned by the roll the client
+			// has kept: a direction in the boss's frame. Theta counts from +Y
+			// toward +X (azimuth), phi is the latitude, positive up (z down),
+			// so the direction is the horizontal (sin theta, cos theta) cos
+			// phi, lifted by -sin phi on z. The old line swapped the factors
+			// (x = cos theta sin theta): no direction could ever carry a
+			// strong x, and every bearing near a quarter turn collapsed onto
+			// the poles - the whole composition crushed into the one great
+			// circle of the Y-Z plane, the ring the eye could not stop
+			// seeing, whatever the depths did
 			const float ct = std::cos(p.theta), st = std::sin(p.theta);
 			const float cp = std::cos(p.phi), sp = std::sin(p.phi);
 			const Vector3 local(st * cp, ct * cp, -sp);
@@ -763,27 +762,24 @@ namespace spades {
 				return false;
 			outward = outward / len;
 
-			// how deep the part sits into the ball, as a share of the
-			// radius: the torsos sink to the very core, the heads sit
-			// half-buried in that mass with their faces out, the
-			// limbs root inside it and reach past its surface - the
-			// parts clip through their neighbours, packed the way a
-			// ball that rolled itself together would look.
+			// how deep the part sits into the boss, as a share of the radius:
+			// the torsos sink to the very core, the heads sit half-buried in
+			// that mass with their faces out, the limbs root inside it and
+			// reach past its surface - the parts clip through their
+			// neighbours, packed the way a boss that rolled itself together
+			// would look.
 			//
-			// The share is drawn from the piece's own wire-said
-			// orient, which the server picks at random, NEVER from
-			// its bearing: a depth that rides the bearing sweeps once
-			// round the ball, and every part of a kind then lies on
-			// its own spiral ramp, the classes spaced apart like
-			// three coiled shells - the very spiral the first look
-			// threw out. The orient is uncorrelated with the place on
-			// the ball, so the depths scatter; and the classes' own
-			// bands overlap (torsos 0.05-0.35, heads 0.30-0.55, limbs
-			// 0.30-0.60), so no class rides its own shell: one
-			// shapeless connected mass, torsos and heads and limbs
-			// all through one another - the limbs pulled in deep,
-			// their roots buried in the middle of it, no
-			// free-floating ends
+			// The share is drawn from the piece's own wire-said orient, which
+			// the server picks at random, NEVER from its bearing: a depth that
+			// rides the bearing sweeps once round the boss, and every part of a
+			// kind then lies on its own spiral ramp, the classes spaced apart
+			// like three coiled shells - the very spiral the first look threw
+			// out. The orient is uncorrelated with the place on the boss, so
+			// the depths scatter; and the classes' own bands overlap (torsos
+			// 0.05-0.35, heads 0.30-0.55, limbs 0.30-0.60), so no class rides
+			// its own shell: one shapeless connected mass, torsos and heads and
+			// limbs all through one another - the limbs pulled in deep, their
+			// roots buried in the middle of it, no free-floating ends
 			const float depth01 =
 			  p.orient * (1.0F / (float)kTwoPi); // random, stable
 			const float embed =
@@ -797,7 +793,7 @@ namespace spades {
 			                                 0.0F);
 			// the ground gap, closed from the console: the mass the
 			// eye reads is a little smaller than the 2.8-block sphere
-			// the physics rests on the ground plane, so the drawn ball
+			// the physics rests on the ground plane, so the drawn boss
 			// rides high above the floor its position says. The sink
 			// walks the composed pieces down toward that floor - zero
 			// rides high again, a full radius would bury the middle in
@@ -806,7 +802,7 @@ namespace spades {
 			const Vector3 at =
 			  position + MakeVector3(seat.x, seat.y, seat.z + sink);
 
-			// the piece stands on the ball's surface pointing out:
+			// the piece stands on the boss's surface pointing out:
 			// its model's up (the renderer's own +Z, the axis the
 			// turret's FromAxis maps upright) along `outward`, and
 			// any tangent for the other two axes
@@ -845,7 +841,7 @@ namespace spades {
 			} else {
 				// every other piece: tilted by its own wire-said
 				// orient round its outward axis, so the parts lie
-				// on the ball at every angle
+				// on the boss at every angle
 				mat = Matrix4::FromAxis(right, fwd, outward, at) *
 				      Matrix4::Rotate(MakeVector3(0.0F, 0.0F, 1.0F),
 				                      p.orient) *
@@ -889,7 +885,7 @@ namespace spades {
 			return true;
 		}
 
-		// The ball's death, sent at once: every attached piece blown
+		// The boss's death, sent at once: every attached piece blown
 		// the way it pointed out, from where the eye last saw it, and
 		// the chunks of the mass between them - the body burst's own
 		// physics worn by the boss (BossBurstEntity), gated by the
