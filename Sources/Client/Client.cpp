@@ -1044,6 +1044,7 @@ namespace spades {
 			// own reading, so no UI is built while a packet is parsed.
 			// /tips raises it again.
 			if (!modeIntroShown && IsLimboViewActive() && storeState.received) {
+				SPLog("Mode intro: raised on the team selection screen");
 				modeIntroShown = true;
 				if (scriptedUI)
 					scriptedUI->OpenModeIntro();
