@@ -32,7 +32,6 @@
 #include <Gui/UI/Widgets/DrawUtils.h>
 #include <Gui/UI/Widgets/Label.h>
 #include <Gui/UI/Widgets/ListView.h>
-#include <Gui/UI/Widgets/TextViewer.h>
 #include <Gui/UI/Widgets/VoxelModelPreview.h>
 #include <algorithm>
 #include <cmath>
@@ -53,9 +52,10 @@ namespace spades {
 		using gui::ui::SetColorNP;
 
 		// The specials' cards: the head's square size, the angle the
-		// heads stand at, and one card a row of the list.
+		// heads stand at, and one card a row of the list. The heads'
+		// kv6 face away from the reader; half a turn turns them round.
 		constexpr float kHeadSize = 48.0F;
-		constexpr float kHeadYaw = 0.5F;
+		constexpr float kHeadYaw = 0.5F + 3.14159265F;
 		constexpr float kCardRowHeight = 84.0F;
 
 		// One special of the pak's own words: the name the intro gives
@@ -66,6 +66,8 @@ namespace spades {
 			std::string name;
 			std::string description;
 			const char* folder = nullptr;
+			// The redacted one: a black square where its head would be.
+			bool black = false;
 		};
 
 		// The skin folder each special's head stands in, under
@@ -76,7 +78,8 @@ namespace spades {
 				const char* name;
 				const char* folder;
 			} kSkins[] = {
-				{"Grunt", "ZombieGrunt1"},    {"Leaper", "ZombieLeaper"},
+				{"Grunt", "ZombieGrunt1"},    {"Tank", "ZombieTank"},
+				{"Leaper", "ZombieLeaper"},
 				{"Spitter", "ZombieSpitter"}, {"Boomer", "ZombieBoomer"},
 				{"Breaker", "ZombieYellow"},  {"Healer", "ZombiePurple"},
 			};
@@ -160,6 +163,10 @@ namespace spades {
 					}
 					spec.description = words;
 					spec.folder = SpecialSkinFolder(spec.name);
+					// The boss keeps its surprise: its card is a black square,
+					// no head at all.
+					if (spec.name == "[REDACTED]")
+						spec.black = true;
 					specials.push_back(spec);
 				}
 				block.clear();
@@ -173,12 +180,60 @@ namespace spades {
 			flush();
 		}
 
-		// One special's card: the head rasterized from the skin's own
-		// kv6 on the left, the pak's words beside it. A head that
-		// cannot be read leaves the square empty; the words stand.
-		class SpecialCard : public gui::ui::UIElement {
+				// The words wrap once at the width they are given: whole words
+		// to a line, a word too long standing on its own. A blank line
+		// in the source stands as a blank line out.
+		static std::vector<std::string> WrapWords(const std::string& text,
+		                                          IFont* font, float width) {
+			std::vector<std::string> lines;
+			std::string rest = text;
+			while (!rest.empty()) {
+				const size_t end = rest.find('\n');
+					const std::string source =
+						  end == std::string::npos ? rest : rest.substr(0, end);
+					rest = end == std::string::npos
+						         ? std::string()
+						         : rest.substr(end + 1);
+				if (source.find_first_not_of(" \t") == std::string::npos) {
+					lines.push_back(std::string());
+					continue;
+				}
+				std::string line;
+				std::string words = source;
+				while (!words.empty()) {
+					const size_t space = words.find(' ');
+					const std::string word =
+						  space == std::string::npos ? words : words.substr(0, space);
+					words = space == std::string::npos
+						          ? std::string()
+						          : words.substr(space + 1);
+					if (word.empty())
+						continue;
+					const std::string joined =
+						  line.empty() ? word : line + " " + word;
+					if (!line.empty() && font != nullptr &&
+						    font->Measure(joined).x > width) {
+						lines.push_back(line);
+						line = word;
+					} else {
+						line = joined;
+					}
+				}
+				if (!line.empty())
+					lines.push_back(line);
+			}
+			return lines;
+		}
+
+		// One row of the page's single list: a block of the mode's own
+		// words, the specials' heading, or one special's card. Every
+		// row stands as tall as a card, so one scrollbar walks the page.
+		class IntroRow : public gui::ui::UIElement {
+			enum class Kind { Text, Heading, Card };
+			Kind kind;
 			std::string name;
 			std::vector<std::string> lines;
+			bool black = false;
 			std::string headPath;
 			std::unique_ptr<gui::ui::VoxelModelPreview> preview;
 			Handle<IImage> image;
@@ -216,36 +271,30 @@ namespace spades {
 			}
 
 			public:
-			SpecialCard(UIManager* manager, const ModeIntroSpecial& spec,
-			            IFont* font, float textWidth)
-			    : UIElement(manager), name(spec.name) {
+			// The mode's own words: wrapped lines, four to a row.
+			IntroRow(UIManager* manager, IFont* font,
+			         std::vector<std::string> textLines)
+			    : UIElement(manager), kind(Kind::Text),
+			      lines(std::move(textLines)) {
 				SetFont(font);
-				// The words wrap once, here, at the width they hold on the
-				// card; the bounds the list gives never change them.
-				const float wordsWidth = textWidth - (kHeadSize + 8.0F);
-				std::string rest = spec.description;
-				std::string line;
-				while (!rest.empty()) {
-					const size_t space = rest.find(' ');
-					const std::string word =
-						  space == std::string::npos ? rest : rest.substr(0, space);
-					rest = space == std::string::npos
-						         ? std::string()
-						         : rest.substr(space + 1);
-					if (word.empty())
-						continue;
-					const std::string joined =
-						  line.empty() ? word : line + " " + word;
-					if (!line.empty() && font != nullptr &&
-						    font->Measure(joined).x > wordsWidth) {
-						lines.push_back(line);
-						line = word;
-					} else {
-						line = joined;
-					}
-				}
-				if (!line.empty())
-					lines.push_back(line);
+			}
+
+			// The specials' heading, in the heading font.
+			IntroRow(UIManager* manager, IFont* headingFont,
+			         const std::string& heading)
+			    : UIElement(manager), kind(Kind::Heading) {
+				lines.push_back(heading);
+				SetFont(headingFont);
+			}
+
+			// One special's card: the head beside the words.
+			IntroRow(UIManager* manager, IFont* font,
+			         const ModeIntroSpecial& spec, float textWidth)
+			    : UIElement(manager), kind(Kind::Card), name(spec.name),
+			      black(spec.black) {
+				SetFont(font);
+				lines = WrapWords(spec.description, font,
+					                 textWidth - (kHeadSize + 8.0F));
 				// The head's model: the custom skin the zombie itself wears
 				// in the game.
 				if (spec.folder != nullptr) {
@@ -258,39 +307,65 @@ namespace spades {
 				IRenderer& r = GetManager().GetRenderer();
 				const Vector2 pos = GetScreenPosition();
 				const Vector2 sz = size;
-				if (!loaded)
-					LoadHead();
-				// The head: rasterized once at the size it is drawn, and
-				// stood still for the page.
-				if (preview && !image) {
-					try {
-						const float density =
-							  std::min({std::max(1.0F, r.ScreenPixelRatio()), 2.0F,
-							            512.0F / kHeadSize});
-						const int side = std::max(
-							  1, static_cast<int>(std::floor(kHeadSize * density)));
-						auto pixels = preview->Rasterize(side, side, kHeadYaw);
-						auto bitmap = Handle<Bitmap>::New(pixels.data(), side, side);
-						image = r.CreateImage(*bitmap);
-					} catch (const std::exception& e) {
-						SPLog("Mode intro: %s's head could not be drawn: %s",
-						      name.c_str(), e.what());
-						preview.reset();
+				IFont* font = GetFont();
+				const Vector4 color = MakeVector4(1, 1, 1, 1);
+				const Vector4 shadow = MakeVector4(0, 0, 0, 0.4F);
+				if (kind != Kind::Card) {
+					// The words, a line at a time; the text blocks hold four
+					// lines, the heading one.
+					if (font == nullptr)
+						return;
+					float y = pos.y + 2.0F;
+					for (const std::string& line : lines) {
+						if (!line.empty())
+							font->DrawShadow(line, Vector2(pos.x, y), 1.0F,
+								                 color, shadow);
+						y += 20.0F;
+					}
+					return;
+				}
+				if (black) {
+					// The redacted one: a black square, edged so the dark
+					// panel does not swallow it.
+					const float by = pos.y + (sz.y - kHeadSize) * 0.5F;
+					SetColorNP(r, MakeVector4(0, 0, 0, 1));
+					r.DrawImage(nullptr, AABB2(pos.x, by, kHeadSize, kHeadSize));
+					SetColorNP(r, MakeVector4(1, 1, 1, 0.3F));
+					r.DrawOutlinedRect(pos.x + 0.5F, by + 0.5F,
+						                   pos.x + kHeadSize - 0.5F,
+						                   by + kHeadSize - 0.5F);
+				} else {
+					if (!loaded)
+						LoadHead();
+					// The head: rasterized once at the size it is drawn, and
+					// stood still for the page.
+					if (preview && !image) {
+						try {
+							const float density =
+								  std::min({std::max(1.0F, r.ScreenPixelRatio()), 2.0F,
+								            512.0F / kHeadSize});
+							const int side = std::max(
+								  1, static_cast<int>(std::floor(kHeadSize * density)));
+							auto pixels = preview->Rasterize(side, side, kHeadYaw);
+							auto bitmap = Handle<Bitmap>::New(pixels.data(), side, side);
+							image = r.CreateImage(*bitmap);
+						} catch (const std::exception& e) {
+							SPLog("Mode intro: %s's head could not be drawn: %s",
+							      name.c_str(), e.what());
+							preview.reset();
+						}
+					}
+					if (image) {
+						SetColorNP(r, MakeVector4(1, 1, 1, 1));
+						r.DrawImage(image, AABB2(pos.x,
+							                         pos.y + (sz.y - kHeadSize) * 0.5F,
+							                         kHeadSize, kHeadSize));
 					}
 				}
-				if (image) {
-					SetColorNP(r, MakeVector4(1, 1, 1, 1));
-					r.DrawImage(image, AABB2(pos.x,
-						                         pos.y + (sz.y - kHeadSize) * 0.5F,
-						                         kHeadSize, kHeadSize));
-				}
-				IFont* font = GetFont();
 				if (font == nullptr)
 					return;
 				// The name, and the words under it, beside the head.
 				const float textX = pos.x + kHeadSize + 8.0F;
-				const Vector4 color = MakeVector4(1, 1, 1, 1);
-				const Vector4 shadow = MakeVector4(0, 0, 0, 0.4F);
 				font->DrawShadow(name, Vector2(textX, pos.y + 4.0F), 1.0F,
 					                 color, shadow);
 				float y = pos.y + 26.0F;
@@ -302,33 +377,83 @@ namespace spades {
 			}
 		};
 
-		// The specials list's rows: one card a special, built as the
-		// list asks for it.
-		class SpecialsModel : public gui::ui::ListViewModel {
-			UIManager* manager;
-			IFont* font;
-			float textWidth;
-			std::vector<ModeIntroSpecial> specials;
-
+		// The page's single list: the mode's words in four-line rows,
+		// the specials' heading, then one card a special.
+		class IntroModel : public gui::ui::ListViewModel {
 			public:
-			SpecialsModel(UIManager* manager, IFont* font, float textWidth,
-			              std::vector<ModeIntroSpecial> specials)
-			    : manager(manager), font(font), textWidth(textWidth),
-			      specials(std::move(specials)) {}
+				enum class RowKind { Text, Heading, Card };
+				struct Row {
+					RowKind kind;
+					std::vector<std::string> lines;
+					ModeIntroSpecial spec;
+				};
 
-			int GetNumRows() override {
-				return static_cast<int>(specials.size());
-			}
+				private:
+					UIManager* manager;
+					IFont* font;
+					IFont* headingFont;
+					float textWidth;
+					std::vector<Row> rows;
 
-			Handle<gui::ui::UIElement> CreateElement(int row) override {
-				return Handle<SpecialCard>::New(manager, specials[row], font,
-					                                textWidth)
-					    .Cast<gui::ui::UIElement>();
-			}
+				public:
+					IntroModel(UIManager* manager, IFont* font, IFont* headingFont,
+					           float textWidth, const std::string& modeText,
+					           const std::string& heading,
+					           std::vector<ModeIntroSpecial> specials)
+					    : manager(manager), font(font), headingFont(headingFont),
+					      textWidth(textWidth) {
+						// The mode's own words, four lines to a row.
+						const std::vector<std::string> lines =
+							  WrapWords(modeText, font, textWidth);
+						for (size_t i = 0; i < lines.size(); i += 4) {
+							Row row;
+							row.kind = RowKind::Text;
+							row.lines.assign(lines.begin() + i,
+								                 lines.begin() +
+								                     std::min(i + 4, lines.size()));
+							rows.push_back(std::move(row));
+						}
+						if (!specials.empty()) {
+							// The specials' heading, then one card a special, in the
+							// order the pak writes them.
+							Row headRow;
+							headRow.kind = RowKind::Heading;
+							headRow.lines.push_back(heading);
+							rows.push_back(std::move(headRow));
+							for (const ModeIntroSpecial& spec : specials) {
+								Row row;
+								row.kind = RowKind::Card;
+								row.spec = spec;
+								rows.push_back(std::move(row));
+							}
+						}
+					}
+
+					int GetNumRows() override {
+						return static_cast<int>(rows.size());
+					}
+
+					Handle<gui::ui::UIElement> CreateElement(int row) override {
+						const Row& r = rows[static_cast<size_t>(row)];
+						switch (r.kind) {
+							case RowKind::Text:
+								return Handle<IntroRow>::New(manager, font, r.lines)
+									    .Cast<gui::ui::UIElement>();
+							case RowKind::Heading:
+								return Handle<IntroRow>::New(
+									         manager, headingFont,
+									         r.lines.empty() ? std::string() : r.lines[0])
+									    .Cast<gui::ui::UIElement>();
+							case RowKind::Card:
+							default:
+								return Handle<IntroRow>::New(manager, font, r.spec,
+									                               textWidth)
+									    .Cast<gui::ui::UIElement>();
+						}
+					}
 		};
 
-
-		// The page's own words, as the Tower Defense pak writes them:
+// The page's own words, as the Tower Defense pak writes them:
 		// plain lines, the viewer shows them as they are. The '#'
 		// comment lines are passed over, and a file that cannot be read
 		// at all is not an error: a pak without it raises no page.
@@ -410,7 +535,7 @@ namespace spades {
 					                        contents.GetWidth(), 30));
 				AddChild(title.GetPointerOrNull());
 			}
-			// The pak's words in two: the mode's own above, one card a
+						// The pak's words in two: the mode's own above, one card a
 			// special below, the "THE SPECIALS" line between them.
 			std::string modeText;
 			std::string sectionTitle;
@@ -418,52 +543,27 @@ namespace spades {
 			SplitIntro(text, modeText, sectionTitle, specials);
 			const float bodyTop = contents.min.y + 44.0F;
 			const float backTop = contents.max.y - 44.0F;
-			const float avail = backTop - bodyTop;
-			float textHeight = avail;
-			if (!specials.empty()) {
-				// The mode's words take their cut of the page; the cards take
-				// the rest, and scroll when it runs short.
-				textHeight = std::max(96.0F, std::min(240.0F, avail - 210.0F));
-			}
 			{
-				// The mode's own words, scrolled when they run past their
-				// cut of the page. The bounds come before the text: the
-				// model wraps at the width it is given.
-				auto view = Handle<gui::ui::TextViewer>::New(manager);
-				view->SetFont(&ui->GetFontManager().GetGuiFont());
-				view->SetScrollBarVisible(true);
-				view->SetBounds(AABB2(contents.min.x + 16.0F, bodyTop,
-					                      contents.GetWidth() - 32.0F, textHeight));
-				view->SetText(modeText);
-				AddChild(view.GetPointerOrNull());
-			}
-			if (!specials.empty()) {
-				{
-					// The specials' own heading: the pak's line itself.
-					auto section = Handle<gui::ui::Label>::New(manager);
-					section->text = sectionTitle;
-					section->SetFont(&ui->GetFontManager().GetHeadingFont());
-					section->shadowColor = MakeVector4(0, 0, 0, 0.4F);
-					section->SetBounds(AABB2(contents.min.x + 16.0F,
-						                         bodyTop + textHeight + 6.0F,
-						                         contents.GetWidth() - 32.0F, 24));
-					AddChild(section.GetPointerOrNull());
-				}
-				const float listTop = bodyTop + textHeight + 34.0F;
-				{
-					// The cards, one row a special, scrolled as one list when the
-					// page runs short of room.
-					auto list = Handle<gui::ui::ListViewBase>::New(manager);
-					list->rowHeight = kCardRowHeight;
-					list->SetBounds(AABB2(contents.min.x + 16.0F, listTop,
-						                      contents.GetWidth() - 32.0F,
-						                      backTop - 6.0F - listTop));
-					auto model = Handle<SpecialsModel>::New(
-						  manager, &ui->GetFontManager().GetGuiFont(),
-						  list->GetItemWidth(), std::move(specials));
-					list->SetModel(model.GetPointerOrNull());
-					AddChild(list.GetPointerOrNull());
-				}
+				// One list holds the whole page: the mode's words, the
+				// specials' heading, then the cards, one scrollbar over them
+				// all. The rows stand as tall as the cards, so the list's
+				// height lands on whole rows and no card sticks out over the
+				// button; the shortest window keeps one row standing.
+				auto list = Handle<gui::ui::ListViewBase>::New(manager);
+				list->rowHeight = kCardRowHeight;
+				const float room = backTop - 6.0F - bodyTop;
+				const float listHeight = std::max(
+					  kCardRowHeight,
+					  std::floor(room / kCardRowHeight) * kCardRowHeight);
+				list->SetBounds(AABB2(contents.min.x + 16.0F, bodyTop,
+					                      contents.GetWidth() - 32.0F, listHeight));
+				auto model = Handle<IntroModel>::New(
+					  manager, &ui->GetFontManager().GetGuiFont(),
+					  &ui->GetFontManager().GetHeadingFont(),
+					  list->GetItemWidth(), modeText, sectionTitle,
+					  std::move(specials));
+				list->SetModel(model.GetPointerOrNull());
+				AddChild(list.GetPointerOrNull());
 			}
 			{
 				auto button = Handle<gui::ui::Button>::New(manager);
@@ -495,11 +595,12 @@ namespace spades {
 
 		void ModeIntroWindow::Render() {
 			auto& r = GetManager().GetRenderer();
-			// The same overlay and panel the store page uses, rather than
-			// a chrome of this window's own.
+			// The same overlay and panel the store page uses, rather
+			// than a chrome of this window's own. The veil stands dark
+			// enough to cover the team strip behind it.
 			const float sw = GetManager().screenWidth,
 			            sh = GetManager().screenHeight;
-			SetColorNP(r, MakeVector4(0, 0, 0, 0.7F));
+			SetColorNP(r, MakeVector4(0, 0, 0, 0.9F));
 			r.DrawImage(nullptr, AABB2(0, 0, sw, sh));
 			SetColorNP(r, MakeVector4(0, 0, 0, 0.5F));
 			r.DrawImage(nullptr, PanelRect(sw, sh));
