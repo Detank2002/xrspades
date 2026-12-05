@@ -82,6 +82,23 @@ namespace spades {
 			return out;
 		}
 
+		// The panel: centred, clear of the screen's edges, and held
+		// above the team select strip that stands across the screen's
+		// last 150 rows, so the page and the strip never cover each
+		// other. A window too short for both falls back to the plain
+		// centred cut.
+		static AABB2 PanelRect(float sw, float sh) {
+			const float top = 24.0F;
+			const float bottom = sh - 150.0F - 12.0F;
+			const float w = std::min(sw - 32.0F, 720.0F);
+			float h = std::min(bottom - top, 520.0F);
+			if (h < 160.0F)
+				h = std::min(sh - 48.0F, 520.0F);
+			const float x = (sw - w) * 0.5F;
+			const float y = top + (bottom - top - h) * 0.5F;
+			return AABB2(x, y, w, h);
+		}
+
 		ModeIntroWindow::ModeIntroWindow(UIElement* owner, ClientUI* ui)
 		    : UIElement(owner != nullptr ? &owner->GetManager()
 		                                : &ui->GetUIManager()),
@@ -91,20 +108,18 @@ namespace spades {
 			SetBounds(manager->GetRootElement().GetBounds());
 			isMouseInteractive = true;
 
-			// The panel's shape, the store page's own cut: centred, clear
-			// of the screen's edges.
-			const float w = std::min(manager->screenWidth - 32.0F, 720.0F);
-			const float h = std::min(manager->screenHeight - 48.0F, 520.0F);
-			const AABB2 contents((manager->screenWidth - w) * 0.5F,
-			                      (manager->screenHeight - h) * 0.5F, w, h);
+			// The panel's shape, the store page's own cut: centred,
+			// clear of the screen's edges and of the team select strip.
+			const AABB2 contents = PanelRect(manager->screenWidth,
+			                          manager->screenHeight);
 			{
 				auto title = Handle<gui::ui::Label>::New(manager);
 				title->text = _Tr("Client", "Tower Defense");
 				title->SetFont(&ui->GetFontManager().GetHeadingFont());
 				title->shadowColor = MakeVector4(0, 0, 0, 0.4F);
 				title->alignment = MakeVector2(0.5F, 0.0F);
-				title->SetBounds(
-					AABB2(contents.min.x, contents.min.y + 6, w, 30));
+				title->SetBounds(AABB2(contents.min.x, contents.min.y + 6,
+					                        contents.GetWidth(), 30));
 				AddChild(title.GetPointerOrNull());
 			}
 			{
@@ -115,12 +130,15 @@ namespace spades {
 				// child of this page, so it inherits no font yet. Without
 				// one the model reads a null font and takes the client down.
 				view->SetFont(&ui->GetFontManager().GetGuiFont());
-				view->SetText(text);
 				view->SetScrollBarVisible(true);
 				const float viewY = contents.min.y + 44.0F;
 				view->SetBounds(AABB2(contents.min.x + 16.0F, viewY,
-				                      w - 32.0F,
+				                      contents.GetWidth() - 32.0F,
 					                      contents.max.y - 56.0F - viewY));
+				// The model wraps the words at the width the viewer holds
+				// when SetText runs: the bounds come first, or every letter
+				// lands on a row of its own.
+				view->SetText(text);
 				AddChild(view.GetPointerOrNull());
 			}
 			{
@@ -159,11 +177,8 @@ namespace spades {
 			            sh = GetManager().screenHeight;
 			SetColorNP(r, MakeVector4(0, 0, 0, 0.7F));
 			r.DrawImage(nullptr, AABB2(0, 0, sw, sh));
-			const float w = std::min(sw - 32.0F, 720.0F);
-			const float h = std::min(sh - 48.0F, 520.0F);
 			SetColorNP(r, MakeVector4(0, 0, 0, 0.5F));
-			r.DrawImage(nullptr,
-			              AABB2((sw - w) * 0.5F, (sh - h) * 0.5F, w, h));
+			r.DrawImage(nullptr, PanelRect(sw, sh));
 			UIElement::Render();
 		}
 	} // namespace client
