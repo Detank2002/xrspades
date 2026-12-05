@@ -34,6 +34,7 @@
 #include <Gui/UI/Widgets/ListView.h>
 #include <Gui/UI/Widgets/VoxelModelPreview.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -70,6 +71,16 @@ namespace spades {
 			bool black = false;
 		};
 
+		// One block of the page in the pak's own order: a block of the
+		// mode's own words, a section heading alone on its line, or one
+		// special's card.
+		struct ModeIntroPiece {
+			enum class Kind { Words, Heading, Card };
+			Kind kind = Kind::Words;
+			std::string text;
+			ModeIntroSpecial spec;
+		};
+
 		// The skin folder each special's head stands in, under
 		// Models/Player/Custom, the same reading PlayerOutfit.cpp
 		// dresses the zombies by. The healer wears the purple set.
@@ -95,13 +106,31 @@ namespace spades {
 			return nullptr;
 		}
 
-		// The pak's text in two: the mode's own words above, the
-		// specials under the "THE HORDE" line, one block a special,
-		// "Name - the words" on a block's first line. A text without
-		// the line keeps the old single page.
-		static void SplitIntro(const std::string& text, std::string& modeText,
-		                       std::string& heading,
-		                       std::vector<ModeIntroSpecial>& specials) {
+				// A section heading: one line alone, no description dash,
+		// every letter in it an uppercase one.
+		static bool IsHeading(const std::vector<std::string>& block) {
+			if (block.size() != 1)
+				return false;
+			bool hasLetter = false;
+			for (const char c : block[0]) {
+				const unsigned char u = static_cast<unsigned char>(c);
+				if (std::isalpha(u)) {
+					hasLetter = true;
+					if (std::islower(u))
+						return false;
+				}
+			}
+			return hasLetter;
+		}
+
+		// The pak's own words in blocks, in the file's own order: a
+		// block of words, a section heading, or one special's card.
+		// "Name - the words" on a block's first line makes a card; a
+		// block of one all-uppercase line makes a heading; the rest is
+		// words. A text without headings or cards keeps the old single
+		// page.
+		static void SplitIntro(const std::string& text,
+		                       std::vector<ModeIntroPiece>& pieces) {
 			const auto trim = [](const std::string& s) {
 				const size_t a = s.find_first_not_of(" \t");
 				if (a == std::string::npos)
@@ -122,43 +151,37 @@ namespace spades {
 					start = end + 1;
 				}
 			}
-			size_t split = lines.size();
-			for (size_t i = 0; i < lines.size(); ++i) {
-				if (trim(lines[i]) == "THE HORDE") {
-					split = i;
-					break;
+			// The lines in blocks, a blank line the seam.
+			std::vector<std::vector<std::string>> blocks;
+			{
+				std::vector<std::string> block;
+				const auto flush = [&]() {
+					if (!block.empty())
+						blocks.push_back(std::move(block));
+				};
+				for (const std::string& line : lines) {
+					if (trim(line).empty())
+						flush();
+					else
+						block.push_back(line);
 				}
+				flush();
 			}
 			// The file opens with the page's own title; the window's
 			// title says it already, so the first block goes with it.
 			size_t first = 0;
-			if (split > 0 && trim(lines[0]) == "TOWER DEFENSE") {
+			if (!blocks.empty() && blocks[0].size() == 1 &&
+			    trim(blocks[0][0]) == "TOWER DEFENSE")
 				first = 1;
-				while (first < split && !trim(lines[first]).empty())
-					++first;
-				if (first < split)
-					++first;
-			}
-			std::string mode;
-			for (size_t i = first; i < split; ++i) {
-				mode += lines[i];
-				mode += '\n';
-			}
-			while (!mode.empty() && mode.back() == '\n')
-				mode.pop_back();
-			modeText = mode;
-			if (split >= lines.size())
-				return;
-			heading = trim(lines[split]);
-			// One block a special under the line.
-			std::vector<std::string> block;
-			const auto flush = [&]() {
-				if (block.empty())
-					return;
-				const std::string firstLine = block[0];
+			for (size_t i = first; i < blocks.size(); ++i) {
+				const std::vector<std::string>& block = blocks[i];
+				const std::string& firstLine = block[0];
 				const size_t dash = firstLine.find(" - ");
 				if (dash != std::string::npos) {
-					ModeIntroSpecial spec;
+					// One special's card.
+					ModeIntroPiece piece;
+					piece.kind = ModeIntroPiece::Kind::Card;
+					ModeIntroSpecial& spec = piece.spec;
 					spec.name = trim(firstLine.substr(0, dash));
 					std::string words = trim(firstLine.substr(dash + 3));
 					for (size_t k = 1; k < block.size(); ++k) {
@@ -168,21 +191,31 @@ namespace spades {
 					}
 					spec.description = words;
 					spec.folder = SpecialSkinFolder(spec.name);
-					// The boss keeps its surprise: its card is a black square,
-					// no head at all.
+					// The boss keeps its surprise: its card is a black
+					// square, no head at all.
 					if (spec.name == "[REDACTED]")
 						spec.black = true;
-					specials.push_back(spec);
+					pieces.push_back(std::move(piece));
+				} else if (IsHeading(block)) {
+					// A section heading, its own row in the heading font.
+					ModeIntroPiece piece;
+					piece.kind = ModeIntroPiece::Kind::Heading;
+					piece.text = trim(block[0]);
+					pieces.push_back(std::move(piece));
+				} else {
+					// The mode's own words, as written.
+					ModeIntroPiece piece;
+					piece.kind = ModeIntroPiece::Kind::Words;
+					std::string words;
+					for (size_t k = 0; k < block.size(); ++k) {
+						if (!words.empty())
+							words += '\n';
+						words += trim(block[k]);
+					}
+					piece.text = words;
+					pieces.push_back(std::move(piece));
 				}
-				block.clear();
-			};
-			for (size_t i = split + 1; i < lines.size(); ++i) {
-				if (trim(lines[i]).empty())
-					flush();
-				else
-					block.push_back(lines[i]);
 			}
-			flush();
 		}
 
 				// The words wrap once at the width they are given: whole words
@@ -402,34 +435,36 @@ namespace spades {
 
 				public:
 					IntroModel(UIManager* manager, IFont* font, IFont* headingFont,
-					           float textWidth, const std::string& modeText,
-					           const std::string& heading,
-					           std::vector<ModeIntroSpecial> specials)
+					           float textWidth,
+					           std::vector<ModeIntroPiece> pieces)
 					    : manager(manager), font(font), headingFont(headingFont),
 					      textWidth(textWidth) {
-						// The mode's own words, four lines to a row.
-						const std::vector<std::string> lines =
-							  WrapWords(modeText, font, textWidth);
-						for (size_t i = 0; i < lines.size(); i += 4) {
+						// The page in the pak's own order: a block of words at a
+						// time, a heading standing alone, one card a special.
+						for (ModeIntroPiece& piece : pieces) {
 							Row row;
-							row.kind = RowKind::Text;
-							row.lines.assign(lines.begin() + i,
-								                 lines.begin() +
-								                     std::min(i + 4, lines.size()));
-							rows.push_back(std::move(row));
-						}
-						if (!specials.empty()) {
-							// The specials' heading, then one card a special, in the
-							// order the pak writes them.
-							Row headRow;
-							headRow.kind = RowKind::Heading;
-							headRow.lines.push_back(heading);
-							rows.push_back(std::move(headRow));
-							for (const ModeIntroSpecial& spec : specials) {
-								Row row;
-								row.kind = RowKind::Card;
-								row.spec = spec;
+							if (piece.kind == ModeIntroPiece::Kind::Heading) {
+								// A heading: its own row, in the heading font.
+								row.kind = RowKind::Heading;
+								row.lines.push_back(piece.text);
 								rows.push_back(std::move(row));
+							} else if (piece.kind == ModeIntroPiece::Kind::Card) {
+								// A card: one special, head and words.
+								row.kind = RowKind::Card;
+								row.spec = std::move(piece.spec);
+								rows.push_back(std::move(row));
+							} else {
+								// The words, four lines to a row.
+								const std::vector<std::string> lines =
+								  WrapWords(piece.text, font, textWidth);
+								for (size_t i = 0; i < lines.size(); i += 4) {
+									row = Row();
+									row.kind = RowKind::Text;
+									row.lines.assign(lines.begin() + i,
+									                 lines.begin() +
+									                     std::min(i + 4, lines.size()));
+									rows.push_back(std::move(row));
+								}
 							}
 						}
 					}
@@ -540,12 +575,10 @@ namespace spades {
 					                        contents.GetWidth(), 30));
 				AddChild(title.GetPointerOrNull());
 			}
-						// The pak's words in two: the mode's own above, one card a
-			// special below, the "THE HORDE" line between them.
-			std::string modeText;
-			std::string sectionTitle;
-			std::vector<ModeIntroSpecial> specials;
-			SplitIntro(text, modeText, sectionTitle, specials);
+									// The pak's own blocks in their own order: words, headings,
+			// cards, the whole page one list.
+			std::vector<ModeIntroPiece> pieces;
+			SplitIntro(text, pieces);
 			const float bodyTop = contents.min.y + 44.0F;
 			const float backTop = contents.max.y - 44.0F;
 			{
@@ -565,8 +598,7 @@ namespace spades {
 				auto model = Handle<IntroModel>::New(
 					  manager, &ui->GetFontManager().GetGuiFont(),
 					  &ui->GetFontManager().GetHeadingFont(),
-					  list->GetItemWidth(), modeText, sectionTitle,
-					  std::move(specials));
+					  list->GetItemWidth(), std::move(pieces));
 				list->SetModel(model.GetPointerOrNull());
 				AddChild(list.GetPointerOrNull());
 			}
