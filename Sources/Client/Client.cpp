@@ -906,9 +906,13 @@ namespace spades {
 
 			// The training course is joined at once, with a rifle (its range and
 			// its scope are part of the course): picking a team there is a step
-			// with nothing to choose. The course has one team.
+			// with nothing to choose. The course has one team. The tower
+			// defense keeps the team selection screen: the player picks a
+			// side and a weapon on it, and the mode presentation is raised
+			// there.
 			if (!trainingJoined && world && net && !world->GetLocalPlayer() && time > 1.0F &&
-			    gui::TrainingHost::Get().IsActive()) {
+			    gui::TrainingHost::Get().IsActive() &&
+			    !gui::TrainingHost::Get().IsTowerDefense()) {
 				trainingJoined = true;
 				// The tutorial with a rifle; an aim scenario with the weapon it
 				// was started with.
@@ -1236,6 +1240,10 @@ namespace spades {
 			int team = LimboTeam();
 			if (team == 2)
 				team = 255;
+			// The tower defense is fought from one side: team 1 is the
+			// horde's own, so a pick of it joins team 0.
+			if (team == 1 && gui::TrainingHost::Get().IsTowerDefense())
+				team = 0;
 
 			stmp::optional<Player&> maybePlayer = world->GetLocalPlayer();
 			if (!maybePlayer || maybePlayer->IsSpectator()) { // join
