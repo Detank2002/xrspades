@@ -6787,15 +6787,14 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     // its leader that has come nearest the core, on the ground it
     // stands on: with every beat the trail is resent from where the
     // pack has got to, the part behind sent no more, and the vapour the
-    // leader has already crossed thins out on its own - the trail looks
-    // less like a plan drawn ahead of time and more like it is traced
-    // by the walker's own feet, live. A front whose pack
-    // has not raised a walker yet - or has none left standing - is read
-    // from its anchor instead, so the way in is sent whole while it
-    // waits; and whichever end it is read from, the sealed way in goes
-    // to the spade's own reading, painted the same, that the defenders
-    // see where the fences will be gnawed. Nothing when no front
-    // anchors.
+    // leader has already crossed thins out on its own - the trail reads
+    // live, traced by the walker's own feet, not a plan drawn ahead of
+    // time. A front whose pack has not spawned a walker yet - or has
+    // none left standing - is read from its anchor instead, so the way
+    // in is sent whole while it waits; and whichever end it is read from,
+    // the sealed way in goes to the spade's own reading, painted the
+    // same, that the defenders see where the fences will be dug
+    // through. Nothing when no front anchors.
     struct FrontRead {
         int corner;                            // the site this way comes in from: its colour
         std::vector<horde::RouteCell> cells;    // the way itself, from the walking end to the doorstep
@@ -6858,36 +6857,37 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     }
 
     // The ways in, sent as heavy vapour for the clients that know no
-    // other word for them - a bed of it laid along each front's reading, one bed every
-    // couple of treads so a trail reads unbroken from where it is
-    // walked to the core's doorstep, over the dressed ground and across
-    // the world's bed alike - the legs walk the bedrock as freely as any
-    // ground, and no wave crosses unwarned. A client that claimed the
-    // smoke's second version is handed the way as a path instead, drawn
-    // by itself, and owes these beds nothing. Each bed sits at its
-    // tread's floor, a cloud hardly a block across that pools rather
-    // than climbs, kept coming for its whole stay so the bed stays
-    // fresh. Every front owns a band of ids of its own - a bed's id is
-    // its place in its front's band, the bands stacked one a front - so
-    // a resend lays its vapour over the old in place, and a reading
-    // that no longer walks a place simply stops sending it: the vapour
-    // hung there thins out on its own, no clearing sweep to keep a
-    // stale way in on the air. The bands are the client's own budget of
-    // bed ids split across the fronts the blink names: one front on the
-    // ground takes the whole of it and its trail runs its full length,
-    // while a ten-front wave takes it ten ways and each trail holds
-    // only so many beds - and either way a trail trimmed short keeps
-    // the end the defence reads, the treads by the core, dropping the
-    // far end; what the trail drops, its ping at the site still reports it.
-    // Within a band the ids count from the doorstep outwards, so the
-    // beds nearest the core keep their ids while a walking trail grows
-    // shorter behind its advancing head. A bed is laid a tread, one
-    // tread one cloud - the full pour, twice the spread: a trail that
-    // reads as one unbroken ribbon of its colour, not beads on a
-    // string. A trail wears its front's own colour, held solid the
-    // whole way: the colour names the front, its ping the same; the one
-    // marker a defender cannot mistake for smoke of their own.
-    // Sound it carries none: a line of hisses is a racket, not a marker.
+    // other word for them - a bed of it laid along each front's reading,
+    // one bed every couple of treads so a trail reads unbroken from
+    // where it is walked to the core's doorstep, over the dressed ground
+    // and across the world's bed alike - the legs walk the bedrock as
+    // freely as any ground, and no wave crosses unwarned. A client that
+    // claimed the smoke's second version is handed the way as a path
+    // instead, drawn by itself, and owes these beds nothing. Each bed
+    // sits at its tread's floor, a cloud hardly a block across that
+    // pools rather than climbs, kept coming for its whole stay so the
+    // bed stays fresh. Every front owns a band of ids of its own - a
+    // bed's id is its place in its front's band, the bands stacked one a
+    // front - so a resend lays its vapour over the old in place, and a
+    // reading that no longer walks a place simply stops sending it: the
+    // vapour hung there thins out on its own, no clearing sweep to keep
+    // a stale way in on the air. The bands are the client's own budget
+    // of bed ids split across the fronts the blink names: one front on
+    // the ground takes the whole of it and its trail runs its full
+    // length, while a ten-front wave takes it ten ways and each trail
+    // holds only so many beds - and either way a trail trimmed short
+    // keeps the end the defence reads, the treads by the core, dropping
+    // the far end; what the trail drops, its ping at the site still
+    // reports it. Within a band the ids count from the doorstep
+    // outwards, so the beds nearest the core keep their ids while a
+    // walking trail grows shorter behind its advancing head. A bed is
+    // laid a tread, one tread one cloud - the full pour, twice the
+    // spread: a trail that reads as one unbroken ribbon of its colour,
+    // not beads on a string. A trail wears its front's own colour, held
+    // solid the whole way: the colour names the front, its ping the
+    // same; the one marker a defender cannot mistake for smoke of their
+    // own. Sound it carries none: a line of hisses is a racket, not a
+    // marker.
     void smoke_route(const std::vector<FrontRead>& fronts) {
         if (fronts.empty()) return;
         constexpr int kStride = 1;          // a bed a tread: the full pour, twice the spread
@@ -7767,9 +7767,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             if (static_cast<int>(dmg) <= 0) continue;
             set_hp(*pp, pp->hp - static_cast<int>(dmg), owner, kGrenadeKill, &pos);
         }
-        // The ball pays its share of the burst like any walker: the
-        // same blast the bodies read, no hand on its ledger. Its own
-        // bolts are acid and never come this far.
+        // The boss pays its share of the burst like any walker: the same
+        // blast the bodies read, no hand on its ledger. Its own bolts are
+        // acid and never come this far.
         for (const boss::Boss& b : bosses.bosses) {
             if (!b.alive) continue;
             const float dmg =
@@ -7777,9 +7777,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             if (static_cast<int>(dmg) <= 0) continue;
             bosses.hurt(b.id, static_cast<int>(dmg), world_time, &pos,
                         g.owner);
-            // The thrower's own number, the guns' own honesty: the
-            // burst's word on the ball, sent to the hand that threw
-            // it alone.
+            // The thrower's own number, the guns' own record: the burst's word
+            // on the boss, sent to the hand that threw it alone.
             if (owner->peer && !owner->loading && owner->ext_smoke &&
                 owner->playing()) {
                 ByteWriter bw;
@@ -8320,11 +8319,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                     if (p.loading) p.saved.push_back(guns.data);
                     else send(p, guns);
                 }
-                // The boss ball uses the same extension whatever its
-                // version: a client that claimed the smoke at all is owed
-                // the whole of it for the claim - held for it if it is
-                // still loading - pieces and all, and the same
-                // five-second whole keeps it current after.
+                // The boss uses the same extension whatever its version: a client
+                // that claimed the smoke at all is owed the whole of it for the
+                // claim - held for it if it is still loading - pieces and all, and
+                // the same five-second whole keeps it current after.
                 if (!bosses.empty()) {
                     ByteWriter ball;
                     boss::write_full(ball, bosses.wire_state());
@@ -8794,21 +8792,22 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         broadcast(bw, true);
     }
 
-    // --- the pie menu (extension 0x31): the wheel, served whole ----------
+    // --- the pie menu (extension 0x31): the wheel, served whole
     //
-    // The middle button opens a wheel of rings, and a menu a server sends
-    // replaces the client built-in rings entirely, ring for ring - so the
-    // Tower Defense ring is served first, the page the wheel opens on every
-    // time it is opened, and behind it the built-in rings are sent again, their
-    // words and their marks, that nothing the wheel always offered is lost
-    // to the server word. A ring is six slices whatever fills them: the
-    // empty ones draw nothing and cannot be chosen. A slice is a chat line
-    // the client sends as the player picks it, on team chat or the whole
-    // server by its flag: the turret words and the wave word land in the
-    // command own hands, the mark words carry the aimed place as their
-    // first numbers, and the rest are chat as they always were. The context
-    // bits are what the crosshair is on when the wheel opens, as the client
-    // numbers them.
+    // The middle button opens a wheel of rings, and a menu a server
+    // sends replaces the client built-in rings entirely, ring for ring -
+    // so the Tower Defense ring is served first, the page the wheel
+    // opens on every time it is opened, and behind it the built-in rings
+    // are sent again, their words and their marks, that nothing the
+    // wheel always offered is lost to the server word. A ring is six
+    // slices whatever fills them: the empty ones draw nothing and cannot
+    // be chosen. A slice is a chat line the client sends as the player
+    // picks it, on team chat or the whole server by its flag: the
+    // turret words and the wave word land in the command's own hands,
+    // the mark words carry the aimed place as their first numbers, and
+    // the rest are chat as they always were. The context bits are what
+    // the crosshair is on when the wheel opens, as the client numbers
+    // them.
     static constexpr uint8_t kPieBlock = 1 << 0;
     static constexpr uint8_t kPieTeammate = 1 << 1;
     static constexpr uint8_t kPieEnemy = 1 << 2;
