@@ -56,11 +56,11 @@ DEFINE_SPADES_SETTING(cg_bossRagdoll, "1"); // 1 = the limbs wobble like rags
 DEFINE_SPADES_SETTING(cg_bossRagAmp, "0.55"); // the wobble's swing, radians
 DEFINE_SPADES_SETTING(cg_bossRagFreq, "2.6"); // the wobble's pace, rad/s
 DEFINE_SPADES_SETTING(cg_bossBlood, "1"); // 1 = blood pours out as it rolls
-DEFINE_SPADES_SETTING(cg_bossTentacles, "1"); // 1 = the ball grows its tentacles
+DEFINE_SPADES_SETTING(cg_bossTentacles, "1"); // 1 = the boss grows its tentacles
 DEFINE_SPADES_SETTING(cg_bossBloodRate, "80"); // drops per second it rolls
-DEFINE_SPADES_SETTING(cg_bossHurtBlood, "1"); // 1 = the hits gush at the ball
+DEFINE_SPADES_SETTING(cg_bossHurtBlood, "1"); // 1 = the hits gush at the boss
 DEFINE_SPADES_SETTING(cg_bossHurtBloodPerHp, "0.25"); // drops per damage point
-DEFINE_SPADES_SETTING(cg_bossAmbient, "1"); // 1 = the ball plays its own loops
+DEFINE_SPADES_SETTING(cg_bossAmbient, "1"); // 1 = the boss plays its own loops
 DEFINE_SPADES_SETTING(cg_bossAmbientVolume, "24"); // loop loudness - gunfire is
                                                  // loud, and the boss plays over it
 DEFINE_SPADES_SETTING(cg_bossXray, "1"); // 1 = the silhouette shows through walls
@@ -700,7 +700,7 @@ namespace spades {
 					  client.GetAudioDevice().RegisterSound(kCalmLoopFile);
 					SPLog("Boss ambient: loaded %s", kCalmLoopFile);
 				} catch (...) {
-					SPLog("Boss ambient: %s not found, the ball walks in silence",
+					SPLog("Boss ambient: %s not found, the boss walks in silence",
 					      kCalmLoopFile);
 				}
 				try {
@@ -825,7 +825,7 @@ namespace spades {
 				// The face is the kv6's own +Y side (the eyes sit
 				// at y = max, the mouth below them), the crown its
 				// -Z, so the frame maps local Y -> outward and
-				// local Z -> the tangent that runs down the ball,
+				// local Z -> the tangent that runs down the boss,
 				// the same handedness as every other piece's
 				// frame. No own tilt: the face stays turned out.
 				Vector3 up = MakeVector3(0.0F, 0.0F, -1.0F) +
@@ -1124,7 +1124,7 @@ namespace spades {
 					continue;
 				ModelRenderParam param;
 				param.matrix = mat;
-				// the silhouette: the ball shows through the walls
+				// the silhouette: the boss shows through the walls
 				// the way the horde's own specials do, in black - the
 				// same xray the revealed players wear, always on, for
 				// a ball you cannot see coming is no fun to run from
