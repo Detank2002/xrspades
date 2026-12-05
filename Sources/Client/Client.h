@@ -249,6 +249,9 @@ namespace spades {
 			 * core, and which upgrades this player already owns. Stays empty
 			 * (`received` false) on any server that does not speak the store. */
 			StoreState storeState;
+			// the mode presentation was raised this match: the first
+			// store packet raises it once
+			bool modeIntroShown = false;
 
 			// player state
 			PlayerInput playerInput;
@@ -1415,6 +1418,14 @@ namespace spades {
 			void ApplyStoreState(const StoreState& state) {
 				storeState = state;
 				ApplyWeaponTiers();
+				// the mode presentation, once a match: the first word
+				// of the store raises the intro page; /tips raises it
+				// again
+				if (state.received && !modeIntroShown) {
+					modeIntroShown = true;
+					if (scriptedUI)
+						scriptedUI->OpenModeIntro();
+				}
 			}
 			const StoreState& GetStoreState() const { return storeState; }
 
