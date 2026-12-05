@@ -1033,6 +1033,18 @@ namespace spades {
 			if (IsLimboViewActive() && !limboMenu->IsActive())
 				limboMenu->Open();
 
+			// The mode presentation stands with the team selection the
+			// match opens on. It is raised once a match, and only once
+			// the store has been heard - only a Tower Defense server
+			// says it. Raised here rather than from the store packet's
+			// own reading, so no UI is built while a packet is parsed.
+			// /tips raises it again.
+			if (!modeIntroShown && IsLimboViewActive() && storeState.received) {
+				modeIntroShown = true;
+				if (scriptedUI)
+					scriptedUI->OpenModeIntro();
+			}
+
 			// The loading screen
 			NetClientStatus currentStatus = activeNet->GetStatus();
 			if (currentStatus == NetClientStatusReceivingMap) {
@@ -1787,21 +1799,13 @@ namespace spades {
 			followCameraState.enabled = IsDemoMode() || staffSpectating || (followedPlayerId != localPlayerId);
 		}
 
-		// The Tower Defense store's standing applied whole. Defined here
-		// and not inline in the header: the first word of the store
-		// raises the mode presentation, and ClientUI's type is whole
-		// only where ClientUI.h is included.
+		// The Tower Defense store's standing applied whole. The mode
+		// presentation is not raised from here: the team selection
+		// screen raises it once this has been heard, so no UI is
+		// built while a store packet is being read.
 		void Client::ApplyStoreState(const StoreState& state) {
 			storeState = state;
 			ApplyWeaponTiers();
-			// the mode presentation, once a match: the first store
-			// packet of a Tower Defense server raises the intro page;
-			// /tips raises it again
-			if (state.received && !modeIntroShown) {
-				modeIntroShown = true;
-				if (scriptedUI)
-					scriptedUI->OpenModeIntro();
-			}
 		}
 
 		// The dress a gun wears: the best upgrade owned for its class.
