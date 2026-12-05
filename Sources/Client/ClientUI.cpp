@@ -72,7 +72,15 @@ namespace spades {
 			if (!client)
 				return;
 			// /tips raises the mode presentation; it never reaches the wire
-			if (msg == "/tips") {
+			// (spaces typed around it are forgiven)
+			std::string command = msg;
+			while (!command.empty() &&
+			       (command.back() == ' ' || command.back() == '\t'))
+				command.pop_back();
+			const size_t start = command.find_first_not_of(" \t");
+			if (start != std::string::npos)
+				command.erase(0, start);
+			if (command == "/tips") {
 				OpenModeIntro();
 				return;
 			}
