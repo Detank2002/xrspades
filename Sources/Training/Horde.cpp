@@ -1,5 +1,5 @@
-// Horde implementation. See Horde.h for the module overview: the veto,
-// the fields and the waves decide what happens; the comments here explain how.
+// Horde implementation. See Horde.h for the module overview; the
+// comments here explain the how.
 
 #include "Horde.h"
 
@@ -65,15 +65,15 @@ int Horde::distance(int x, int y) const {
 
 // --- the standing surfaces ---------------------------------------------------
 
-// A column holds several floors. Every solid run top with kStandHead open
-// voxels above it is a standable surface: the outer top of a wall is one, and
-// so is the floor of a tunnel through it. The field fills them all, so routes
-// go under walls as well as over them, and no gate an arch leaves open seals
-// a town. kStandHead is the clearance the plan guarantees walkers: an earlier
-// pair of open voxels counted floors under low ceilings that bodies could not
-// use, and waves fed there piled at the tunnel mouth. The surfaces are scanned
-// once per recompute and cached; a column queried between an edit and the
-// refresh serves data one tick stale, nothing worse.
+// A column holds several floors. Every solid run top with kStandHead
+// open voxels above it is a standable surface: the outer top of a wall
+// is one, and so is the floor of a tunnel through it. The field fills
+// them all, so routes go under walls as well as over them. kStandHead
+// is the clearance the plan guarantees walkers: an earlier pair of
+// open voxels counted floors under low ceilings that bodies could not
+// use, and waves fed there piled at the tunnel mouth. The surfaces are
+// scanned once per recompute and cached; a column queried between an
+// edit and the refresh serves data one tick stale, nothing worse.
 void Horde::fill_surfaces(int x, int y) {
     const size_t i = cell_index(x, y);
     const uint64_t col = map_.column(x, y);
@@ -397,15 +397,15 @@ void Horde::flood(std::vector<int32_t>& dist, int block_x, int block_y,
                     // branch below.
                     if (dz > Config::kFall) continue;
                     if (dz > Config::kWalkClimb) {
-                        // THE FALL PAYS ITS PASSAGE: what drops off a ledge does not walk back up,
-                        // and where rock stands between the two floors the digger opens it the same
-                        // way it takes a wall down. The drop beyond the jump therefore costs the
-                        // climb's price per block, so a hollow under the map - the pocket under a
-                        // pyramid floor - stops outbidding the honest road around. Without this, a
-                        // free drop read as the way in, and the diggers it delivered stood under
-                        // the marker with no wall to work and no road the plan counts. A fall
-                        // through open air still costs nothing; the price is the field's honesty
-                        // about the way back.
+                        // A FALL PAYS FOR ITSELF: what drops off a ledge does not walk back
+                        // up, and where rock stands between the two floors the digger opens it
+                        // the same way it takes a wall down. The drop beyond the jump
+                        // therefore costs the climb's price per block, so a hollow under the
+                        // map - the pocket under a pyramid floor - stops outbidding the honest
+                        // road around. Without this, a free drop read as the way in, and the
+                        // diggers it delivered stood under the marker with no wall to work and
+                        // no road the plan counts. A fall through open air still costs
+                        // nothing; the price is the field's honesty about the way back.
                         nd += Config::kDigPenalty * (dz - Config::kWalkClimb);
                     } else if (dz < -Config::kWalkClimb) {
                         nd += Config::kDigPenalty * (-dz - Config::kWalkClimb);
@@ -614,14 +614,15 @@ bool Horde::next_step(int x, int y, int& tx, int& ty) {
     return true;
 }
 
-// The hunt advice: the same weighing the pack next_step makes, taken on the
-// hunt field - the neighbour with the lowest hunt distance that the walker's
-// footing prices cheapest, so the route around a wall is still a route to
-// the person wherever the map keeps one. At the hunted cell no step helps:
-// attack and spawn are the hunter's business there. Off the field, straight
-// for the person, terrain permitting - the chase still moves, silence is
-// pressure, not a standstill. False when no person is hunted, no ground is
-// stood on, or nothing helps: the host builds its own answers on that.
+// The hunt advice: the same weighing the pack next_step makes, taken
+// on the hunt field - the neighbour with the lowest hunt distance that
+// the walker's footing prices cheapest, so the route around a wall is
+// still a route to the player wherever the map keeps one. At the
+// hunted cell no step helps: attack and spawn are the hunter's
+// business there. Off the field, straight for the player, terrain
+// permitting - the chase keeps moving. False when no player is hunted,
+// no ground is stood on, or nothing helps: the host builds its own
+// answers on that.
 bool Horde::hunt_step(int x, int y, int& tx, int& ty) {
     if (hunt_x_ < 0 || hunt_y_ < 0) return false;
     if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return false;
@@ -695,11 +696,11 @@ bool Horde::hunt_step(int x, int y, int& tx, int& ty) {
     return true;
 }
 
-// The hunt field follows the person the host names: a flood each cell the
-// person takes, and one per second while they hold it. Map edits stale the
-// walk along with everything else, the shared recompute handles it, and an
-// unnamed person stands the field down so the hunters read silence and
-// press their own way.
+// The hunt field follows the player the host names: a flood each cell
+// the player takes, and one per second while they hold it. Map edits
+// stale the walk along with everything else, the shared recompute
+// handles it, and an unnamed player stands the field down so the
+// hunters press their own way.
 void Horde::hunt_follow(int px, int py, double now) {
     if (px < 0 || py < 0 || px >= kMapW || py >= kMapH) {
         hunt_x_ = -1;
@@ -714,9 +715,9 @@ void Horde::hunt_follow(int px, int py, double now) {
     flood(hunt_dist_, -1, -1, false, px, py);
 }
 
-// The best the hunt field says about the column underfoot, asked by the
-// host's chase probe: the walk has no word about columns it never reached,
-// and the silence is the answer there.
+// The best the hunt field says about the column underfoot, asked by
+// the host's chase probe: the walk has no data about columns it never
+// reached, and -1 is the answer there.
 int Horde::hunt_reach(int x, int y) const {
     if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return kUnreachable;
     const int bk = best_hunt_state(x, y);
@@ -725,21 +726,22 @@ int Horde::hunt_reach(int x, int y) const {
                : hunt_dist_[cell_index(x, y) * kSurfMax + bk];
 }
 
-// The standing surface of a reached column that meets the feet at z: of the
-// floors that could carry the body, the one at or below the asking height.
-// Only the floors the field reaches are queried - a column may carry
-// others, but the walk has no data about floors it never joined, and advice
-// read from one would be guesswork. Ties keep the cheaper floor; -1 when
-// nothing the walk reaches is near the asking height. The surface scan is
-// not redone here: a floor with a distance was joined through it, so its z
-// is already cached - which keeps this read const.
-// The read stays anchored on the ground underfoot: a floor reached through
-// solid rock - a room sealed under a hill, a storey under a deck the walk
-// crosses - is not a floor the body stands on, and a distance borrowed from
-// it would pace a walker at a wall for the whole map, licensed by nothing.
-// No floor further from the asking height than a crossing the leg walk makes
-// is queried: the honest silence, -1, is what the stuck licence is
-// granted by.
+// The standing surface of a reached column that meets the feet at z:
+// of the floors that could carry the body, the one at or below the
+// asking height. Only the floors the field reaches are queried - a
+// column may carry others, but the walk has no data about floors it
+// never joined, and advice read from one would be guesswork. Ties
+// keep the cheaper floor; -1 when nothing the walk reaches is near
+// the asking height. The surface scan is not redone here: a floor
+// with a distance was joined through it, so its z is already cached -
+// which keeps this read const.
+// The read stays anchored on the ground underfoot: a floor reached
+// through solid rock - a room sealed under a hill, a storey under a
+// deck the walk crosses - is not a floor the body stands on, and a
+// distance borrowed from it would pace a walker at a wall for the
+// whole map, licensed by nothing. No floor further from the asking
+// height than a crossing the leg walk makes is queried: -1 is what
+// the stuck licence is granted by.
 int Horde::near_state(int x, int y, int z) const {
     if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return kUnreachable;
     const size_t i = cell_index(x, y);
@@ -757,22 +759,24 @@ int Horde::near_state(int x, int y, int z) const {
     return bk;
 }
 
-// The advice for a walker whose feet are at z: the same downhill read as
-// the cell's own next_step, taken from the floor the body stands on instead
-// of the cell's cheapest one. A column is not one floor - the field walks a
-// tunnel's floor as readily as the bush over its mouth - and the cheapest
-// floor can be one the walker never touches from where it is: the way down
-// to it is a wall, and the way the walker knows, back the way it came, is
-// downhill from there, so a leader chasing its own column's bargain would
-// pace between the cell it holds and the cell it wants, forever, moving all
-// the while. From its own footing the step is honest: every candidate floor
-// of the neighbour is measured against the ground underfoot, and the
-// neighbour may promise less than the tunnel's bargain and still be the
-// true way. False on the same terms as the two-argument read, which the host
-// falls back to when the feet are in the air or on a floor the walk has no
-// data about. The floor the chosen crossing runs onto is returned in tz, so
-// the host knows the climb the advice asks for; the straight line and the
-// core cell return nothing and leave tz unchanged.
+// The advice for a walker whose feet are at z: the same downhill read
+// as the cell's own next_step, taken from the floor the body stands on
+// instead of the cell's cheapest one. A column is not one floor - the
+// field walks a tunnel's floor as readily as the bush over its mouth -
+// and the cheapest floor can be one the walker never touches from
+// where it is: the way down to it is a wall, and the way the walker
+// knows, back the way it came, is downhill from there, so a leader
+// chasing its own column's cheapest floor would pace between the cell
+// it holds and the cell it wants, forever, moving all the while. From
+// its own footing the step is honest: every candidate floor of the
+// neighbour is measured against the ground underfoot, and the
+// neighbour may promise less than the tunnel's price and still be the
+// true way. False on the same terms as the two-argument read, which
+// the host falls back to when the feet are in the air or on a floor
+// the walk has no data about. The floor the chosen crossing runs onto
+// is returned in tz, so the host knows the climb the advice asks for;
+// the straight line and the core cell return nothing and leave tz
+// unchanged.
 bool Horde::next_step(int x, int y, int zfoot, int& tx, int& ty, int& tz) {
     if (x < 0 || x >= kMapW || y < 0 || y >= kMapH) return false;
     if (surf_count(x, y) <= 0) return false;  // nowhere to stand
