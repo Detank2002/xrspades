@@ -83,15 +83,20 @@ namespace spades {
 				{"Spitter", "ZombieSpitter"}, {"Boomer", "ZombieBoomer"},
 				{"Breaker", "ZombieYellow"},  {"Healer", "ZombiePurple"},
 			};
+			// The pak names a special with its color in brackets
+			// at times: the skin is looked up by the name alone.
+			const size_t color = name.find(" (");
+			const std::string base =
+			  color == std::string::npos ? name : name.substr(0, color);
 			for (const auto& skin : kSkins) {
-				if (name == skin.name)
+				if (base == skin.name)
 					return skin.folder;
 			}
 			return nullptr;
 		}
 
 		// The pak's text in two: the mode's own words above, the
-		// specials under the "THE SPECIALS" line, one block a special,
+		// specials under the "THE HORDE" line, one block a special,
 		// "Name - the words" on a block's first line. A text without
 		// the line keeps the old single page.
 		static void SplitIntro(const std::string& text, std::string& modeText,
@@ -119,7 +124,7 @@ namespace spades {
 			}
 			size_t split = lines.size();
 			for (size_t i = 0; i < lines.size(); ++i) {
-				if (trim(lines[i]) == "THE SPECIALS") {
+				if (trim(lines[i]) == "THE HORDE") {
 					split = i;
 					break;
 				}
@@ -536,7 +541,7 @@ namespace spades {
 				AddChild(title.GetPointerOrNull());
 			}
 						// The pak's words in two: the mode's own above, one card a
-			// special below, the "THE SPECIALS" line between them.
+			// special below, the "THE HORDE" line between them.
 			std::string modeText;
 			std::string sectionTitle;
 			std::vector<ModeIntroSpecial> specials;
