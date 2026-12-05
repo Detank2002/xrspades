@@ -1,5 +1,7 @@
 #include "Bosses.h"
 
+#include "Turrets.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -80,7 +82,7 @@ void Bosses::blast(const Vec3& pos, float scale, float reach_scale, Player* owne
         if (static_cast<int>(dmg) <= 0) continue;
         const int id = b.id;
         const Vec3 at = b.pos;
-        world.hurt(id, static_cast<int>(dmg), w.world_time, &pos);
+        world.hurt(id, static_cast<int>(dmg), w.world_time, &pos, owner ? owner->id : -1);
         if (owner && owner->peer && !owner->loading && owner->ext_smoke && owner->playing()) {
             ByteWriter bw;
             boss::write_damage(bw, id, static_cast<int>(dmg), at);
@@ -100,6 +102,28 @@ void Bosses::head_burst(const Vec3& pos) {
         if (static_cast<int>(dmg) <= 0) continue;
         w.set_hp(*pp, pp->hp - static_cast<int>(dmg), nullptr, kFallKill, &pos);
     }
+    turret_bite(pos, 2.0F);
+}
+
+// The sentry pillars within radius of at come down, blocks and all, the
+// way the breaker's stroke takes a column.
+void Bosses::turret_bite(const Vec3& at, float radius) {
+    if (!w.sentries) return;
+    const float r2 = radius * radius;
+    std::vector<std::pair<int, int>> cols;
+    std::vector<int> zs;
+    for (const Turret& t : w.sentries->turrets) {
+        const float dx = static_cast<float>(t.x) + 0.5F - at.x;
+        const float dy = static_cast<float>(t.y) + 0.5F - at.y;
+        const float dz = static_cast<float>(t.z) + 0.5F - at.z;
+        if (dx * dx + dy * dy + dz * dz > r2) continue;
+        cols.emplace_back(t.x, t.y);
+        zs.push_back(t.z);
+    }
+    // Dug after the walk: the turret tick erases a pillar whose blocks
+    // are gone, which would move the list under the loop.
+    for (size_t k = 0; k < cols.size(); ++k)
+        boss_dig(cols[k].first, cols[k].second, zs[k], zs[k] - 1);
 }
 
 // A tranche's balls stand in the fronts' own doors, one a front; the
@@ -134,7 +158,23 @@ uint8_t Bosses::dig_id() const {
 // the person's own place. A wall met on the way takes the landing; a ride
 // that met nothing is served the top of the solid under it. False: the
 // world holds no place to land, and nothing is thrown.
-bool Bosses::arc(const Vec3& from, const Vec3& aim, Vec3& at_pos, Vec3& vel, float& rode) {
+bool Bosses::arc(Vec3& from, const Vec3& aim, Vec3& at_pos, Vec3& vel, float& rode) {
+    // The throw starts outside the boss's skin, toward the aim (straight
+    // down for an aim inside the skin): from inside, the client's
+    // grenade would bounce off the boss's own hide.
+    {
+        const float sx = aim.x - from.x, sy = aim.y - from.y, sz = aim.z - from.z;
+        const float sd = std::sqrt(sx * sx + sy * sy + sz * sz);
+        const float want = boss::kRadius + 0.75F;
+        const float reach = sd > 1.0F ? sd - 1.0F : 0.0F;
+        if (sd > 0.01F && reach >= want) {
+            from.x += sx / sd * want;
+            from.y += sy / sd * want;
+            from.z += sz / sd * want;
+        } else {
+            from.z -= want;
+        }
+    }
     const Vec3 land = aim;
     const float dx = land.x - from.x, dy = land.y - from.y;
     const float d = std::sqrt(dx * dx + dy * dy);
@@ -182,9 +222,10 @@ bool Bosses::next_step(int x, int y, int z, int& tx, int& ty, int& tz) {
 
 // One acid bolt on the spitter's own arc: no hand owns it.
 void Bosses::boss_spit(const Vec3& from, const Vec3& aim) {
+    Vec3 start = from;
     Vec3 at_pos, vel;
     float rode;
-    if (!arc(from, aim, at_pos, vel, rode)) return;
+    if (!arc(start, aim, at_pos, vel, rode)) return;
     Grenade g{-1, kTargets, at_pos, w.world_time + static_cast<double>(rode)};
     g.acid = true;
     g.boss = true;
@@ -193,7 +234,7 @@ void Bosses::boss_spit(const Vec3& from, const Vec3& aim) {
     bw.write_u8(static_cast<uint8_t>(PacketId::GrenadePacket));
     bw.write_u8(kBoltThrower);
     bw.write_f32(rode);
-    bw.write_vec(from);
+    bw.write_vec(start);
     bw.write_vec(vel);
     w.broadcast(bw, false);
 }
@@ -202,9 +243,10 @@ void Bosses::boss_spit(const Vec3& from, const Vec3& aim) {
 // carries the ride and the head's wick both, so the client's grenade and
 // the server burst as one.
 void Bosses::boss_head(const Vec3& from, const Vec3& aim) {
+    Vec3 start = from;
     Vec3 at_pos, vel;
     float rode;
-    if (!arc(from, aim, at_pos, vel, rode)) return;
+    if (!arc(start, aim, at_pos, vel, rode)) return;
     Grenade g{-1, kTargets, at_pos,
               w.world_time + static_cast<double>(rode) + boss::kHeadArmTime};
     g.boss = true;
@@ -214,23 +256,38 @@ void Bosses::boss_head(const Vec3& from, const Vec3& aim) {
     bw.write_u8(static_cast<uint8_t>(PacketId::GrenadePacket));
     bw.write_u8(kHeadThrower);
     bw.write_f32(rode + static_cast<float>(boss::kHeadArmTime));
-    bw.write_vec(from);
+    bw.write_vec(start);
     bw.write_vec(vel);
     w.broadcast(bw, false);
 }
 
 // The crush of the melee reach: every living person within the radius
-// pays the bite's own hurt.
-void Bosses::boss_crush(const Vec3& at, float radius) {
+// takes the bite and is knocked back and up (the client owns its own
+// position, so the kick is sent as a velocity), and the sentries in the
+// radius are bitten too. True when a person was hit.
+bool Bosses::boss_crush(const Vec3& at, float radius) {
     const float r2 = radius * radius;
+    bool took = false;
     for (auto& pp : w.players) {
         if (!pp || !pp->alive || pp->zombie || pp->spectator() || pp->team != kPeople) continue;
         const float dx = pp->body.pos.x - at.x;
         const float dy = pp->body.pos.y - at.y;
         const float dz = pp->body.pos.z + 2.25f - at.z;
         if (dx * dx + dy * dy + dz * dz > r2) continue;
-        w.hit(*pp, 34, nullptr, kMeleeKill);
+        w.hit(*pp, 24, nullptr, kMeleeKill);
+        const float kx = pp->body.pos.x - at.x;
+        const float ky = pp->body.pos.y - at.y;
+        const float kl = std::sqrt(kx * kx + ky * ky);
+        ByteWriter bw;
+        bw.write_u8(static_cast<uint8_t>(PacketId::CrushKick));
+        bw.write_f32(kl > 0.01F ? kx / kl * boss::kCrushKnock : 0.0F);
+        bw.write_f32(kl > 0.01F ? ky / kl * boss::kCrushKnock : 0.0F);
+        bw.write_f32(physics::kJumpVelocity);
+        w.send(*pp, bw);
+        took = true;
     }
+    turret_bite(at, radius);
+    return took;
 }
 
 // The breaker's stroke on one column, the core's column, its zone and the
@@ -298,7 +355,7 @@ void Bosses::shots() {
             const int dmg = q->gun.spec().damage[0] + w.gun_damage_bonus(*q, q->gun.type);
             const Vec3 at{eye.x + dir.x * proj, eye.y + dir.y * proj, eye.z + dir.z * proj};
             const int id = b.id;
-            world.hurt(id, dmg, w.world_time, &at);
+            world.hurt(id, dmg, w.world_time, &at, q->id);
             if (q->peer && !q->loading && q->ext_smoke && q->playing()) {
                 ByteWriter bw;
                 boss::write_damage(bw, id, dmg, at);
@@ -318,10 +375,26 @@ void Bosses::on_tick(feature::Host&) {
         }
         return;
     }
-    std::vector<Vec3> people;
+    // The hunt's targets: every living defender by id, and each sentry
+    // the boss holds heat on (shot at it), by kTurretTargetBase + its id.
+    std::vector<boss::Target> people;
     for (auto& q : w.players)
-        if (q && q->alive && !q->zombie && q->playing() && q->team == kPeople)
-            people.push_back(q->body.pos);
+        if (q && q->alive && !q->zombie && q->playing() && q->team == kPeople) {
+            boss::Target t;
+            t.id = q->id;
+            t.pos = q->body.pos;
+            people.push_back(t);
+        }
+    if (w.sentries)
+        for (const Turret& tr : w.sentries->turrets) {
+            const int tid = boss::kTurretTargetBase + static_cast<int>(tr.id);
+            if (!world.aggro_on(tid)) continue;
+            boss::Target t;
+            t.id = tid;
+            t.pos = Vec3{static_cast<float>(tr.x) + 0.5F, static_cast<float>(tr.y) + 0.5F,
+                         static_cast<float>(tr.z) + 0.5F};
+            people.push_back(t);
+        }
     world.tick(*this, w.phys_map, people, *this, w.world_time, kTick);
     shots();
     if (w.world_time >= full_next) {

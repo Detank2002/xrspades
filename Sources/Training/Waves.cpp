@@ -7,7 +7,11 @@ namespace host {
 namespace feature {
 
 // /clearwave: the test bench's broom, and a cheat for the record book.
-bool Waves::on_chat(Host&, int /*player*/, const std::string& text) {
+bool Waves::on_chat(Host&, int player, const std::string& text) {
+    if (text.rfind("/difficulty", 0) == 0) {
+        difficulty_command(player, text);
+        return true;
+    }
     if (text != "/clearwave") return false;
     if (w.scores) w.scores->foul(w);
     clear_wave();
@@ -300,6 +304,35 @@ void Waves::clear_trails() {
 // over. The walkers fall where they stand, their slots go back, and
 // the wave the clock had coming is owed nobody: the counting starts
 // again at the next one.
+// /difficulty easy|normal|hard: the match's difficulty, said to all. The
+// sentries' damage and the wave's pay follow it; a word it does not know
+// is answered to the asker alone.
+void Waves::difficulty_command(int player, const std::string& text) {
+    std::string word = text.substr(11);
+    for (char& ch : word)
+        if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+    while (!word.empty() && word.front() == ' ') word.erase(0, 1);
+    while (!word.empty() && word.back() == ' ') word.pop_back();
+    const char* said;
+    if (word == "easy") {
+        w.difficulty = Difficulty::Easy;
+        said = "Difficulty: easy - sentries hit 40% harder, waves pay double.";
+    } else if (word == "normal") {
+        w.difficulty = Difficulty::Normal;
+        said = "Difficulty: normal.";
+    } else if (word == "hard") {
+        w.difficulty = Difficulty::Hard;
+        said = "Difficulty: hard - sentries hit 20% softer, waves pay half.";
+    } else {
+        w.system_chat("Use /difficulty easy, /difficulty normal or /difficulty hard", player);
+        return;
+    }
+    w.system_chat(said);
+    // A changed difficulty is a different game: the record book stops
+    // counting this run, as /clearwave and /dosh do.
+    if (w.scores) w.scores->foul(w);
+}
+
 void Waves::clear_wave() {
     const bool defeated = w.horde->phase() == horde::Phase::Defeat;
     int down = 0;
@@ -309,11 +342,17 @@ void Waves::clear_wave() {
             ++down;
         }
     w.horde->clear_wave(w.world_time);
+    // The bosses go with the wave.
+    const int bosses_down = w.bosses ? w.bosses->standing() : 0;
+    if (bosses_down > 0) w.bosses->clear_all();
     if (w.custom_map()) w.zone->build_core_column();
     char text[96];
     std::snprintf(text, sizeof text, "%d down; the core mends to %d",
                   down, w.horde->core_hp());
     w.system_chat(text);
+    if (bosses_down > 0)
+        w.system_chat(bosses_down > 1 ? "The bosses go with the wave."
+                                      : "The boss goes with the wave.");
     if (defeated)
         w.system_chat("The defeat is called off; the next wave is coming.");
 }
@@ -399,6 +438,16 @@ void Waves::horde_tick() {
         w.horde->ball_wave_next(
             w.bosses ? Bosses::ball_wave_count(w.horde->wave() + 1) : 0);
     }
+    // The first wave's countdown waits for the first defender to stand
+    // in the field: a host still on the team screen loses no build time.
+    if (!people_seen_) {
+        for (auto& q : w.players)
+            if (q && q->alive && !q->zombie && q->team == kPeople) {
+                people_seen_ = true;
+                break;
+            }
+    }
+    w.horde->hold_prep(!people_seen_);
     w.horde->tick(w.world_time);
     // The balls the field still stands, said fresh every tick: the
     // running wave waits its walkers AND the balls out.
@@ -452,7 +501,8 @@ void Waves::horde_tick() {
     // would hold the game hostage - once the clock the wave was
     // born holding runs out, the net takes it here, and the clear
     // speaks for the rest.
-    if (w.horde->safety_net_fired()) {
+    // Never while a boss stands: a boss wave ends when the boss falls.
+    if (w.horde->safety_net_fired() && (!w.bosses || w.bosses->empty())) {
         w.system_chat("The safety net takes the wave: it stood too long.");
         clear_wave();
     }
@@ -476,6 +526,7 @@ void Waves::horde_tick() {
                     const int balls =
                         w.bosses ? Bosses::ball_wave_count(w.horde->wave()) : 0;
                     if (balls > 0) {
+                        special_due.clear();
                         w.bosses->spawn_tranche(balls);
                         // Said at once: the count above was read before
                         // the tranche stood, and a wave that saw none
@@ -517,7 +568,11 @@ void Waves::horde_tick() {
                 w.system_chat(text);
                 // The pay of the wave: a bonus that climbs with it,
                 // every hand still in the world the richer for it.
-                const int bonus = w.econ->tuning.wave_bonus + w.horde->wave();
+                // The difficulty scales it: double on easy, half on hard.
+                const int bonus = static_cast<int>(
+                    static_cast<float>(w.econ->tuning.wave_bonus + w.horde->wave()) *
+                        w.difficulty_wave_pay() +
+                    0.5F);
                 for (auto& o : w.players) {
                     if (!o || o->zombie || o->aim_bot || !o->playing())
                         continue;

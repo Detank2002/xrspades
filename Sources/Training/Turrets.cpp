@@ -211,6 +211,11 @@ bool Turrets::turret_targets(const Turret& t, int& out) const {
 // Every gun's own moment: the pillars that were dug out from under
 // them go first, then the ones that stand look around on the scan's
 // clock, fire on the interval's, and say themselves when they changed.
+int Turrets::turret_shot_damage(const Turret& t) const {
+    const float base = static_cast<float>(turret_cfg.damage[static_cast<size_t>(t.level) - 1]);
+    return static_cast<int>(base * w.difficulty_turret_scale() + 0.5F);
+}
+
 void Turrets::turret_tick() {
     for (size_t i = 0; i < turrets.size();) {
         Turret& t = turrets[i];
@@ -222,9 +227,16 @@ void Turrets::turret_tick() {
             t.next_scan = w.world_time + turret_cfg.scan;
             int target = -1;
             const bool found = turret_targets(t, target);
-            if (found != t.locked) {
-                t.locked = found;
-                if (found) t.next_fire = w.world_time + 0.1;  // a blink to bring the works round
+            // A walker takes the aim back from a boss; with none, a gun
+            // aimed at a boss stays locked on it.
+            if (found) {
+                t.boss_aim = false;
+                if (!t.locked) {
+                    t.locked = true;
+                    t.next_fire = w.world_time + 0.1;  // a blink to bring the works round
+                }
+            } else if (!t.boss_aim) {
+                t.locked = false;
             }
             t.aim_id = found ? target : -1;
             if (found) {
@@ -252,21 +264,23 @@ void Turrets::turret_tick() {
                     if (op && op->named && !op->zombie && op->playing()) credit = op;
                 }
                 const Vec3 muzzle = turret_muzzle(t);
-                w.set_hp(*q, q->hp -
-                                 turret_cfg.damage[static_cast<size_t>(t.level) - 1],
-                         credit, kWeaponKill, &muzzle);
+                w.set_hp(*q, q->hp - turret_shot_damage(t), credit, kWeaponKill, &muzzle);
                 ByteWriter bw;
                 proto::write_turret_shot(bw, t.id);
                 for (auto& o : w.players)
                     if (o && o->peer && !o->loading && o->ext_turrets && o->playing())
                         w.send(*o, bw);
             }
+        } else if (t.boss_aim && (!w.bosses || w.bosses->empty())) {
+            t.boss_aim = false;
+            t.locked = false;
         } else if (w.bosses && !w.bosses->empty()) {
             // No walker in range: the ball is a target the works turn
             // to all the same. The scan's clock stands down (it owns the
             // walkers alone), the fire keeps its own cadence, and the
             // shot says itself the same word the walker's does.
             const Vec3 muzzle = turret_muzzle(t);
+            bool boss_held = false;
             for (const boss::Boss& b : w.bosses->world.bosses) {
                 if (!b.alive) continue;
                 const float dx = b.pos.x - muzzle.x;
@@ -274,20 +288,32 @@ void Turrets::turret_tick() {
                 const float dz = b.pos.z - muzzle.z;
                 const float d2 = dx * dx + dy * dy + dz * dz;
                 if (d2 > turret_cfg.range * turret_cfg.range) continue;
-                if (w.world_time < t.next_fire) break;
+                if (w.world_time < t.next_fire) {
+                    boss_held = true;
+                    break;
+                }
                 if (!turret_sight(muzzle, b.pos)) continue;
                 t.yaw_pack = turret_yaw_pack(dx, dy);
                 t.pitch_pack = turret_pitch_pack(dx, dy, dz);
+                // Locked on the boss, so the client turns the works to it.
+                t.locked = true;
+                t.boss_aim = true;
+                boss_held = true;
                 t.next_fire =
                     w.world_time + turret_cfg.interval[static_cast<size_t>(t.level) - 1];
-                w.bosses->world.hurt(b.id, turret_cfg.damage[static_cast<size_t>(t.level) - 1],
-                                     w.world_time, &muzzle);
+                // The boss's aggro ledger books the hit to this gun.
+                w.bosses->world.hurt(b.id, turret_shot_damage(t), w.world_time, &muzzle,
+                                     boss::kTurretTargetBase + static_cast<int>(t.id));
                 ByteWriter bw;
                 proto::write_turret_shot(bw, t.id);
                 for (auto& o : w.players)
                     if (o && o->peer && !o->loading && o->ext_turrets && o->playing())
                         w.send(*o, bw);
                 break;
+            }
+            if (!boss_held && t.boss_aim) {
+                t.boss_aim = false;
+                t.locked = false;
             }
         }
         ++i;

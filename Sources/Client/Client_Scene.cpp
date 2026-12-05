@@ -270,10 +270,12 @@ namespace spades {
 
 				def.blurVignette = 0.0F;
 
-				// Asked here, before a single model is submitted, because the renderer
-				// decides whether to run the x-ray pass at all from the scene it is
-				// given rather than from what turns up in it.
-				def.allowPlayerXRay = HasRevealedPlayers();
+				// Asked here, before a single model is submitted, because the
+				// renderer decides whether to run the x-ray pass at all from the
+				// scene it is given rather than from what appears in it. The boss
+				// ball asks for the pass the same way: without its request, the
+				// xray flags its pieces carry never reach the renderer.
+				def.allowPlayerXRay = HasRevealedPlayers() || worldXRayRequests > 0;
 
 				auto cameraMode = GetCameraMode();
 				switch (cameraMode) {
@@ -628,14 +630,14 @@ namespace spades {
 			const float usualScale = 0.03F;
 			float scale = usualScale;
 			const char *skinSaid = "the usual skin";
-			// Whether this flight is a spit drawn in its own skin, whose
-			// ride is painted in green below.
+			// Whether this flight is a spit drawn in its own skin, whose trail
+			// is painted in green below.
 			bool spitFlight = false;
-			// A thrower drawn in a model set of its own flies its set
-			// grenade too. The file the set lays out for the held one
-			// stands here as well (Tool/Grenade.kv6, or the own
-			// Grenade/Grenade.kv6), the usual one when the set keeps
-			// none: the green sets spit their skin flying.
+			// A thrower drawn in a model set of its own flies its set grenade
+			// too. The file the set lays out for the held one is used here as
+			// well (Tool/Grenade.kv6, or the set's own Grenade/Grenade.kv6),
+			// the usual one when the set keeps none: the green sets spit their
+			// skin flying.
 			const int throwerId = g.GetOwnerId();
 			if (throwerId >= 0 &&
 			    static_cast<size_t>(throwerId) < clientPlayers.size()) {
@@ -670,15 +672,15 @@ namespace spades {
 				}
 			}
 
-			// A spit is a flight off the other side as well, not one a pak
-			// has to spell: any throw of the enemy team paints its ride,
-			// and the skin alone keeps the model and the size it draws. A
-			// watcher with no team of their own stands with the defenders,
-			// that the rides keep their green for any eye that watches.
-			// Only the tower defense paints the enemy's throws: the store
-			// state rides the whole session, and a plain multiplayer match
-			// never carries it - there the enemy's grenades fly the way
-			// every other grenade does.
+			// A spit is a flight off the other side as well, not one a pak has
+			// to spell: any throw of the enemy team is drawn as a spit, and
+			// the skin alone keeps the model and the size it draws. A watcher
+			// with no team of their own counts with the defenders, so the
+			// trails keep their green for any eye that watches. Only the tower
+			// defense paints the enemy's throws: the store state lasts the
+			// whole session, and a plain multiplayer match never carries it -
+			// there the enemy's grenades fly the way every other grenade
+			// does.
 			if (!spitFlight && GetStoreState().received && throwerId >= 0 &&
 			    static_cast<size_t>(throwerId) < world->GetNumPlayerSlots()) {
 				auto th = world->GetPlayer(static_cast<unsigned int>(throwerId));
@@ -690,36 +692,51 @@ namespace spades {
 				}
 			}
 
-			// The ball's own acid bolt: the spit's whole look, said by
-			// an id no slot holds. The bolt owns no thrower, so the
-			// skin is not read off any player the wave happens to
-			// stand - the spitter's own spitball rides whatever the
-			// wave holds, at the spit's own size, and the green
-			// trail below paints the ride the way the spit's does.
+			// The ball's own acid bolt: the spit's whole look, sent under an id
+			// no slot holds. The bolt owns no thrower, so the skin is not read
+			// off any player the wave happens to hold - the spitter's own
+			// spitball takes whatever the wave holds, at the spit's own
+			// size, and the green trail below paints the flight the way the
+			// spit's does.
 			if (throwerId == 254) {
-				model = renderer->RegisterModel(
-				  "Models/Player/Custom/ZombieSpitter/Tool/Grenade.kv6");
+				// The spitball uses pak007, but the bolt does not depend on the
+				// pak: an install without the file keeps the usual grenade for the
+				// shape, and the green trail below still marks the acid's own
+				// flight.
+				static const char *const kSpitball =
+				  "Models/Player/Custom/ZombieSpitter/Tool/Grenade.kv6";
+				if (FileManager::FileExists(kSpitball)) {
+					model = renderer->RegisterModel(kSpitball);
+					skinSaid = "the spitter's own skin, the ball's bolt";
+				} else {
+					skinSaid = "the base grenade, the spitball absent";
+				}
 				scale = usualScale * kSpitScale;
-				skinSaid = "the spitter's own skin, the ball's bolt";
 				spitFlight = true;
 			}
 
-			// The head's own tint: the engine recolors a model's
-			// black voxels, the same word the boomer's own head
-			// wears - bright red on the beat, dim between beats.
+			// The head's own tint: the engine recolors a model's black voxels,
+			// the same treatment the boomer's own head wears - bright red on
+			// the beat, dim between beats.
 			Vector3 headTint = MakeVector3(1.0F, 1.0F, 1.0F);
 
-			// The fury's own throw: a boomer's head the size the
-			// players wear, riding the arc the ball's hand threw it
-			// on. The wire names no player's face for it (the id is
-			// one no slot holds), for the ball owns no outfit - and
-			// the head wears the boomer's own wick: the swell beats
-			// faster the closer the burst, read off the fuse the
-			// flight still owes, and each beat says its own small
-			// red word. The landing bursts the way a grenade bursts.
+			// The fury's own throw: a boomer's head the size the players wear,
+			// flying the arc the ball's hand threw it on. The wire names no
+			// player's face for it (the id is one no slot holds), for the
+			// ball owns no outfit - and the head wears the boomer's own
+			// wick: the swell beats faster the closer the burst, read off
+			// the fuse the flight still carries, and each beat emits its own
+			// small red pulse. The landing bursts the way a grenade bursts.
 			if (throwerId == 255) {
-				model = renderer->RegisterModel(
-				  "Models/Player/Custom/ZombieBoomer/Head.kv6");
+				// The head uses pak007 among the outfits' own pieces, but the
+				// ball does not depend on the pak: an install without the file
+				// keeps the usual grenade for the shape, the wick's red pulse
+				// still marking the burst it carries.
+				static const char *const kHead =
+				  "Models/Player/Custom/ZombieBoomer/Head.kv6";
+				const bool headFound = FileManager::FileExists(kHead);
+				if (headFound)
+					model = renderer->RegisterModel(kHead);
 				const float fuse = g.GetFuse();
 				const float wick =
 				  fuse < 0.0F ? 0.0F
@@ -734,9 +751,11 @@ namespace spades {
 				headTint =
 				  on ? MakeVector3(1.0F, 0.125F, 0.125F)
 				     : MakeVector3(0.56F, 0.063F, 0.063F);
-				skinSaid = "the boomer's own head, its wick lit";
-				// the beat's own word: a small red puff at each turn
-				// of the wick, the pulse the boomers themselves wear
+				skinSaid = headFound
+				  ? "the boomer's own head, its wick lit"
+				  : "the base grenade, the boomer's head absent";
+				// the beat's mark: a small red puff at each turn of the wick,
+				// the pulse the boomers themselves wear
 				static std::map<const Grenade *, bool> beatOn;
 				if (beatOn.size() > 64)
 					beatOn.clear();  // burst heads leave their wicks
@@ -772,8 +791,8 @@ namespace spades {
 				param.customColor = headTint;
 			renderer->RenderModel(*model, param);
 
-			// The spit paints its ride in green: a puff of smoke about the
-			// size of the blob itself rides each stretch of the flight,
+			// The spit paints its trail in green: a puff of smoke about the
+			// size of the blob itself follows each stretch of the flight,
 			// born where the blob flew, swelling and thinning fast, so the
 			// line reads without a lid of haze left hanging over it.
 			if (spitFlight) {
@@ -998,8 +1017,8 @@ namespace spades {
 				}
 				tdLightBudget.Submit(*renderer, lastSceneDef.viewOrigin, MaxTdLights());
 
-				// The ways in, drawn as crumbs wherever the dead are
-				// coming from: after the rest, a marker over all of it.
+				// The ways in, drawn as crumbs wherever the zombies are coming
+				// from: after the rest, a marker over all of it.
 				trails.Draw(*renderer, lastSceneDef.viewOrigin);
 
 				bloodMarks->Draw();

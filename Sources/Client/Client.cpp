@@ -917,12 +917,20 @@ namespace spades {
 				return;
 
 			// A blank slice cannot be chosen; anything else is a chat line, an empty
-			// one included. The client reads none of it: servers find a command by
-			// its leading /, on either channel.
+			// one included. The client reads none of it but /tips: that one
+			// raises the mode's own page without reaching the wire, the same
+			// as typing it. Servers find a command by its leading /, on
+			// either channel.
 			if (slice.IsBlank())
 				return;
-			net->SendChatUTF8(ExpandPieText(slice.text, targetPlayerId, pieMenuAim),
-							  slice.global);
+			const std::string text =
+				  ExpandPieText(slice.text, targetPlayerId, pieMenuAim);
+			if (text == "/tips") {
+				if (scriptedUI)
+					scriptedUI->OpenModeIntro();
+				return;
+			}
+			net->SendChatUTF8(text, slice.global);
 		}
 
 		void Client::RunFrame(float dt) {
@@ -930,9 +938,13 @@ namespace spades {
 
 			// The training course is joined at once, with a rifle (its range and
 			// its scope are part of the course): picking a team there is a step
-			// with nothing to choose. The course has one team.
+			// with nothing to choose. The course has one team. The tower
+			// defense keeps the team selection screen: the player picks a
+			// side and a weapon on it, and the mode presentation is raised
+			// there.
 			if (!trainingJoined && world && net && !world->GetLocalPlayer() && time > 1.0F &&
-			    gui::TrainingHost::Get().IsActive()) {
+			    gui::TrainingHost::Get().IsActive() &&
+			    !gui::TrainingHost::Get().IsTowerDefense()) {
 				trainingJoined = true;
 				// The tutorial with a rifle; an aim scenario with the weapon it
 				// was started with.
@@ -1060,6 +1072,22 @@ namespace spades {
 			// Auto-open limboMenu when entering limbo state
 			if (IsLimboViewActive() && !limboMenu->IsActive())
 				limboMenu->Open();
+
+			// The mode presentation stands with the team selection the
+			// match opens on. It is raised once a match, and only on a
+			// tower defense: the training host says so at once, and a
+			// distant server says it with the store's own word, which
+			// only arrives as the player spawns. Raised here rather than
+			// from the store packet's own reading, so no UI is built
+			// while a packet is parsed. /tips raises it again.
+			if (!modeIntroShown && IsLimboViewActive() &&
+			    (gui::TrainingHost::Get().IsTowerDefense() ||
+			     storeState.received)) {
+				SPLog("Mode intro: raised on the team selection screen");
+				modeIntroShown = true;
+				if (scriptedUI)
+					scriptedUI->OpenModeIntro();
+			}
 
 			// The loading screen
 			NetClientStatus currentStatus = activeNet->GetStatus();
@@ -1266,6 +1294,10 @@ namespace spades {
 			int team = LimboTeam();
 			if (team == 2)
 				team = 255;
+			// The tower defense is fought from one side: team 1 is the
+			// horde's own, so a pick of it joins team 0.
+			if (team == 1 && gui::TrainingHost::Get().IsTowerDefense())
+				team = 0;
 
 			stmp::optional<Player&> maybePlayer = world->GetLocalPlayer();
 			if (!maybePlayer || maybePlayer->IsSpectator()) { // join
@@ -1817,6 +1849,25 @@ namespace spades {
 
 			followedPlayerId = nextId;
 			followCameraState.enabled = IsDemoMode() || staffSpectating || (followedPlayerId != localPlayerId);
+		}
+
+		// The Tower Defense store's standing applied whole. The mode
+		// presentation is not raised from here: the team selection
+		// screen raises it once this has been heard, so no UI is
+		// built while a store packet is being read.
+		void Client::ApplyStoreState(const StoreState& state) {
+			storeState = state;
+			// The first word of a store is a Tower Defense game: the
+			// dress scripts, left out of the start-up build, load now.
+			if (state.received)
+				LoadWeaponDressScripts();
+			// and what an explosion's body burst draws, loaded once
+			// now rather than at the first one, mid-fight
+			if (state.received && !bodyBurstsPreloaded) {
+				bodyBurstsPreloaded = true;
+				PreloadBodyBursts();
+			}
+			ApplyWeaponTiers();
 		}
 
 		// The dress a gun wears: the best upgrade owned for its class.

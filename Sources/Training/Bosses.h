@@ -51,6 +51,14 @@ public:
         return wave / 10 - 1;
     }
     int standing() const { return static_cast<int>(world.bosses.size()); }
+    // Every boss taken down at once (/clearwave), the empty list owed
+    // to the wire.
+    void clear_all() {
+        world.clear();
+        full_next = 0.0;
+    }
+    // The boss chews the sentry pillars within radius of at.
+    void turret_bite(const Vec3& at, float radius);
     bool empty() const { return world.empty(); }
 
     boss::BossWorld world;
@@ -59,7 +67,7 @@ public:
     bool next_step(int x, int y, int z, int& tx, int& ty, int& tz) override;
     void boss_spit(const Vec3& from, const Vec3& aim) override;
     void boss_head(const Vec3& from, const Vec3& aim) override;
-    void boss_crush(const Vec3& at, float radius) override;
+    bool boss_crush(const Vec3& at, float radius) override;
     void boss_dig(int x, int y, int z_from, int z_to) override;
     void boss_smoke(proto::SmokeStyle style, const Vec3& at, std::uint8_t radius,
                     std::uint8_t red, std::uint8_t green, std::uint8_t blue,
@@ -73,7 +81,7 @@ private:
 
     void full_send();
     uint8_t dig_id() const;
-    bool arc(const Vec3& from, const Vec3& aim, Vec3& at_pos, Vec3& vel, float& rode);
+    bool arc(Vec3& from, const Vec3& aim, Vec3& at_pos, Vec3& vel, float& rode);
     void shots();
     void send_smoke_claimers(const ByteWriter& bw);
 

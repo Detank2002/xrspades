@@ -57,6 +57,8 @@ public:
     void turret_erase(size_t i);
     void turret_repaint(Turret& t);
     bool turret_targets(const Turret& t, int& out) const;
+    // One shot's damage: the level's tuning scaled by the difficulty.
+    int turret_shot_damage(const Turret& t) const;
     void turret_tick();
     int turret_price_for(const Player& p, int level, int standing) const;
     // True when a pillar was placed or raised (the reply says it either way).

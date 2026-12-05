@@ -228,11 +228,11 @@ namespace spades {
 				}
 			}
 
-			// --- ball collision: the boss ball's own hide, the same
-			//     word the server's rocket flight reads (the burst
-			//     is booked on the skin there); without it the local
+			// --- ball collision: the boss ball's skin, the same rule
+			//     the server's rocket flight applies (the burst is
+			//     booked on the skin there); without it the local
 			//     round would fly through the ball and burst behind
-			//     while the server's burst already spoke
+			//     while the server's burst already happened
 			{
 				Vector3 skin;
 				if (BossEntity::SegmentMeetsBoss(prevPos, position,
@@ -314,8 +314,8 @@ namespace spades {
 			// NOTE: Settings::ItemHandle exposes operator float(), not
 			// a FloatValue member (checked in Sources/Core/Settings.h).
 			// The rocket flies at 0.0425: the launch scale was
-			// brought 15 percent down, the rocket read too big
-			// against the world it struck.
+			// brought 15 percent down because the rocket read too
+			// big against the world.
 			Matrix4 mat = Matrix4::FromAxis(right, fwd, up, position) *
 			              Matrix4::Rotate(MakeVector3(1, 0, 0),
 			                              (float)kRocketPitchFix * d2r) *

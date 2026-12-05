@@ -99,7 +99,7 @@ namespace spades {
 		private float barrelSpinDown = 8.0F;
 
 		// Fire sounds volume (V2Local1-4.opus and their reverb tails).
-		private float fireVolume = 0.23F;
+		private float fireVolume = 0.16F;
 
 		// Barrel spin audio: a single loop chunk, replayed on a timer;
 		// pitch and volume follow the spin speed, giving a natural

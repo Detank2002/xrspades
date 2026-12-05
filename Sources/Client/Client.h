@@ -184,12 +184,11 @@ namespace spades {
 			bool readyToClose;
 			float worldSubFrame;
 
-			// The spit trail's own clock: when its next green puff may
-			// ride a flight, and the flight its NetLog last spoke of.
-			// Both belong to the game, not the process - a client born
-			// again restarts its clock at zero, and a throttle left
-			// over from the game before would hold its peace through
-			// the minutes the old one ran.
+			// The spit trail's clock: when its next green puff may be emitted
+			// along a flight, and the flight its NetLog last named. Both belong
+			// to the game, not the process - a client restarted resets its
+			// clock to zero, and a throttle left over from the game before
+			// would stay silent through the minutes the old one ran.
 			float nextTrailPuff = 0.0F;
 			const Grenade *spitTrailTold = nullptr;
 
@@ -243,8 +242,8 @@ namespace spades {
 			// drawn with. Empty when the server does not negotiate it.
 			PlayerOutfits playerOutfits;
 			SmokeRegistry smokes;
-			// The Smoke extension's paths (version 2): the ways in this
-			// client draws on its own, a line a front.
+			// The Smoke extension's paths (version 2): the routes this client
+			// draws on its own, one line per front.
 			TrailLayer trails;
 
 			/** The Tower Defense store's standing, as the Smoke extension's
@@ -252,6 +251,9 @@ namespace spades {
 			 * core, and which upgrades this player already owns. Stays empty
 			 * (`received` false) on any server that does not speak the store. */
 			StoreState storeState;
+			// the mode presentation was raised this match: the team
+			// selection screen raises it once the store is heard
+			bool modeIntroShown = false;
 
 			// player state
 			PlayerInput playerInput;
@@ -631,6 +633,11 @@ namespace spades {
 			float mapReceivingProgressSmoothed = 0.0F;
 
 			std::list<std::unique_ptr<ILocalEntity>> localEntities;
+			// Live entities holding a world x-ray request (see
+			// AddWorldXRayRequest): the count the scene reads before any model
+			// is submitted, so the renderer's x-ray pass runs without a
+			// revealed player to open it.
+			int worldXRayRequests = 0;
 			std::list<std::unique_ptr<Corpse>> corpses;
 			Corpse* lastLocalCorpse;
 			// Body bursts begun this frame (PlayerKilledPlayer), and the frame
@@ -675,7 +682,7 @@ namespace spades {
 			void OnSpawnPressed();
 			void OnClosePressed();
 
-			// Killsteak sounds
+			// Killstreak sounds
 			std::vector<Handle<IAudioChunk>> killSounds;
 			void LoadKillSounds();
 
@@ -1317,6 +1324,8 @@ namespace spades {
 			void ReloadDemo();
 
 			const std::string& GetServerName() const { return serverName; }
+			/** Room code friends join with; "" when there is none. */
+			std::string GetRoomCode() const;
 			/** Game mode announced by the server list; empty for direct connects and demos. */
 			const std::string& GetGameMode() const { return gameMode; }
 
@@ -1368,6 +1377,16 @@ namespace spades {
 			void RestoreViewState(const ViewState&);
 			void AddLocalEntity(std::unique_ptr<ILocalEntity>&& ent) {
 				localEntities.emplace_back(std::move(ent));
+			}
+
+			/** An entity whose models ask to be drawn through the world - the
+			 *  boss ball's silhouette - holds one request for its lifetime, so
+			 *  the scene opens the renderer's x-ray pass even when no player is
+			 *  revealed. Refcounted: every live ball is one request. */
+			void AddWorldXRayRequest() { worldXRayRequests++; }
+			void RemoveWorldXRayRequest() {
+				if (worldXRayRequests > 0)
+					worldXRayRequests--;
 			}
 
 			/** Projects persistent blood marks (used by the headshot gore
@@ -1438,23 +1457,10 @@ namespace spades {
 
 			/** The Tower Defense store's standing applied whole: the purse, the
 			 * wave and core, and every upgrade this player owns. The store UI
-			 * reads it; the server is the only writer. Defined in Smoke.cpp,
-			 * beside the turret apply it follows. The local player's guns and
-			 * spade take their ladder rungs from it. */
-			void ApplyStoreState(const StoreState& state) {
-				storeState = state;
-				// The first word of a store is a Tower Defense game: the
-				// dress scripts, left out of the start-up build, load now.
-				if (state.received)
-					LoadWeaponDressScripts();
-				// and what an explosion's body burst draws, loaded once
-				// now rather than at the first one, mid-fight
-				if (state.received && !bodyBurstsPreloaded) {
-					bodyBurstsPreloaded = true;
-					PreloadBodyBursts();
-				}
-				ApplyWeaponTiers();
-			}
+			 * reads it; the server is the only writer. The local player's
+			 * guns and spade take their ladder rungs from it. Defined in
+			 * Client.cpp. */
+			void ApplyStoreState(const StoreState& state);
 			const StoreState& GetStoreState() const { return storeState; }
 			/** The team and weapon choice, as the limbo key opens it. */
 			void OpenLimboView();

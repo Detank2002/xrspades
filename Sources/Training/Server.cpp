@@ -724,6 +724,7 @@ struct Server::Impl final : public World {
     // full on the client too). Only when nearly out, since a restock plays its
     // sound; not in the middle of a reload, which carries on with what it had.
     void keep_stocked(Player& p) {
+        core_mend(p);
         // The war hands its grenades out by the wave alone and keeps no
         // nurse on the field: the range restocks its own, the war does not.
         if (stock_is_endless()) return;
@@ -738,13 +739,74 @@ struct Server::Impl final : public World {
         send(p, bw);
     }
 
+    // The core restocks a defender standing at it: health, grenades,
+    // blocks and reserve to full, with the restock's green flash, at most
+    // every kCoreMendGap seconds and only when something is short.
+    void core_mend(Player& p) {
+        constexpr double kCoreMendGap = 1.5;
+        if (!zone || !horde) return;
+        if (!p.peer || !p.alive || p.zombie || p.aim_bot || p.team != kPeople ||
+            p.spectator() || !p.playing() || p.gun.reloading)
+            return;
+        const int cx = static_cast<int>(std::floor(p.body.pos.x));
+        const int cy = static_cast<int>(std::floor(p.body.pos.y));
+        const int fz = static_cast<int>(std::floor(p.body.pos.z + 2.25f));
+        if (!horde->near_core(cx, cy, 3) || fz <= zone->core_ground_z - 3 ||
+            fz > zone->core_ground_z + 1)
+            return;
+        const bool wanting = p.hp < 100 || p.grenades < grenade_allowance(p) ||
+                             p.blocks < 50 || p.gun.stock <= p.gun.spec().clip;
+        if (!wanting || world_time - p.last_restock < kCoreMendGap) return;
+        p.last_restock = world_time;
+        refill(p);
+        ByteWriter bw;
+        bw.write_u8(static_cast<uint8_t>(PacketId::Restock));
+        bw.write_u8(static_cast<uint8_t>(p.id));
+        send(p, bw);
+    }
+
+    // A defender's spawn in the tower defense: a random cell on a ring
+    // around the core, kept 30 blocks off any living zombie. The ring starts
+    // 50 out and widens by 25 (16 tries a ring) up to 600; with no clean
+    // cell anywhere, the core itself.
+    Vec3 defender_spawn() {
+        constexpr float kSpawnKeep = 30.0F;
+        constexpr float kSpawnRing = 50.0F;
+        constexpr int kSpawnRolls = 16;
+        for (float radius = kSpawnRing; radius < 600.0F; radius += 25.0F) {
+            const int reach = static_cast<int>(radius);
+            const int x1 = std::max(0, horde_cfg.core_x - reach);
+            const int y1 = std::max(0, horde_cfg.core_y - reach);
+            const int x2 = std::min(511, horde_cfg.core_x + reach);
+            const int y2 = std::min(511, horde_cfg.core_y + reach);
+            for (int roll = 0; roll < kSpawnRolls; ++roll) {
+                const Vec3 at = random_location(x1, y1, x2, y2);
+                bool clean = true;
+                for (auto& z : players) {
+                    if (!z || !z->alive || !z->zombie) continue;
+                    const float dx = z->body.pos.x - at.x;
+                    const float dy = z->body.pos.y - at.y;
+                    if (dx * dx + dy * dy < kSpawnKeep * kSpawnKeep) {
+                        clean = false;
+                        break;
+                    }
+                }
+                if (clean) return at;
+            }
+        }
+        return random_location(horde_cfg.core_x - 2, horde_cfg.core_y - 2,
+                               horde_cfg.core_x + 3, horde_cfg.core_y + 3);
+    }
+
     // A target on its lane of the range, a person at the start.
     Vec3 spawn_location(Player& p) {
         if (p.zombie && p.has_spawn_at) return p.spawn_at;
         if (p.aim_bot && p.has_spawn_at) return p.spawn_at;
-        if (zone)
+        if (zone) {
+            if (!p.zombie) return defender_spawn();
             return random_location(horde_cfg.core_x - 2, horde_cfg.core_y - 2,
                                    horde_cfg.core_x + 3, horde_cfg.core_y + 3);
+        }
         if (aim_mode() && !p.aim_bot)
             return Vec3{static_cast<float>(training::kAimSpawnX), static_cast<float>(training::kAimSpawnY),
                         static_cast<float>(map.get_z(training::kAimSpawnX, training::kAimSpawnY))};
@@ -791,6 +853,7 @@ struct Server::Impl final : public World {
             p.stall_windows = 0;
             p.dig_watch_at = -1.0;
             p.detour_at = -1.0;
+            p.hurt_at = -1.0;   // a fresh spawn starts without the blink
             p.alive = true;
             p.tool = kToolWeapon;
             if (p.zombie) p.tool = kToolSpade;   // it never fires a shot
@@ -897,6 +960,11 @@ struct Server::Impl final : public World {
         // itself, and the rounds a volley pays whole come a tenth at a
         // time, gathering on the hide until a whole rounds off. A heal
         // reads the other way and rides through untouched.
+        // A defender just hurt takes no more for kInvulnTime.
+        if (value < p.hp && !p.zombie && p.team == kPeople) {
+            if (p.hurt_at >= 0.0 && world_time - p.hurt_at < kInvulnTime) return;
+            p.hurt_at = world_time;
+        }
         if (zombies) value = zombies->tank_hide(p, value);
         p.hp = std::max(0, std::min(100, value));
         if (p.hp <= 0) {
@@ -2318,7 +2386,8 @@ struct Server::Impl final : public World {
                 map_advance_command(p);
             } else if (tower_defense_mode())
                 system_chat("Commands here: /clearwave, /dosh, /kill, "
-                            "/boss, /turret, /core, /money, /va, /brute, /buy",
+                            "/boss, /turret, /core, /money, /va, /brute, "
+                            "/buy, /difficulty, /tips",
                             p.id);
             else system_chat(aim_mode() ? "Commands here: /restart, /kill"
                                         : "Commands here: /kill", p.id);
@@ -2622,7 +2691,7 @@ bool Server::start(std::string& err) {
     s.next_network = s.world_time;
     if (s.horde) {
         s.horde->restart(s.world_time);
-        s.system_chat("Build while it is quiet: the first wave comes in twenty seconds.");
+        s.system_chat("Build while it is quiet: the first wave comes twenty seconds after the first player takes the field.");
         s.features.start(s);
         if (s.scores && s.scores->best() > 0) {
             char page[96];

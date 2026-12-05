@@ -29,6 +29,9 @@ public:
 
     // The phase and the wave the players were last told of.
     horde::Phase horde_told = horde::Phase::Prep;
+    // Whether a defender has stood in the field yet: the first wave's
+    // countdown holds until one has.
+    bool people_seen_ = false;
     int horde_wave_told = 0;
     // The packs: one per spawn point, a single path each - the last joined
     // zombie of a point is the one the next of its pack follows.
@@ -70,6 +73,7 @@ public:
     void trail_route(const std::vector<FrontRead>& fronts);
     void clear_trails();
     void clear_wave();
+    void difficulty_command(int player, const std::string& text);
     void plan_specials();
     bool boomer_wave(int wave) const;
     void horde_tick();

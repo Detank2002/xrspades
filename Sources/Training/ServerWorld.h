@@ -619,6 +619,9 @@ struct Player {
     // The boss's own shot clock: the eye's ray last paid the ball's
     // hide at this time, held to the gun's own cadence.
     double boss_hit_at = -1e9;
+    // A person's last hurt: for kInvulnTime after it no further hurt
+    // lands (the boss's crush and its splash cannot stack in a blink).
+    double hurt_at = -1.0;
     bool head_this_shot = false;
     // Tutorial: the steps done (bits of training::Step) and the one pinged.
     int steps_done = 0;
@@ -761,11 +764,20 @@ struct Player {
 // spinning Minigun - a level buys weight of round or rate of fire,
 // never both at once, and no level outclasses a whole park of
 // guns standing below it.
+// The tower defense's difficulty, set by /difficulty for one match.
+enum class Difficulty { Normal, Easy, Hard };
+constexpr float kEasyTurretDamage = 1.4F;  // easy: sentries hit 40% harder
+constexpr float kEasyWavePay = 2.0F;       // easy: the wave pays double
+constexpr float kHardTurretDamage = 0.8F;  // hard: sentries hit 20% softer
+constexpr float kHardWavePay = 0.5F;       // hard: the wave pays half
+// A person just hurt takes no more hurt for this long.
+constexpr double kInvulnTime = 0.75;
+
 struct TurretTuning {
     float range = 48.0f;
     double scan = 0.25;
     float place_range = 8.0f;
-    int damage[kTurretLevels] = {3, 6, 6};
+    int damage[kTurretLevels] = {4, 7, 7};
     double interval[kTurretLevels] = {0.17, 0.17, 0.066};
 };
 
@@ -839,6 +851,7 @@ struct Turret {
     int owner = -1;               // the builder, whose the kills are
     int aim_id = -1;              // the walker it is on, when it is on one
     bool locked = false;
+    bool boss_aim = false;        // the aim is on a boss, not a walker
     uint8_t yaw_pack = 0, pitch_pack = 0;   // the aim, quantized for the wire
     double next_scan = 0.0, next_fire = 0.0;
     // What its buyer sank into it, base and raisings alike: the word that
@@ -927,6 +940,19 @@ struct World : feature::Host {
     int boomer_wave_every = 5;
     int boomer_wave_scale = 60;
     double boomer_chase = 30.0;
+    // The match's difficulty (/difficulty): scales the sentries' damage and
+    // the wave's pay. Per match, never saved.
+    Difficulty difficulty = Difficulty::Normal;
+    float difficulty_turret_scale() const {
+        return difficulty == Difficulty::Easy   ? kEasyTurretDamage
+               : difficulty == Difficulty::Hard ? kHardTurretDamage
+                                                : 1.0F;
+    }
+    float difficulty_wave_pay() const {
+        return difficulty == Difficulty::Easy   ? kEasyWavePay
+               : difficulty == Difficulty::Hard ? kHardWavePay
+                                                : 1.0F;
+    }
     // The six brutes, as the table above reads them; the waves draw the
     // specials of a common wave from it. The boomer owns no place in
     // that plan - it walks only the rounds the tuning gives it whole.
