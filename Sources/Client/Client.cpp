@@ -1787,6 +1787,23 @@ namespace spades {
 			followCameraState.enabled = IsDemoMode() || staffSpectating || (followedPlayerId != localPlayerId);
 		}
 
+		// The Tower Defense store's standing applied whole. Defined here
+		// and not inline in the header: the first word of the store
+		// raises the mode presentation, and ClientUI's type is whole
+		// only where ClientUI.h is included.
+		void Client::ApplyStoreState(const StoreState& state) {
+			storeState = state;
+			ApplyWeaponTiers();
+			// the mode presentation, once a match: the first store
+			// packet of a Tower Defense server raises the intro page;
+			// /tips raises it again
+			if (state.received && !modeIntroShown) {
+				modeIntroShown = true;
+				if (scriptedUI)
+					scriptedUI->OpenModeIntro();
+			}
+		}
+
 		// The dress a gun wears: the best upgrade owned for its class.
 		// A class's dresses are tiers of one ladder - 1, 2, 3 - and the
 		// class wears the highest tier its owner has bought, at once if
