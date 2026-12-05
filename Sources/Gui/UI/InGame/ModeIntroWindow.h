@@ -31,9 +31,10 @@ namespace spades {
 
 		/** The Tower Defense mode presentation: one page of plain text,
 		 * the mechanics and the special zombies, as the Tower Defense
-		 * pak's Store/intro.txt writes them. Raised once a match, when
-		 * the server first speaks the store, and again by the chat
-		 * command /tips. A pak without the file raises no page. */
+		 * pak's Store/intro.txt writes them. Raised once a match by the
+		 * team selection screen once the store is heard, and again by
+		 * the chat command /tips. A pak without the file raises no
+		 * page. */
 		class ModeIntroWindow : public gui::ui::UIElement {
 			ClientUI* ui;
 			gui::ui::UIElement* owner;
