@@ -291,6 +291,9 @@ public:
     int wave() const { return wave_; }
     // Seconds until the current phase ends; -1 when it is not a countdown.
     double phase_left(double now) const;
+    // The countdown to wave one stands still while the host holds it:
+    // the first wave leaves only once a player has taken the field.
+    void hold_prep(bool hold) { prep_hold_ = hold; }
     // True once the running wave outlived its clock (see
     // Config::wave_safety_seconds). Latched: the host reads it on a
     // later tick and clears the wave. The next wave start reloads the
@@ -578,6 +581,8 @@ private:
     int up_ = 0;
     int core_hp_;
     double phase_until_ = 0.0;
+    // The Prep countdown holds while the host says nobody has spawned.
+    bool prep_hold_ = false;
     std::vector<SpawnAt> pending_;
     // The field: a distance per standing surface (kSurfMax of them a cell),
     // and the z of every surface the columns carry, scanned once a recompute
