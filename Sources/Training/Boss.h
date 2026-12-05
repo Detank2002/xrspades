@@ -1,7 +1,7 @@
 #pragma once
-// The boss: a sphere assembled from zombie body parts (one ball carries
+// The boss: a sphere assembled from zombie body parts (one boss carries
 // 54 pieces taken from the nine zombie outfits). This file holds the
-// brain: spawn parameters, phase state, movement, and the packets the
+// logic: spawn parameters, phase state, movement, and the packets the
 // module owns. Players, packets and commands live in Server.cpp, which
 // spawns a boss with /boss and ticks it alongside the horde; the client
 // draws it with BossEntity.
@@ -11,12 +11,12 @@
 // Nav (pathfinding field). A mode that wants the boss implements both,
 // ticks it, and ports the client side with it (see docs/boss-module.md).
 //
-// Movement model: the boss is a centre and a radius. Its bottom rests on
-// the top face of the column under it, like a walker's feet. The hunt
-// rides the target the aggro ledger names, whatever the distance: a
-// straight bearing, no range limit. With no target standing it asks
-// the host's Nav field for the next step, so it follows the same road
-// the horde walks, around walls and over stairs.
+// Movement model: the boss is a center and a radius. Its bottom rests on
+// the top face of the column under it, like a walker's feet. While
+// hunting it moves in a straight line toward the aggro target, with no
+// range limit. With no target standing it asks the host's Nav field
+// for the next step, so it follows the same route as the horde,
+// around walls and over stairs.
 // It climbs steps up to kMaxClimb in one roll and refuses taller faces;
 // it falls off any ledge (bosses take no fall damage).
 #include <cstdint>
@@ -45,7 +45,7 @@ constexpr std::uint8_t kSubDamage = 9;
 // --- Tuning constants: tune in play, then freeze the winners ---
 // The radius is shared with the client's BossEntity, which uses it to
 // place its pieces: both sides must use the same number, or the drawn
-// ball and the server-side ball will differ.
+// boss and the server-side boss will differ.
 constexpr float kRadius = 2.8F;      // radius, in blocks
 constexpr float kPathSpeed = 3.2F;   // blocks/s while walking in
 constexpr float kChaseSpeed = 4.6F;  // blocks/s while hunting (the band it holds)
@@ -57,16 +57,16 @@ constexpr float kGravity = 25.0F;   // blocks/s^2, z down as everywhere here
 constexpr float kMaxClimb = 1.6F;   // max step height climbed in one roll
 constexpr double kPathAskEvery = 0.25; // s between pathfinding queries
 
-// --- Aggro: the hunt's own ledger ---
-// Damage fills a target's counter, rest drains it. The fullest counter
-// holds the hunt, whatever the distance; when it drains, the next
-// fullest takes over. No heat at all: the nearest player stands in.
-// Tune in play, then freeze the winners.
+// --- Aggro ---
+// Damage adds to the attacker's heat counter; rest drains it. The
+// target with the highest heat is hunted, at any distance; when its
+// heat drains, the next-highest takes over. With no heat at all, the
+// nearest player is hunted. Tune in play, then freeze the winners.
 constexpr float kAggroPerHp = 1.0F;  // heat a point of damage adds
 constexpr float kAggroDecay = 15.0F; // heat drained per second of rest
-// A turret on the ledger is named by this base plus its own wire id: the
-// ball hunts it like a player, save the bite, which is the dig stroke
-// that eats the column it stands on.
+// A turret is named on the aggro ledger by this base plus its own wire
+// id: the boss hunts it like a player, except the bite, which is the
+// dig stroke that removes the column it stands on.
 constexpr int kTurretTargetBase = 1000;
 constexpr float kTurretDigReach = 5.5F; // blocks centre-to-column of the dig
 
@@ -80,9 +80,9 @@ constexpr double kMeleeTimeout = 15.0;   // s without a crush hit before it stan
 constexpr float kCrushRange = 4.0F;      // blocks centre-to-player of the crush
 constexpr double kCrushEvery = 0.8;      // s between crushes while it stands on someone
 constexpr float kCrushHurt = 4.0F;       // blocks centre-to-torso the crush
-                                        // damages: a body beside the ball
+                                        // damages: a body beside the boss
                                         // is hit too, so the bite matches
-                                        // what the eye sees
+                                        // what the client sees
 constexpr float kCrushCover = 2.0F;       // blocks centre-to-player the crush
                                         // run must close before the phase
                                         // stands off - the bite is served
@@ -90,7 +90,7 @@ constexpr float kCrushCover = 2.0F;       // blocks centre-to-player the crush
 constexpr float kCrushKnock = 0.22F;      // blocks/1/32s of knockback the
                                         // crush applies to a hit player,
                                         // along the bearing away from the
-                                        // ball, plus a jump lift (see the
+                                        // boss, plus a jump lift (see the
                                         // CrushKick packet in Server.cpp)
 constexpr float kRangedBand = 30.0F;      // blocks it holds the ranged phase at
 constexpr double kTellTime = 1.5;        // green tell duration before the burst
@@ -195,7 +195,7 @@ public:
 
 // One huntable body the host names each tick: a player slot
 // (id 0..31) or a turret (kTurretTargetBase + the gun's wire id). The
-// ball keeps its heat per id, so the same body keeps its ledger across
+// boss keeps heat per id, so the same body keeps its heat across
 // ticks.
 struct Target {
     int id = -1;
@@ -203,13 +203,13 @@ struct Target {
 };
 
 // --- Wire structs packed by the write_* functions below --------------
-// One piece hanging on the ball: the outfit it was taken from (variant),
+// One piece attached to the boss: the outfit it was taken from (variant),
 // which of the six parts it is, whether it is still attached, and its
-// place on the ball as three angles - theta_pack counts 256 steps around
+// place on the boss as three angles - theta_pack counts 256 steps around
 // the vertical from +Y toward +X, phi_pack counts 255 steps from the
 // south pole (-90) to the north pole (+90) (smaller z is higher, as
 // everywhere here), and orient_pack counts 256 steps of the piece's own
-// tilt around its outward axis, so the pieces lie on the ball at every
+// tilt around its outward axis, so the pieces lie on the boss at every
 // angle: an agglomerate, not a shell. A client needs nothing else to
 // draw the piece.
 struct BossPieceState {
@@ -221,10 +221,10 @@ struct BossPieceState {
     std::uint8_t phi_pack = 0;
     std::uint8_t orient_pack = 0;
 };
-// One boss as the wire sends it: its id, the centre (x and y in eighths
+// One boss as the wire sends it: its id, the center (x and y in eighths
 // of a block, z in quarters), its heading quantized like the turret
 // aim, the roll speed in 32ths of a radian per second, whether it
-// hunts a player, and its health. The piece list rides the full
+// hunts a player, and its health. The piece list is sent in the full
 // packets only.
 struct BossState {
     std::uint8_t id = 0;         // id on the wire, 1..255
@@ -238,33 +238,33 @@ struct BossState {
 };
 // Full packet (kSubFull): every boss complete - the piece list replaces
 // everything sent before, and a count of 0 means no boss stands. Sent
-// at once when a boss spawns or falls, then whole again every five
-// seconds, so a client that finishes loading mid-game is never left
-// with a stale ball.
+// at once when a boss spawns or dies, then whole again every five
+// seconds, so a client that finishes loading mid-game never keeps a
+// stale boss.
 void write_full(proto::ByteWriter& bw, const std::vector<BossState>& bosses);
 // Light packet (kSubMove): every boss's light state - position, heading,
 // roll speed, health - sent at a tenth of a second while they roll.
 void write_move(proto::ByteWriter& bw, const std::vector<BossState>& bosses);
 // Damage packet (kSubDamage): one boss's damage, sent to the shooter
-// alone - the number the server itself applied, at the place the shot
+// only - the number the server itself applied, at the place the shot
 // met the boss (position encoded like write_move: x and y in eighths of
 // a block, z in quarters), so the client does not have to predict
-// against a hide only the server reads. The damage is a uint16 and
-// never negative: healing is not a shooter's word. Only ever sent to a
-// connection that claimed the extension.
+// against a value only the server reads. The damage is a uint16 and
+// never negative: healing is not sent to a shooter. Only ever sent to
+// a connection that claimed the extension.
 void write_damage(proto::ByteWriter& bw, std::uint8_t id, int damage,
                   const Vec3& at);
 
-// One piece hanging on the ball (server side). The variant is the outfit
+// One piece attached to the boss (server side). The variant is the outfit
 // it was taken from, in the wire's fixed order: 0 ZombieGrunt1,
 // 1 ZombieGrunt2, 2 ZombieGrunt3, 3 ZombieBoomer, 4 ZombieLeaper,
 // 5 ZombiePurple, 6 ZombieSpitter, 7 ZombieTank, 8 ZombieYellow. The
 // part is 0 Torso, 1 Head, 2 Arm, 3 ArmRight, 4 Leg, 5 LegRight - the
-// client reads both in the same order. The place on the ball is two
+// client reads both in the same order. Its place on the boss is two
 // angles: theta around the vertical from +Y toward +X, phi the
-// latitude, negative the south (z down, so phi > 0 hangs on the upper
+// latitude, negative the south (z down, so phi > 0 is on the upper
 // hemisphere). Orient is the piece's own tilt around its outward axis,
-// so the pieces lie on the ball at every angle: an agglomerate, not a
+// so the pieces lie on the boss at every angle: an agglomerate, not a
 // shell.
 struct Piece {
     std::uint8_t variant = 0;
@@ -326,7 +326,7 @@ struct Boss {
     double heal_acc = 0.0;  // heal points accumulated as whole points
     double heal_due = 0.0;  // points the flee still owes: all the HP lost
                             // entering the flee - damage taken while it
-                            // runs reduces hp directly, never this ledger
+                            // runs reduces hp directly, never this heat
     int heals_spent = 0;   // flee phases this life has already used,
                             // against kHealPhasesMax
     bool fury_due = false;  // fury is owed: the next tick alone reads it
@@ -340,50 +340,50 @@ struct Boss {
 
 class BossWorld {
 public:
-    // Spawn one ball of parts: one exemplar of each of the nine outfits'
+    // Spawn one boss of parts: one exemplar of each of the nine outfits'
     // six pieces, 54 in all, distributed over the whole sphere by area -
     // no band, no spiral, no two sharing a bearing - each with its own
     // tilt, so the pieces pack into an agglomerate rather than spread
-    // over a shell. The ball is grounded on the column under it before
+    // over a shell. The boss is grounded on the column under it before
     // it stands.
     void spawn(const SolidMap& map, const Vec3& at, int hp_max);
 
-    // Every ball down at once; the host still owes the wire the empty
+    // Every boss down at once; the host still owes the wire the empty
     // full packet.
     void clear() { bosses.clear(); }
     bool empty() const { return bosses.empty(); }
 
-    // One step of every ball: the phase logic - walking in, the crush
+    // One step of every boss: the phase logic - walking in, the crush
     // run, the ranged stand-off, the fury, the flee - then the wall
     // blocking, the ground keeping and the roll itself.
     // `people` are the living bodies the host counts huntable, named by
-    // id: the players, and the turrets the ball has heat on. The hunt
-    // rides the hottest ledger entry, whatever the distance; no heat,
-    // and the nearest player holds it. The nav is handed in
-    // mutably: its next_step reads (and so in this codebase is) a living
-    // field, not a const one. The host speaks the wire: bolts, crushes,
-    // strokes and smoke tells are asked of it.
+    // id: the players, and the turrets the boss has heat on. The target
+    // with the highest heat is hunted, at any distance; with no heat,
+    // the nearest player is. The nav is handed in mutably: its
+    // next_step reads a live field, not a const one. The host sends
+    // the wire packets: bolts, crushes, strokes and smoke tells are
+    // asked of it.
     void tick(Nav& nav, const SolidMap& map,
               const std::vector<Target>& people, Host& host, double now,
               double dt);
 
-    // Apply damage: hp down, the melee ledger up, and a boss paid out
+    // Apply damage: hp down, the melee heat up, and a boss paid out
     // entirely is no longer standing. The phases read both on their own
     // beats; `now` is the burst window's clock. `from`, when the host
     // names it, is where the damage landed - the direction the shot
     // came from - and the boss is thrown back along it, by the knockback
     // numbers (kKnock*): the more damage, the farther back. `attacker`,
     // when the host names one, is the heat's owner: the damage fills
-    // its ledger entry, and the hunt reads it.
+    // its heat entry, and the hunt reads it.
     void hurt(int id, int amount, double now, const Vec3* from = nullptr,
               int attacker = -1);
 
-    // The complete wire state, balls and pieces and all.
+    // The complete wire state: every boss with its pieces.
     std::vector<BossState> wire_state() const;
 
-    // Whether any standing ball holds heat on the named target. The
-    // host asks it for the turret list: only a turret the ball has
-    // heat on hunts like a player.
+    // Whether any standing boss holds heat on the named target. The
+    // host asks it for the turret list: only a turret the boss has
+    // heat on is hunted like a player.
     bool aggro_on(int target_id) const {
         for (const Boss& b : bosses)
             if (b.alive) {
