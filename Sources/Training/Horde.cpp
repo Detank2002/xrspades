@@ -1106,53 +1106,55 @@ bool Horde::can_build_line(const std::vector<std::pair<int, int>>& columns) {
 
 // --- the waves ----------------------------------------------------------------
 
-// A wave walks in from the far end of the walk. Every corner is asked for
-// its anchor: the scan sweeps the rings around its requested centre out
-// to kSpawnSearch and keeps the ground-level cell the field reaches
-// LAST - the walk's frontier. The nearest cell of the walk could sit
-// inside the very town the core is defended in, a jump from the gate,
-// and such a wave never rings the walls nor walks a route worth
-// painting; the frontier is where the walk runs out, the feet of the
-// border cliffs and the outside of whatever walls the map raises around
-// the core, and the wave comes in from there. The corners a real map
-// names sit in border mountains and sea, and a corner whose whole reach
-// the walk never touches has no anchor: its share of the wave is simply
-// not raised.
+// A wave walks in from the far end of the walk. Every corner is asked
+// for its anchor: the scan sweeps the rings around its requested
+// centre out to kSpawnSearch and keeps the ground-level cell the field
+// reaches LAST - the walk's frontier. The nearest cell of the walk
+// could sit inside the very town the core is defended in, a jump from
+// the gate, and such a wave never rings the walls nor walks a route
+// worth painting; the frontier is where the walk runs out, the feet of
+// the border cliffs and the outside of whatever walls the map raises
+// around the core, and the wave comes in from there. The corners a
+// real map names sit in border mountains and sea, and a corner whose
+// whole reach the walk never touches has no anchor: its share of the
+// wave is simply not raised.
 //
-// When the leg reading anchors nothing at all - a town walled whole, no
-// corner's reach anywhere on the walk - the whole reading is asked
-// again on the dig field: the frontier stands outside the same walls at
-// the dig walk's own prices, a way in for every sealed gate, and the
-// wave comes to take the walls down at the pace the pricing gives. That
-// is the only reading the dig walk owns: a single way the leg walk can
-// take keeps the reading with the legs.
+// When the leg reading anchors nothing at all - a town walled whole,
+// no corner's reach anywhere on the walk - the whole reading is asked
+// again on the dig field: the frontier stands outside the same walls
+// at the dig walk's own prices, a way in for every sealed gate, and
+// the wave comes to take the walls down at the pace the pricing gives.
+// That is the only reading the dig walk owns: a single way the leg
+// walk can take keeps the reading with the legs.
 //
 // The corners are then RANKED by the way the walk reads into each: the
 // route traced from an anchor either ends at the core's doorstep or
-// dies against a climb the leg walk cannot make - in a walk that cannot
-// dig, a cliff on the way in is a dead end, however freely the field
-// spills over its drop on the far side. A route that ends where the
-// horde attacks wins its corner the wave's first turn, the shortest way
-// first; a dead end waits behind whatever works; no anchor waits last.
-// The wave comes from the first corners of that order: systematically
-// the way in the terrain leaves, never a corner number the settings
-// happened to name. This reading is computed on its own, apart from
-// any wave: scout() below is it, and the waiting host paints the way in
-// by it through Prep and Intermission, while place_wave stands a wave
-// on it before the wave walks. The wave spawns in a clearing at the
-// road's end: the road is walked the way it runs, from its far end
-// toward the core, and the first cell that opens a floor the walk
-// itself reaches, within two of the road's own height there, under a
-// square of five by five cells four voxels high, names the site. The
-// wave rises scattered on that square's floors - the leader on the
-// site, the rest each on a floor of its own within two of the site's -
-// and a road that nowhere finds its clearing piles on the anchor's own
-// floor, whatever room its neighbours give: players pass through
-// players in this game, and the crowd's push splits the pile apart as
-// it walks. The anchors are kept. A map that named its sites stands
-// above that road reading: the named ground is the birthplace and its
-// asked layer the floor, the road keeps its own counsel, the clearing a
-// bonus, the pile the honest room.
+// dies against a climb the leg walk cannot make - in a walk that
+// cannot dig, a cliff on the way in is a dead end, however freely the
+// field spills over its drop on the far side. A route that ends where
+// the horde attacks wins its corner the wave's first turn, the
+// shortest way first; a dead end waits behind whatever works; no
+// anchor waits last. The wave comes from the first corners of that
+// order: systematically the way in the terrain leaves, never a corner
+// number the settings happened to name. This reading is computed on
+// its own, apart from any wave: scout() below is it, and the waiting
+// host paints the way in by it through Prep and Intermission, while
+// place_wave stands a wave on it before the wave walks.
+//
+// The wave spawns in a clearing at the road's end: the road is walked
+// the way it runs, from its far end toward the core, and the first
+// cell that opens a floor the walk itself reaches, within two of the
+// road's own height there, under a square of five by five cells four
+// voxels high, names the site. The wave spawns scattered on that
+// square's floors - the leader on the site, the rest each on a floor
+// of their own within two of the site's - and a road that nowhere
+// finds its clearing piles on the anchor's own floor, whatever room
+// its neighbours give: players pass through players in this game, and
+// the crowd's push splits the pile apart as it walks. The anchors are
+// kept. A map that named its sites stands above that road reading: the
+// named ground is the spawn place and its asked layer the floor, the
+// clearing a bonus, the pile the honest room.
+//
 // The request is dealt again, a wave at a time: the requested centre
 // of every corner is redrawn the moment the wave before falls, so a
 // front keeps its colour but not its ground - the orange way in moves
@@ -1165,11 +1167,11 @@ bool Horde::can_build_line(const std::vector<std::pair<int, int>>& columns) {
 // the sectors are dealt to the corners shuffled, and a corner's centre
 // is drawn inside its own sector alone, so the wave's fronts - the
 // ranked first of the dealt hands - stand wide apart wherever the
-// terrain then lets their ways run. The centre only points; the anchor
-// itself is still the walk's own frontier within the centre's reach
-// (scout()), and the veto reads the same centres (reach_spawn), so a
-// wall that would seal the ways this wave asked for is still refused,
-// wherever the asking moved.
+// terrain then lets their routes run. The centre only points; the
+// anchor itself is still the walk's own frontier within the centre's
+// reach (scout()), and the veto reads the same centres
+// (reach_spawn), so a wall that would seal the routes this wave
+// asked for is still refused, wherever the asking moved.
 void Horde::roam() {
     std::uniform_real_distribution<double> bit(0.0, 1.0);
     // A map that named its sites keeps them exactly where it named them: no
@@ -1253,22 +1255,23 @@ void Horde::draw_lot() {
 
 void Horde::scout() {
     if (field_dirty_) recompute();
-    // The anchors, every spawn point: the far end of the walk, the frontier.
-    // The scan sweeps the rings around each point's requested centre out
-    // to kSpawnSearch and keeps the cell the field reaches LAST, the walk's
-    // longest way in, wherever the terrain stops the walkers. A ring can
-    // stand at many heights - a skirt of cliff over the plain, a canopy
-    // over open ground - and a wave begun on a perch lands in foliage the
-    // walkers cannot cross, so only the cells at the ring's own ground
-    // level, the height most of its cells stand at, are candidates, never
-    // one perched more than kWalkDrop above it. Ties keep the first cell
-    // the scan reads. A map that named its sites reads differently: the
-    // point named a birthplace, not a centre to read a frontier from, so
-    // the sweep stops on the first cell the walk reaches at the asked
-    // layer - the point itself wherever it stands, the ground beside it
-    // wherever it does not. The anchor keeps the layer it reads there, the
-    // other half of the name: whichever floor the walk likes sooner stands
-    // in for a candidate read, never for the floor the wave rises on.
+    // The anchors, every spawn point: the far end of the walk, the
+    // frontier. The scan sweeps the rings around each point's requested
+    // centre out to kSpawnSearch and keeps the cell the field reaches
+    // LAST, the walk's longest way in, wherever the terrain stops the
+    // walkers. A ring can stand at many heights - a skirt of cliff over
+    // the plain, a canopy over open ground - and a wave begun on a perch
+    // lands in foliage the walkers cannot cross, so only the cells at the
+    // ring's own ground level, the height most of its cells stand at, are
+    // candidates, never one perched more than kWalkDrop above it. Ties
+    // keep the first cell the scan reads. A map that named its sites
+    // reads differently: the point named a spawn place, not a centre to
+    // read a frontier from, so the sweep stops on the first cell the walk
+    // reaches at the asked layer - the point itself wherever it stands,
+    // the ground beside it wherever it does not. The anchor keeps the
+    // layer it reads there, the other half of the name: whichever floor
+    // the walk likes sooner stands in for a candidate read, never for
+    // the floor the wave spawns on.
     std::vector<int> rungs_x, rungs_y, rungs_g;
     // One reading of the anchors and their ranking, leg walk or dig walk by
     // the field it is handed: the dig pass asks the same questions of the
@@ -1363,12 +1366,11 @@ void Horde::scout() {
                 for (size_t k = 0; k < rungs_x.size(); ++k) {
                     if (std::abs(rungs_g[k] - level) > Config::kWalkDrop) continue;
                     const int d = best_len(rungs_x[k], rungs_y[k]);
-                    // A map that named its sites named a birthplace, not
-                    // a centre to read a frontier from: the anchor is the
-                    // named ground itself - the first cell within the
-                    // sweep the walk reaches at the asked layer, the
-                    // point wherever it stands, the ground beside it
-                    // wherever it does not.
+                    // A map that named its sites named a spawn place, not a centre to
+                    // read a frontier from: the anchor is the named ground itself - the
+                    // first cell within the sweep the walk reaches at the asked layer,
+                    // the point wherever it stands, the ground beside it wherever it
+                    // does not.
                     if (cfg_.spawn_named) {
                         if (d >= 0) {
                             anchor_x_[c] = rungs_x[k];
@@ -1484,7 +1486,7 @@ void Horde::place_wave(double now) {
         const int bk = best_state(x, y);
         return bk >= 0 ? surface(x, y, bk) : surface(x, y, 0);
     };
-    // The birthplaces inside the clearing: the site itself, then ring by
+    // The spawn places inside the clearing: the site itself, then ring by
     // ring every column of the square that carries its own floor within
     // kRoomTol of the site's and a body's standing room on it - the road
     // need not reach them; the leader leads them out.
@@ -1524,11 +1526,11 @@ void Horde::place_wave(double now) {
         const int ax = anchor_x_[c], ay = anchor_y_[c];
         s.x = ax;
         s.y = ay;
-        // A map that named its sites named a floor as well: the anchor holds the
-        // site and its own layer the floor, whichever floor the walk reaches
-        // sooner there - a reached roof must not steal the birth from the
-        // rooms the name asked for, and the road does not walk the wave away
-        // from its named ground. The clearing stays a bonus: the birth
+        // A map that named its sites named a floor as well: the anchor holds
+        // the site and its own layer the floor, whichever floor the walk
+        // reaches sooner there - a reached roof must not steal the spawn from
+        // the rooms the name asked for, and the road does not walk the wave
+        // away from its named ground. The clearing stays a bonus: the spawn
         // scatters where the rooms have the headroom, the pile is the room
         // they have.
         if (cfg_.spawn_named && anchor_z_[c] >= 0) {
