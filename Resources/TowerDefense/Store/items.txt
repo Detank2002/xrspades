@@ -5,13 +5,12 @@
 # towerdefense.toml can still override a card by its price_<sku>.
 # A line whose sku the catalogue does not know is passed over,
 # and what a line leaves out falls back to the catalogue's words.
+# The file carries the whole catalogue (StoreCatalog.h's kItems):
+# every card is editable here.
 
 rifle | Rifle | Standard issue. Always yours. | 0
 smg | SMG | Fast and light. | 20
 shotgun | Shotgun | A close-range answer. | 30
-sv99 | SV99 Forest Camo | A bolt sniper's dress for the rifle. | 60
-minigun | M134 Minigun | A handheld minigun's dress for the SMG. | 80
-sword | Bastard Sword | A bastard sword's dress for the spade. | 40
 rifle_dmg1 | Rifle: heavy round | +1 damage band, rifle. | 25
 rifle_dmg2 | Rifle: heaviest | Another damage band. | 40
 smg_dmg1 | SMG: heavy round | +1 damage band, SMG. | 30
@@ -34,3 +33,16 @@ core_hp3 | Core plating III | +25 max core health. | 50
 turret1 | Sentry: SMG | A level 1 pillar. | 5
 turret2 | Sentry: MG | Raise to level 2. | 10
 turret3 | Sentry: Minigun | Raise to level 3. | 30
+rifle_lvl1 | M14 Battle Rifle | The rifle's tier 1 dress, free at spawn. | 0
+rifle_lvl2 | Ballista | The rifle's tier 2 dress, stats included. | 100
+rifle_lvl3 | Rifolver | The rifle's tier 3 dress, stats included. | 150
+smg_lvl1 | MP5K | The SMG's tier 1 dress, free at spawn. | 0
+smg_lvl2 | AK-47 | The SMG's tier 2 dress, stats included. | 100
+smg_lvl3 | M4 Magpul | The SMG's tier 3 dress, stats included. | 150
+shotgun_lvl2 | SPAS-12 | The shotgun's tier 2 dress, stats included. | 60
+shotgun_lvl3 | Remington | The shotgun's tier 3 dress, stats included. | 120
+spade_lvl2 | Bastard Sword | A bastard sword's dress for the spade. | 30
+spade_lvl3 | Lightsaber | A lightsaber's dress for the spade. | 60
+rpg | RPG-7 | The grenade's dress: a rocket launcher. | 120
+rifle_lvl4 | SV99 Forest Camo | A bolt sniper's dress for the rifle. | 200
+smg_lvl4 | M134 Minigun | A handheld minigun's dress for the SMG. | 200
