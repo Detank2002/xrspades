@@ -20,6 +20,7 @@
  */
 
 #include "ModeIntroWindow.h"
+#include <Core/Debug.h>
 #include <Core/Exception.h>
 #include <Core/FileManager.h>
 #include <Core/IStream.h>
@@ -51,7 +52,8 @@ namespace spades {
 				auto stream = FileManager::OpenForReading("Store/intro.txt");
 				if (stream)
 					bytes = stream->ReadAllBytes();
-			} catch (const std::exception&) {
+			} catch (const std::exception& ex) {
+				SPLog("Mode intro: Store/intro.txt could not be read: %s", ex.what());
 					return std::string();
 			}
 			std::string out;
@@ -75,6 +77,8 @@ namespace spades {
 			}
 			while (!out.empty() && out.back() == '\n')
 				out.pop_back();
+			SPLog("Mode intro: Store/intro.txt read, %d bytes, %d shown",
+			      static_cast<int>(bytes.size()), static_cast<int>(out.size()));
 			return out;
 		}
 
