@@ -936,7 +936,7 @@ namespace spades {
 			return MakeVector3(st * cp, ct * cp, -std::sin(phi));
 		}
 
-		// The tentacles, straight strands only. Nothing here reads or
+		// Only the straight tentacles are drawn. Nothing here reads or
 		// writes the wire: each tentacle's numbers come from the wire id
 		// and its place in the wire's list, and the fury flag alone makes
 		// the pulse fast.
