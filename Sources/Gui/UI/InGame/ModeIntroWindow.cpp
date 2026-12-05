@@ -107,6 +107,10 @@ namespace spades {
 				// The pak's own words, scrolled when they run past the
 				// panel.
 				auto view = Handle<gui::ui::TextViewer>::New(manager);
+				// The viewer builds its text model at once, before it is a
+				// child of this page, so it inherits no font yet. Without
+				// one the model reads a null font and takes the client down.
+				view->SetFont(&ui->GetFontManager().GetGuiFont());
 				view->SetText(text);
 				view->SetScrollBarVisible(true);
 				const float viewY = contents.min.y + 44.0F;
