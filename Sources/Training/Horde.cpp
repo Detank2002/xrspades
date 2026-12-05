@@ -1446,9 +1446,8 @@ void Horde::scout() {
 void Horde::place_wave(double now) {
     if (!scouted_) scout();   // the reading only moves with the field
     if (cfg_.spawn_named) draw_lot();
-    // A wave that stands balls stands no walkers of its own: the
-    // tranche is the balls' alone, and the host births them at the
-    // fronts' own doors.
+    // A boss wave spawns no walkers: the host spawns the bosses
+    // itself, at the wave anchors.
     const int n = ball_now_ > 0 ? 0 : cfg_.wave_zombies(wave_);
     const int nc = cfg_.wave_points(wave_);
     // The fronts the wave stands on: on a named pool the drawn lot
@@ -1601,15 +1600,13 @@ void Horde::place_wave(double now) {
 void Horde::begin_wave(double now) {
     wave_ += 1;
     phase_ = Phase::Wave;
-    // The host's word of balls, taken by the birth: the wave stands
-    // what was said while it was unborn, and the word is spent.
+    // Take the boss count set for this wave (ball_next_), then clear
+    // it for the next one.
     ball_now_ = ball_next_;
     ball_next_ = 0;
-    // The net loads at birth: one generous clock the wave may not
-    // outlive, none at all when the net is off - and none for a
-    // tranche of balls either: the fight a ball stands is long by
-    // design, and the wave it holds clears by the ball's own fall
-    // alone - or by the clear word.
+    // Load the safety net at wave start, unless it is disabled
+    // (wave_safety_seconds = 0). A boss wave loads no net: it ends
+    // when the last boss dies, or on /clearwave, never on the clock.
     net_fired_ = false;
     wave_deadline_at_ =
         ball_now_ > 0 ? -1.0
@@ -1657,8 +1654,7 @@ void Horde::clear_wave(double now) {
     pending_.clear();
     up_ = 0;
     core_hp_ = cfg_.core_hp;
-    // The net is spent with the wave it held: however it fired, the next
-    // birth reloads it.
+    // Reset the safety net: the next wave start reloads it.
     net_fired_ = false;
     wave_deadline_at_ = -1.0;
     if (phase_ == Phase::Defeat) {
@@ -1698,15 +1694,14 @@ void Horde::tick(double now) {
         case Phase::Wave:
             if (wave_deadline_at_ >= 0.0 && !net_fired_ &&
                 now >= wave_deadline_at_) {
-                // Once the clock runs out the latch holds: the host clears the wave, and
-                // only the next birth loads the net again - one clear, one wave, one
-                // take.
+                // Latch the firing: the host reads it on a later tick and
+                // clears the wave once. The next wave start reloads the
+                // net.
                 net_fired_ = true;
             }
             if (wave_cleared()) {
-                // 0 disables the limit: no wave is the last, whatever clears another
-                // follows - the endless debugging run, at the count the world can no
-                // longer raise once the ramp has topped out.
+                // 0 disables the limit: the wave count can grow past any
+                // number, for endless runs.
                 if (cfg_.wave_count_max > 0 && wave_ >= cfg_.wave_count_max) {
                     phase_ = Phase::Victory;
                     break;
@@ -1714,10 +1709,9 @@ void Horde::tick(double now) {
                 phase_ = Phase::Intermission;
                 phase_until_ = now + cfg_.intermission_seconds;
                 core_hp_ = (std::min)(cfg_.core_hp, core_hp_ + cfg_.core_mend);
-                // The next wave's centres are dealt the moment this one falls, not when
-                // the next stands up: the intermission that follows - the town's one
-                // quiet moment to build in - already paints the trail of the quarters
-                // the next wave will truly come from.
+                // Deal the next wave's spawn centres now, at the end of this
+                // wave: the route painted during intermission shows the
+                // fronts the next wave comes from.
                 if (cfg_.roam_spawns) roam();
             }
             break;
