@@ -212,9 +212,10 @@ namespace spades {
 		}
 
 		void ClientUI::OpenModeIntro() {
-			// The mode presentation: raised once a match by the first
-			// store packet, and by the chat command /tips. A pak
-			// without Store/intro.txt raises nothing.
+			// The mode presentation: raised once a match by the team
+			// selection screen once the store is heard, and by the
+			// chat command /tips. A pak without Store/intro.txt
+			// raises nothing.
 			if (ModeIntroWindow::ReadText().empty())
 				return;
 			auto window = Handle<ModeIntroWindow>::New(
