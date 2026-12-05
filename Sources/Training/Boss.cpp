@@ -1,6 +1,6 @@
-// Boss module implementation: ball composition at spawn, phase logic in
+// Boss module implementation: boss composition at spawn, phase logic in
 // tick, damage handling, and the network packets. The spawn builds the
-// ball once and the full packet carries it whole; the walk is a centre
+// boss once and the full packet carries it whole; the walk is a center
 // that keeps the ground surface under its bottom, asks the host's nav
 // field for the way in, and takes a straight bearing while hunting.
 // See Boss.h for the data structures and tuning constants.
@@ -89,7 +89,7 @@ void BossWorld::spawn(const SolidMap& map, const Vec3& at, int hp_max) {
     b.id = id;
     b.hp = b.hp_max = hp_max;
     b.pos = at;
-    // ground the ball before it stands: the bottom rests on the column's
+    // ground the boss before it stands: the bottom rests on the column's
     // surface
     const int gz = ground_z(map, static_cast<int>(std::floor(at.x)),
                             static_cast<int>(std::floor(at.y)), at.z + kRadius);
@@ -174,10 +174,10 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
     for (Boss& b : bosses) {
         if (!b.alive) continue;
         // --- target selection: the heat first, then the nearest ---
-        // Rest drains the ledger; damage fills it. The hottest entry
-        // holds the hunt, whatever the distance; a world with no heat
-        // falls back to the nearest player. A turret never stands in
-        // for one.
+        // Rest drains the heat; damage fills it. The target with the
+        // highest heat is hunted, at any distance; a world with no
+        // heat falls back to the nearest player. A turret never
+        // stands in for one.
         for (auto it = b.aggro.begin(); it != b.aggro.end();) {
             it->second -= kAggroDecay * static_cast<float>(dt);
             if (it->second <= 0.0F)
@@ -230,7 +230,7 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
             b.heal_acc = 0.0;
             // the flee heals everything lost so far, once: damage taken
             // while it runs counts against hp, never against this
-            // ledger
+            // heat
             b.heal_due = static_cast<double>(b.hp_max - b.hp);
             b.fury_due = false;
         } else if (b.fury_due && b.phase != Boss::Phase::Flee &&
@@ -258,7 +258,7 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                 // target, bites from directly over it, then stands off.
                 // At arm's length the bite read as an attack that never
                 // connected. A turret takes the dig stroke instead:
-                // its column gone, the server's own upkeep takes the
+                // its column removed, the server's own upkeep takes the
                 // gun down, and the hunt never stands off it.
                 const float dz = std::fabs(at->pos.z - b.pos.z);
                 if (turret_at && hunt_d <= kTurretDigReach && dz <= 6.0F) {
@@ -381,8 +381,8 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
         }
         if (b.phase == Boss::Phase::Flee) {
             // full heal: hp regenerates until everything lost entering
-            // the flee is given back - damage taken while it runs eats
-            // hp directly, never the ledger
+            // the flee is given back - damage taken while it runs reduces
+            // hp directly, never the heat
             if (b.hp < b.hp_max) {
                 b.heal_acc += static_cast<double>(b.hp_max) /
                               kHealSeconds * dt;
@@ -401,7 +401,7 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                                 4, 0xA8, 0xC8, 0xFF, 0xE8, 1, 2);
             }
             if (b.hp >= b.hp_max || b.heal_due <= 0.0) {
-                // heal complete - or the ledger spent on damage that
+                // heal complete - or the heat spent on damage that
                 // kept coming: either way the fight resumes, with hp
                 // counted as it stands
                 enter_seek(b);
@@ -570,7 +570,7 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
                        now >= b.next_dig) {
                 // breaker stroke over the boss's breadth - in the
                 // fury on the hunt, and in the flee between leaps:
-                // the way out owes the walls nothing
+                // it clears walls on the way out
                 b.next_dig = now + kFuryDigEvery;
                 const int cx = static_cast<int>(std::floor(nx));
                 const int cy = static_cast<int>(std::floor(ny));
@@ -717,7 +717,7 @@ void BossWorld::tick(Nav& nav, const SolidMap& map,
         if (moved > 0.0F && !b.leaping) b.yaw = std::atan2(dirx, diry);
     }
 
-    // remove the dead from the world (a boss taken whole by the void)
+    // remove the dead boss from the world (hp fully spent)
     bosses.erase(std::remove_if(bosses.begin(), bosses.end(),
                                 [](const Boss& b) { return !b.alive; }),
                  bosses.end());
@@ -731,7 +731,7 @@ void BossWorld::hurt(int id, int amount, double now, const Vec3* from,
             continue;
         const int was = b.hp;
         b.hp -= amount;
-        // the attacker's heat: damage fills the ledger the hunt reads
+        // the attacker's heat: damage fills the heat the hunt reads
         if (attacker >= 0)
             b.aggro[attacker] += static_cast<float>(amount) * kAggroPerHp;
         // --- knockback: the more damage, the farther back ---
