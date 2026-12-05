@@ -1,0 +1,46 @@
+# The Tower Defense mode presentation: the mechanics and the
+# special zombies, as the page shows them. Plain lines, a blank line
+# between blocks, '#' comment lines passed over. The boss stays out
+# of it - a surprise is a surprise.
+
+TOWER DEFENSE
+
+The horde comes in waves. A prep phase stands before the first one:
+build while the field is fresh. A wave ends when every zombie of it is
+down, an intermission follows and the core mends a little. Clear the
+last wave to win.
+
+Guard the core. Zombies walk, climb and DIG toward it: a wall slows
+them, it never stops them. Zombies that reach the core hurt it, and
+when its health runs out the match is lost.
+
+Blocks are free. Dig and place as you please; the pack refills on
+its own. Zedcreds are the mode's own coin: kills and cleared waves
+pay them.
+
+Spend Zedcreds at the store: stand by the core and middle-click, or
+type /buy <item> in the chat. Guns, upgrades, sentry guns and core
+repairs are on the shelves. /help lists the commands, /difficulty
+sets the horde's strength.
+
+THE SPECIALS
+
+Grunt - the pack's body: walks in file toward the core and bites
+whatever player stands in the way.
+
+Leaper - leaves the pack and hunts the living: it perches out of
+reach, then leaps. Watch the sky, not only the road.
+
+Spitter - holds its ground at a distance and lobs acid in a slow
+arc; a green plume warns of every breath. The pools burn players and
+melt blocks: stay out of the paint.
+
+Boomer - walks with a burning fuse and blinks red before it bursts.
+It chases the nearest player: shoot it early, or stay well clear.
+The blast hurts players and core alike.
+
+Breaker - the wall-breaker: it sieges the ground around the core
+and tears through anything built there.
+
+Healer - follows the hurt and mends them. Kill it first, or the
+rest never stays down.
