@@ -249,8 +249,8 @@ namespace spades {
 			 * core, and which upgrades this player already owns. Stays empty
 			 * (`received` false) on any server that does not speak the store. */
 			StoreState storeState;
-			// the mode presentation was raised this match: the first
-			// store packet raises it once
+			// the mode presentation was raised this match: the team
+			// selection screen raises it once the store is heard
 			bool modeIntroShown = false;
 
 			// player state
@@ -1414,7 +1414,7 @@ namespace spades {
 			 * wave and core, and every upgrade this player owns. The store UI
 			 * reads it; the server is the only writer. The local player's
 			 * guns and spade take their ladder rungs from it. Defined in
-			 * Client.cpp, where the mode presentation is raised. */
+			 * Client.cpp. */
 			void ApplyStoreState(const StoreState& state);
 			const StoreState& GetStoreState() const { return storeState; }
 
