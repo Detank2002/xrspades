@@ -133,13 +133,10 @@ struct Config {
     int core_hp = 150;
     // How much of the core's health a cleared wave mends back.
     int core_mend = 25;
-    // The safety net: a wave that neither falls nor wins - a pack lost
-    // where no licence sees it, a zombie wedged in a pocket the fields
-    // price kindly - would hold the game hostage for as long as it
-    // shuffles. Every wave carries a clock of its own, and the rare one
-    // that outlives it is cleared whole, as the wave command does; the
-    // next wave starts in the quiet after, the wave count unchanged.
-    // Zero leaves the net off.
+    // Safety net: a wave that stalls (zombies lost or stuck, the wave
+    // never ending on its own) is cleared whole after this many seconds,
+    // like the /clearwave command does. The wave count is unchanged.
+    // 0 disables the net. Boss waves never load it.
     double wave_safety_seconds = 240.0;
     // How long after an edit the field is recomputed. Two seconds: the
     // field reads the licences ask for stand still as long as the dig
@@ -298,32 +295,31 @@ public:
     int wave() const { return wave_; }
     // Seconds until the current phase ends; -1 when it is not a countdown.
     double phase_left(double now) const;
-    // Whether the running wave has outlived its own clock (see
-    // Config::wave_safety_seconds): latched once it fires, the host
-    // reads it a tick later and clears the wave as the wave command
-    // does. The next birth loads the net again.
+    // True once the running wave outlived its clock (see
+    // Config::wave_safety_seconds). Latched: the host reads it on a
+    // later tick and clears the wave. The next wave start reloads the
+    // net.
     bool safety_net_fired() const { return net_fired_; }
 
     // Zombies of this wave that are walking or waiting, as the brain counts
     // them: raised by every spawn taken, lowered by every kill the host
     // reports.
     int zombies_up() const { return up_; }
-    // Wave done when nothing waits, nothing walks, and no outsider
-    // the host counts still stands.
+    // The wave is done when no zombie is waiting or walking and the
+    // host reports no boss standing (hold_).
     bool wave_cleared() const {
         return pending_.empty() && up_ <= 0 && hold_ <= 0;
     }
-    // The ball tranche, the host's word alone: said before a wave is
-    // born, the coming wave stands that many balls and none of its own
-    // walkers - no special rides it either - and it clears only when
-    // the walkers it did stand and the balls the host still counts
-    // standing are all down. The standing count is the host's own,
-    // read every tick: whatever it says stands.
+    // Boss wave: the host sets the boss count of the next wave before
+    // it starts. That wave then spawns no walkers and no special of
+    // its own; the host spawns the bosses itself. The wave clears when
+    // its walkers are down AND the standing-boss count the host
+    // reports (balls_standing, every tick) is 0.
     void ball_wave_next(int balls) { ball_next_ = balls; }
     void balls_standing(int standing) { hold_ = standing; }
-    // The cell a front's leader births on, the anchor the scout holds:
-    // the host's outsiders - the balls - stand there too, so a tranche
-    // of balls comes from the same doors the wave itself would.
+    // The anchor cell of a front's leader, held by scout(). The host
+    // spawns the bosses there too: a boss wave enters from the same
+    // fronts as a walker wave.
     void front_anchor(int rank, int& x, int& y) const {
         const int corner = ranked_corner(rank);
         x = anchor_x_[corner];
@@ -374,10 +370,10 @@ public:
     // store, so both the maximum and the current health rise together,
     // and a full-health core gains the whole amount.
     void add_core_max_hp(int amount);
-    // A wave wiped by the host's own hand: nothing owed, nothing walking,
-    // the core mended whole - and a Defeat called off with it, the
-    // waiting back, so the next wave comes when the clock has it.
-    // Victory is held: the rounds the settings name are the rounds kept.
+    // Clear the wave, as the /clearwave command does: nothing pending,
+    // no zombies up, the core mended fully. A defeat is called off:
+    // the game returns to intermission and the next wave follows on
+    // the clock. A victory is kept.
     void clear_wave(double now);
     // Everything from the beginning: Prep again, the field as it stands.
     void restart(double now);
@@ -613,9 +609,10 @@ private:
     // was last recomputed: false once the field moved, scouted again by
     // the next tick's waiting phase or the next wave's placing.
     bool scouted_ = false;
-    // The safety net clock: the moment the running wave outlives,
-    // -1 while none runs and while the net is off. net_fired_ latches
-    // the take - one clear of a stalled wave, reloaded at the next birth.
+    // Safety net deadline: the running wave outlives it at
+    // wave_deadline_at_. -1 when no wave runs, when the net is off,
+    // or on a boss wave. net_fired_ latches the firing; the next wave
+    // start reloads the net.
     double wave_deadline_at_ = -1.0;
     bool net_fired_ = false;
     // Where the wave last walked in from, one anchor a spawn point (-1
@@ -632,10 +629,10 @@ private:
     // first), and how many zombies that wave truly stood up.
     int rank_corner_[Config::kSpawnSites] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
     int placed_ = 0;
-    int ball_next_ = 0;  // the balls the unborn wave stands, set by the host
-    int ball_now_ = 0;   // the balls the running wave stands
-    int hold_ = 0;       // the outsiders still standing: the wave waits
-                         // them out, and does not clear before
+    int ball_next_ = 0;  // boss count of the next wave, set by the host
+    int ball_now_ = 0;   // boss count of the running wave
+    int hold_ = 0;       // bosses the host reports standing; the wave does
+                         // not clear while it is above 0
     // The asked-for centres the scout sweeps round and the veto reads:
     // the settings' own until the horde roams them (see roam()). The
     // deterministic tests get the settings' quarters; the game deals
