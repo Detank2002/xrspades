@@ -24,7 +24,7 @@ Spitter (green) - Hunts the player and attacks from range using acid projectiles
 
 Leaper (red) - Hunts for the player and pounces at them. Leaps around a few times before going for the attack, so watch the rooftops and your back.
 
-Breaker (yellow) - This one will walk around the horde until it comes close to the core, at which point it will dig towards it in a straight line. Beware as the horde will also take the shortcut.
+Breaker (yellow) - This one will walk among the horde until it goes directly for the core, digging towards it in a straight line. Beware as the horde will also take the shortcut.
 
 Healer (purple) - It follows the horde from behind, and heals the most damaged zombie in range. Don't let it get close to a Tank.
 
@@ -47,4 +47,4 @@ List of commands:
 /core x,y: Repositions the core (debug).
 /buy: displays the store content (debug).
 
-Have fun, feedback is welcome!
+Good luck, have fun, and feedback is welcome!
