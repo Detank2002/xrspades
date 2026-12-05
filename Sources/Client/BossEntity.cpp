@@ -1135,10 +1135,12 @@ namespace spades {
 						1.0F - 0.45F * (s0 + s1) * 0.5F);
 				}
 			}
-			// the two seeker tentacles: aimed at the local player while
-			// they stand within the trigger range - half the length of
-			// the rest, twice the pace, each offset to its own side of
-			// the aim so the two never cover each other
+			// the two seeker tentacles: aimed at the local player
+			// while they stand within the trigger range - pulsing,
+			// one quick extension and one quick retraction a cycle,
+			// five eighths of the seeded tentacles' length, twice
+			// their pace, each offset to its own side of the aim,
+			// curling at its free end, the curl redrawn every pulse
 			if (!(float)cg_bossSeekers || seekGrowth < 0.02F)
 				return;
 			World *world = client.GetWorld();
@@ -1151,8 +1153,17 @@ namespace spades {
 			if (aim.GetSquaredLength() < 0.001F)
 				return;
 			aim = aim.Normalize();
-			const float seekLen = (kBossRadius + limbLen) * 0.5F;
-			const int seekN = std::max(4, std::min(12,
+			// the pulse itself: a sine over the cycle clock, gated
+			// by seekGrowth, so it swells in as the player comes
+			// and shrinks out as they leave
+			const float u = std::fmod(age / kSeekPulse, 1.0F);
+			const float g = std::sin((float)kTwoPi * 0.5F * u) *
+			                 seekGrowth;
+			if (g < 0.02F)
+				return;
+			// 25% longer than half the seeded tentacles' reach
+			const float seekLen = (kBossRadius + limbLen) * 0.625F;
+			const int seekN = std::max(6, std::min(16,
 			    (int)(seekLen / spacing + 0.5F)));
 			for (int k = 0; k < 2; ++k) {
 				// one each side of the aim: a yaw offset and a small
@@ -1165,14 +1176,45 @@ namespace spades {
 				              aim.y * ca - aim.x * sa,
 				              aim.z + 0.06F * side);
 				dir = dir.Normalize();
+				// the tip's curl, redrawn every pulse: a lateral bow
+				// that grows with the square of the length, its
+				// direction seeded off the pulse's own number, so no
+				// two cycles curl the same way
+				std::uint32_t seed = 0x9E3779B9u * wireId +
+				    0x85EBCA6Eu +
+				    0x1B873593u *
+				      ((std::uint32_t)(age / kSeekPulse) * 2u +
+				       (std::uint32_t)k);
+				auto Next = [&seed]() {
+					seed ^= seed << 13;
+					seed ^= seed >> 17;
+					seed ^= seed << 5;
+					return seed;
+				};
+				Vector3 bow1 = Vector3::Cross(
+					MakeVector3(0.0F, 0.0F, 1.0F), dir);
+				if (bow1.GetSquaredLength() < 0.001F)
+					bow1 = MakeVector3(1.0F, 0.0F, 0.0F);
+				bow1 = bow1.Normalize();
+				const Vector3 bow2 =
+				    Vector3::Cross(dir, bow1).Normalize();
+				const float bowA = (float)(Next() >> 8) *
+				    ((float)kTwoPi / 16777216.0F);
+				const Vector3 bow =
+				    (bow1 * std::cos(bowA) +
+				     bow2 * std::sin(bowA)) * 0.30F;
+				const auto Spine = [&](float s) {
+					return base + dir * (seekLen * s) +
+					       bow * (seekLen * s * s);
+				};
 				tentColor = TentColor(k == 0 ? 0.25F : 0.75F);
 				for (int j = 0; j < seekN; ++j) {
 					const float s0 = (float)j / seekN;
 					const float s1 = (float)(j + 1) / seekN;
-					if ((s0 + s1) * 0.5F > seekGrowth)
+					if ((s0 + s1) * 0.5F > g)
 						break; // past the grown share
-					const Vector3 p0 = base + dir * (seekLen * s0);
-					const Vector3 p1 = base + dir * (seekLen * s1);
+					const Vector3 p0 = Spine(s0);
+					const Vector3 p1 = Spine(s1);
 					DrawSegment((p0 + p1) * 0.5F, p1 - p0,
 					              1.0F - 0.45F * (s0 + s1) * 0.5F);
 				}
