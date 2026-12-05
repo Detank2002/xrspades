@@ -117,7 +117,6 @@ namespace spades {
 		    : client(client), wireId(wireId),
 		      orientation(Matrix4::Identity()) {
 			LoadModels();
-			SeedTentacles();
 			// the silhouette needs the frame to run the renderer's x-ray
 			// pass, which no revealed player opens on its own: the ball
 			// holds one request for its whole life, so the gate is
@@ -917,15 +916,15 @@ namespace spades {
 		}
 
 		// one tentacle grown share of its whole pulse: a quick
-		// swell over the first quarter of the cycle, a slow pull
-		// over the rest, the smoothstep curve easing both ends
+		// climb and a quick pull back inside a short share of
+		// the cycle, gone the rest of it. The sine curve holds
+		// at neither end: no pause at the top, a long quiet
+		// between shows
 		static float TentacleGrowth(float u) {
-			if (u < 0.25F) {
-				const float t = u * 4.0F;
-				return t * t * (3.0F - 2.0F * t);
-			}
-			const float t = (1.0F - u) * (4.0F / 3.0F);
-			return t * t * (3.0F - 2.0F * t);
+			const float show = 0.22F;
+			if (u >= show)
+				return 0.0F;
+			return std::sin(0.5F * (float)kTwoPi * (u / show));
 		}
 
 		// one bearing as a direction in the ball own frame: theta
@@ -937,50 +936,14 @@ namespace spades {
 			return MakeVector3(st * cp, ct * cp, -std::sin(phi));
 		}
 
-		// The tentacles seeded from the wire id: eight strands out
-		// of the centre and two arcs between seats, the same
-		// numbers on every client, so every player sees the
-		// tentacles the others do
-		void BossEntity::SeedTentacles() {
-			tentacles.clear();
-			std::uint32_t seed = 0x9E3779B9u * wireId + 0x85EBCA6Bu;
-			auto Next = [&seed]() {
-				seed ^= seed << 13;
-				seed ^= seed >> 17;
-				seed ^= seed << 5;
-				return seed;
-			};
-			const auto Unit = [&Next]() {
-				return (float)(Next() >> 8) * (1.0F / 16777216.0F);
-			};
-			for (int i = 0; i < 10; ++i) {
-				Tentacle t;
-				t.arc = i >= 8; // the last two bridge two seats
-				t.theta = Unit() * (float)kTwoPi;
-				// a little under the horizon to a good way up: the
-				// centre rides a radius above the floor, so even the
-				// low ones stay clear of it
-				t.phi = -0.25F + Unit() * 1.7F;
-				if (t.arc) {
-					// the second seat: near enough to read as one
-					// tentacle, apart enough to arch between
-					t.theta2 = t.theta + 0.5F + Unit() * 0.8F;
-					t.phi2 = -0.25F + Unit() * 1.7F;
-				}
-				t.period = 5.0F + Unit() * 4.0F; // its own pulse
-				t.phase = Unit();
-				t.sway = Unit() * (float)kTwoPi;
-				t.swayPace = 0.7F + Unit() * 0.9F;
-				tentacles.push_back(t);
-			}
-		}
-
-		// The tentacles drawn. Nothing here reads or writes the
-		// wire: the bearings and pulses came off the seed, and
-		// the fury flag alone turns the pulse fast
+		// The tentacles drawn: the strands alone, the drop loops
+		// gone. Nothing here reads or writes the wire: each
+		// strand's numbers come off the wire id and its place in
+		// the wire's list, and the fury flag alone turns the
+		// pulse fast
 		void BossEntity::RenderTentacles() {
 			auto *r = &client.GetRenderer();
-			if (!tentacleModel || tentacles.empty() || !positioned)
+			if (!tentacleModel || !positioned)
 				return;
 			if (!(float)cg_bossTentacles)
 				return;
@@ -1003,30 +966,35 @@ namespace spades {
 			if (limbLen < 0.05F)
 				limbLen = kBossRadius * 0.35F;
 
-			const float reach = limbLen * 1.5F; // a strand full length
-			const float arcReach = limbLen * 0.75F; // an arc over the skin
-			const float anchor = kBossRadius * 0.55F; // an arc seat depth
-
-			// the segment: a quarter over its share of the curve,
-			// so the joints overlap on a bend
+			// the segment: drawn well over its step along the curve,
+			// so the joints overlap on a bend, even through the taper
 			const AABB3 tbb = tentacleModel->GetBoundingBox();
 			const Vector3 tCentre = (tbb.min + tbb.max) * 0.5F;
 			const float tLen = tbb.max.z - tbb.min.z;
 			if (tLen < 0.001F)
 				return;
-			const float spacing = 0.35F;
-			const float segScale = spacing * 1.25F / tLen;
+			const float spacing = 0.25F;
+			const float segScale = spacing * 1.8F / tLen;
 
 			// the centre the pieces stand around, sunk by the same
 			// ground gap they ride down by
 			const float sink = (float)cg_bossGroundSink;
 			const Vector3 base = position + MakeVector3(0.0F, 0.0F, sink);
 
+			// the colour the tentacles wear this frame, read by
+			// DrawSegment below: the kv6's neutral voxels - colour
+			// (0,0,0) - take it. The Boomer's red at rest, and in
+			// the fury its dim mate blinks back on it, set per
+			// tentacle in the loop
+			Vector3 tentColor =
+				MakeVector3(1.0F, 0.125F, 0.125F); // 0xFF2020
+
 			// one segment drawn frame: standing at its place, its
 			// local +Z - the kv6 capped end - along the tangent,
-			// the frame every piece stands in
+			// the frame every piece stands in. `size` scales the
+			// segment: a taper, or a pulse's whole own scale
 			const auto DrawSegment = [&](const Vector3& at,
-				const Vector3& tangent) {
+				const Vector3& tangent, float size) {
 				const float tl = tangent.GetLength();
 				if (tl < 0.001F)
 					return;
@@ -1039,129 +1007,119 @@ namespace spades {
 				const Vector3 fwd =
 					Vector3::Cross(along, right).Normalize();
 				ModelRenderParam param;
+				param.customColor = tentColor;
 				param.matrix =
 					Matrix4::FromAxis(right, fwd, along, at) *
-					Matrix4::Scale(segScale) *
+					Matrix4::Scale(segScale * size) *
 					Matrix4::Translate(-tCentre);
 				if ((float)cg_bossXray) {
 					param.xray = true;
-					param.xrayColor = MakeVector3(0.0F, 0.0F, 0.0F);
+					param.xrayColor =
+						MakeVector3(0.0F, 0.0F, 0.0F);
 				}
 				r->RenderModel(*tentacleModel, param);
 			};
 
-			for (const Tentacle &t : tentacles) {
-				// the pulse: each tentacle on its own period, the fury
-				// running the same curve three times as fast
-				const float period =
-					fury ? t.period * (1.0F / 3.0F) : t.period;
-				float u = std::fmod(age / period + t.phase, 1.0F);
+			// the colour a tentacle wears this frame: the Boomer's
+			// red at rest, and in the fury the blink of a Boomer's
+			// head on its wick - the shade flips between that red
+			// and its dim mate on a beat four a second. The
+			// shades are the boomer's own (Training/Server.cpp:
+			// kBoomRed, kBoomRedDim). `offset` is the tentacle's
+			// own place in the beat
+			const auto TentColor = [&](float offset) {
+				if (!fury)
+					return MakeVector3(1.0F, 0.125F, 0.125F); // 0xFF2020
+				float phase = std::fmod(age * 4.0F + offset, 1.0F);
+				if (phase < 0.0F)
+					phase += 1.0F;
+				return phase < 0.5F
+					? MakeVector3(1.0F, 0.125F, 0.125F) // 0xFF2020
+					: MakeVector3(0.561F, 0.063F, 0.063F); // 0x8F1010
+			};
+
+			// the straight tentacles: one per fourth limb piece
+			// the wire sent, along the limb's own bearing. Each
+			// strand is born in the ball's heart, reaches out to
+			// its full extension, then pulls back into the heart
+			// until nothing of it is left
+			int limbCount = 0;
+			for (std::size_t pi = 0; pi < pieces.size(); ++pi) {
+				const ServerBossPiece &p = pieces[pi];
+				if (!p.alive || p.part < 2 || p.part > 5)
+					continue; // the limbs alone: arms and legs
+				// one strand per fourth limb: a bristle, not a brush
+				if ((limbCount++ & 3) != 0)
+					continue;
+				// the strand's own pulse, off the wire id and its
+				// place in the wire's list: the same numbers on
+				// every client
+				std::uint32_t seed = 0x9E3779B9u * wireId +
+					0x85EBCA6Eu + 0x1B873593u * (std::uint32_t)pi;
+				auto Next = [&seed]() {
+					seed ^= seed << 13;
+					seed ^= seed >> 17;
+					seed ^= seed << 5;
+					return seed;
+				};
+				const float period = 8.0F +
+					(float)(Next() >> 8) * (7.0F / 16777216.0F);
+				const float phase =
+					(float)(Next() >> 8) * (1.0F / 16777216.0F);
+				const float pulsePeriod =
+					fury ? period * (1.0F / 3.0F) : period;
+				float u = std::fmod(age / pulsePeriod + phase, 1.0F);
 				if (u < 0.0F)
 					u += 1.0F;
 				const float g = TentacleGrowth(u);
 				if (g < 0.02F)
-					continue; // pulled all the way in
-
+					continue;
+				// the colour this strand wears this pulse
+				tentColor = TentColor(phase);
 				const Vector3 dirA =
-					TentacleBearing(t.theta, t.phi);
-
-				if (!t.arc) {
-					// a strand: the curve runs from the centre along its
-					// bearing, a small live bend on two axes across it;
-					// the pulse reveals the curve up to its grown share,
-					// so the tentacle reaches and pulls back with nothing
-					// of it stretching
-					Vector3 e1 = Vector3::Cross(
-						MakeVector3(0.0F, 0.0F, 1.0F), dirA);
-					if (e1.GetSquaredLength() < 0.001F)
-						e1 = MakeVector3(1.0F, 0.0F, 0.0F);
-					e1 = e1.Normalize();
-					const Vector3 e2 =
-						Vector3::Cross(dirA, e1).Normalize();
-					const float bend = reach * 0.18F;
-					const auto Point = [&](float s) {
-						return dirA * (reach * s) +
-							e1 * (std::sin(s * 5.1F + age * t.swayPace +
-							     t.sway) * s * bend) +
-							e2 * (std::sin(s * 3.3F - age * t.swayPace *
-							     0.83F + t.sway * 1.7F) * s * bend);
-					};
-					const int n = std::max(4, std::min(12,
-						  (int)(reach / spacing + 0.5F)));
-					for (int i = 0; i < n; ++i) {
-						const float s0 = (float)i / n;
-						const float s1 = (float)(i + 1) / n;
-						if ((s0 + s1) * 0.5F > g)
-							break; // past the grown share
-						const Vector3 p0 = Point(s0);
-						const Vector3 p1 = Point(s1);
-						const Vector4 w0 = orientation *
-							  MakeVector4(p0.x, p0.y, p0.z, 0.0F);
-						const Vector4 w1 = orientation *
-							  MakeVector4(p1.x, p1.y, p1.z, 0.0F);
-						DrawSegment(
-							base + MakeVector3(w0.x + w1.x, w0.y + w1.y,
-							                   w0.z + w1.z) * 0.5F,
-							MakeVector3(w1.x - w0.x, w1.y - w0.y,
-							           w1.z - w0.z));
-					}
-				} else {
-					// a bridge: both ends stay at their seats on the ball,
-					// and the arc between them deploys outward - a
-					// quadratic Bezier whose control rides the midway
-					// bearing, out to the arc own height over the skin at
-					// the pulse peak
-					const Vector3 dirB =
-						TentacleBearing(t.theta2, t.phi2);
-					Vector3 mid = dirA + dirB;
-					if (mid.GetSquaredLength() < 0.001F)
-						mid = dirA; // opposite seats: any midway serves
-					mid = mid.Normalize();
-					// the control small live sway, so a fully grown
-					// bridge still reads alive
-					Vector3 cSway = Vector3::Cross(
-						MakeVector3(0.0F, 0.0F, 1.0F), mid);
-					if (cSway.GetSquaredLength() < 0.001F)
-						cSway = MakeVector3(1.0F, 0.0F, 0.0F);
-					cSway = cSway.Normalize();
-					const float apex =
-						anchor + g * (kBossRadius + arcReach - anchor);
-					const Vector3 a0 = dirA * anchor;
-					const Vector3 a1 = dirB * anchor;
-					const Vector3 c =
-						mid * apex +
-						cSway * (std::sin(age * t.swayPace + t.sway) *
-						         arcReach * 0.15F);
-					const auto ArcPoint = [&](float s) {
-						const float w = 1.0F - s;
-						return a0 * (w * w) + c * (2.0F * s * w) +
-							     a1 * (s * s);
-					};
-					// the arc own length, sampled: the pulse changes it,
-					// and the segment count follows
-					float len = 0.0F;
-					Vector3 prev = ArcPoint(0.0F);
-					for (int k = 1; k <= 16; ++k) {
-						const Vector3 p = ArcPoint((float)k / 16.0F);
-						len += (p - prev).GetLength();
-						prev = p;
-					}
-					const int n = std::max(4, std::min(14,
-						  (int)(len / spacing + 0.5F)));
-					for (int i = 1; i <= n; ++i) {
-						const Vector3 p0 =
-							ArcPoint((float)(i - 1) / n);
-						const Vector3 p1 = ArcPoint((float)i / n);
-						const Vector4 w0 = orientation *
-							  MakeVector4(p0.x, p0.y, p0.z, 0.0F);
-						const Vector4 w1 = orientation *
-							  MakeVector4(p1.x, p1.y, p1.z, 0.0F);
-						DrawSegment(
-							base + MakeVector3(w0.x + w1.x, w0.y + w1.y,
-							                   w0.z + w1.z) * 0.5F,
-							MakeVector3(w1.x - w0.x, w1.y - w0.y,
-							           w1.z - w0.z));
-					}
+					TentacleBearing(p.theta, p.phi);
+				const float strandLen = kBossRadius + limbLen;
+				// the tip's own curl: a lateral bow, seeded per
+				// strand, that grows with the square of the length
+				// - the strand leaves the heart straight and bends
+				// toward its free end
+				Vector3 bow1 = Vector3::Cross(
+					MakeVector3(0.0F, 0.0F, 1.0F), dirA);
+				if (bow1.GetSquaredLength() < 0.001F)
+					bow1 = MakeVector3(1.0F, 0.0F, 0.0F);
+				bow1 = bow1.Normalize();
+				const Vector3 bow2 =
+					Vector3::Cross(dirA, bow1).Normalize();
+				const float bowA = (float)(Next() >> 8) *
+					((float)kTwoPi / 16777216.0F);
+				const Vector3 bow =
+					(bow1 * std::cos(bowA) +
+					 bow2 * std::sin(bowA)) * 0.35F;
+				const auto Spine = [&](float s) {
+					return dirA * (strandLen * s) +
+					       bow * (strandLen * s * s);
+				};
+				const int n = std::max(6, std::min(16,
+					  (int)(strandLen / spacing + 0.5F)));
+				for (int i = 0; i < n; ++i) {
+					const float s0 = (float)i / n;
+					const float s1 = (float)(i + 1) / n;
+					if ((s0 + s1) * 0.5F > g)
+						break; // past the grown share
+					const Vector3 p0 = Spine(s0);
+					const Vector3 p1 = Spine(s1);
+					const Vector4 w0 = orientation *
+						  MakeVector4(p0.x, p0.y, p0.z, 0.0F);
+					const Vector4 w1 = orientation *
+						  MakeVector4(p1.x, p1.y, p1.z, 0.0F);
+					// the taper: full at the heart, pointed at the
+					// free end
+					DrawSegment(
+						base + MakeVector3(w0.x + w1.x, w0.y + w1.y,
+						                   w0.z + w1.z) * 0.5F,
+						MakeVector3(w1.x - w0.x, w1.y - w0.y,
+						           w1.z - w0.z),
+						1.0F - 0.45F * (s0 + s1) * 0.5F);
 				}
 			}
 		}
@@ -1189,9 +1147,8 @@ namespace spades {
 				r->RenderModel(*model, param);
 			}
 
-			// the tentacles: strands the ball grows out of its centre
-			// and arcs it bridges between two of its seats, drawn
-			// after the mass so they read in front of it
+			// the tentacles: drop loops the ball grows out of its
+			// heart, drawn after the mass so they read in front of it
 			RenderTentacles();
 		}
 	} // namespace client

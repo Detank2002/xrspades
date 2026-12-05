@@ -805,6 +805,16 @@ struct EconomyTuning {
     int refund = 70;         // percent back at the word that takes down
 };
 
+// The three stands of the fight. Normal is the tuning as written;
+// Easy leans the fight to the defender, Hard thins both its legs -
+// the guns' bite and the wave's pay. The multipliers are the whole
+// of it: tune in play, then freeze the winners.
+enum class Difficulty { Normal, Easy, Hard };
+constexpr float kEasyTurretDamage = 1.4F;  // Easy: the guns bite 40% harder
+constexpr float kEasyWavePay = 2.0F;       // Easy: the wave pays double
+constexpr float kHardTurretDamage = 0.8F;  // Hard: the guns bite 20% softer
+constexpr float kHardWavePay = 0.5F;       // Hard: the wave pays half
+
 // The brutes of the horde, six specials, each its own face and its
 // own toll. A special with a chance set rolls its percentile once a
 // wave for a place - the chance itself climbing a notch a wave -
@@ -866,6 +876,7 @@ struct Turret {
     int owner = -1;               // the builder, whose the kills are
     int aim_id = -1;              // the walker it is on, when it is on one
     bool locked = false;
+    bool boss_aim = false;         // the ball holds the aim, not a walker
     uint8_t yaw_pack = 0, pitch_pack = 0;   // the aim, quantized for the wire
     double next_scan = 0.0, next_fire = 0.0;
     // What its buyer paid for it, base and raisings alike: the word
@@ -1593,6 +1604,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     std::vector<Turret> turrets;
     TurretTuning turret_cfg;
     EconomyTuning economy;
+    Difficulty difficulty = Difficulty::Normal;  // the fight's own stand
     // The six brutes, as the table above reads them; the waves draw the
     // specials of a common wave from it. The boomer owns no place in
     // that plan - it walks only the rounds the tuning gives it whole.
@@ -1903,13 +1915,53 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         send(p, bw);
     }
 
+    // A defender's rise: a random column in a ring around the core,
+    // rerolled every respawn, kept 30 blocks off every standing
+    // zombie where the map allows. The ring widens until a clean
+    // column is found; a map pressed on every side stands the last
+    // roll anyway.
+    Vec3 defender_spawn() {
+        constexpr float kSpawnKeep = 30.0F;  // blocks off a standing zombie
+        constexpr float kSpawnRing = 50.0F;  // blocks out from the core
+        constexpr int kSpawnRolls = 16;  // rolls a ring, then it widens
+        for (float radius = kSpawnRing; radius < 600.0F;
+             radius += 25.0F) {
+            const int reach = static_cast<int>(radius);
+            const int x1 = std::max(0, horde_cfg.core_x - reach);
+            const int y1 = std::max(0, horde_cfg.core_y - reach);
+            const int x2 = std::min(static_cast<int>(SolidMap::SIZE_X) - 1,
+                                    horde_cfg.core_x + reach);
+            const int y2 = std::min(static_cast<int>(SolidMap::SIZE_Y) - 1,
+                                    horde_cfg.core_y + reach);
+            for (int roll = 0; roll < kSpawnRolls; ++roll) {
+                const Vec3 at = random_location(x1, y1, x2, y2);
+                bool clean = true;
+                for (auto& z : players) {
+                    if (!z || !z->alive || !z->zombie) continue;
+                    const float dx = z->body.pos.x - at.x;
+                    const float dy = z->body.pos.y - at.y;
+                    if (dx * dx + dy * dy < kSpawnKeep * kSpawnKeep) {
+                        clean = false;
+                        break;
+                    }
+                }
+                if (clean) return at;
+            }
+        }
+        // the whole map pressed: the core's own ground stands in
+        return random_location(horde_cfg.core_x - 2, horde_cfg.core_y - 2,
+                               horde_cfg.core_x + 3, horde_cfg.core_y + 3);
+    }
+
     // A target on its lane of the range, a person at the start.
     Vec3 spawn_location(Player& p) {
         if (p.zombie && p.has_spawn_at) return p.spawn_at;
         if (p.aim_bot && p.has_spawn_at) return p.spawn_at;
-        if (tower_defense_mode())
+        if (tower_defense_mode()) {
+            if (!p.zombie) return defender_spawn();
             return random_location(horde_cfg.core_x - 2, horde_cfg.core_y - 2,
                                    horde_cfg.core_x + 3, horde_cfg.core_y + 3);
+        }
         if (aim_mode() && !p.aim_bot)
             return Vec3{static_cast<float>(training::kAimSpawnX), static_cast<float>(training::kAimSpawnY),
                         static_cast<float>(map.get_z(training::kAimSpawnX, training::kAimSpawnY))};
@@ -2616,6 +2668,38 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         foul_score();
     }
 
+    // The fight's own stand: /difficulty easy|normal|hard, the word
+    // said to the whole world. Normal is the tuning as written; the
+    // other two wear it by the multipliers above. A cheat word all
+    // the same: the run's score stands down for it.
+    void difficulty_command(Player& p, const std::string& text) {
+        std::string word = text.substr(11);
+        for (char& ch : word)
+            if (ch >= 'A' && ch <= 'Z')
+                ch = static_cast<char>(ch - 'A' + 'a');
+        while (!word.empty() && word.front() == ' ') word.erase(0, 1);
+        while (!word.empty() && word.back() == ' ') word.pop_back();
+        const char* said = "The stand reads nothing: /difficulty easy, "
+                           "/difficulty normal, /difficulty hard";
+        if (word == "easy") {
+            difficulty = Difficulty::Easy;
+            said = "Difficulty: easy - the guns bite 40% harder, "
+                   "the wave pays double.";
+        } else if (word == "normal") {
+            difficulty = Difficulty::Normal;
+            said = "Difficulty: normal - the fight as it always stood.";
+        } else if (word == "hard") {
+            difficulty = Difficulty::Hard;
+            said = "Difficulty: hard - the guns bite 20% softer, "
+                   "the wave pays half.";
+        } else {
+            system_chat(said, p.id);
+            return;
+        }
+        system_chat(said);
+        foul_score();
+    }
+
     // towerdefense.toml beside the server, seen again at every start of
     // a tower defense world: sections under [brackets], `key = value`
     // lines, values a number or a list of numbers in brackets, comments
@@ -3082,6 +3166,29 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         return static_cast<uint8_t>(q);
     }
 
+    // The difficulty's own two levers, read where the guns bite and
+    // the wave pays: the tuning as written, worn to the stand.
+    float difficulty_turret_scale() const {
+        switch (difficulty) {
+            case Difficulty::Easy: return kEasyTurretDamage;
+            case Difficulty::Hard: return kHardTurretDamage;
+            default: return 1.0F;
+        }
+    }
+    float difficulty_wave_pay() const {
+        switch (difficulty) {
+            case Difficulty::Easy: return kEasyWavePay;
+            case Difficulty::Hard: return kHardWavePay;
+            default: return 1.0F;
+        }
+    }
+    // One shot's hurt, the table's own number worn to the stand.
+    int turret_shot_damage(const Turret& t) const {
+        const float base = static_cast<float>(
+            turret_cfg.damage[static_cast<size_t>(t.level) - 1]);
+        return static_cast<int>(base * difficulty_turret_scale() + 0.5F);
+    }
+
     // The whole set, as the wire sends it.
     std::vector<proto::TurretState> turret_state_now() const {
         std::vector<proto::TurretState> list;
@@ -3328,9 +3435,25 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         broadcast(bw, false);
     }
 
+    // The builder's works pay the ball's own bites: the blocks a
+    // standing gun is made of, within `radius` of `at`, are dug out
+    // with the breaker stroke's own word. The gun's own upkeep takes
+    // it down the tick its column stops standing.
+    void turret_bite(const Vec3& at, float radius) {
+        const float r2 = radius * radius;
+        for (const Turret& t : turrets) {
+            const float dx = static_cast<float>(t.x) + 0.5F - at.x;
+            const float dy = static_cast<float>(t.y) + 0.5F - at.y;
+            const float dz = static_cast<float>(t.z) + 0.5F - at.z;
+            if (dx * dx + dy * dy + dz * dz > r2) continue;
+            boss_dig(t.x, t.y, t.z, t.z - 1);
+        }
+    }
+
     // The crush of the melee reach: every living person within the
     // radius pays the bite's own hurt, no one's hand on the ledger -
-    // a body the ball takes leaves only the ragdoll's own fall. The
+    // a body the ball takes leaves only the ragdoll's own fall. A
+    // gun standing in the skin pays it in its own blocks. The
     // word comes back true when a body paid, that the fury may know
     // its own bite landed.
     bool boss_crush(const Vec3& at, float radius) override {
@@ -3369,6 +3492,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             }
             took = true;
         }
+        // the contact of the ball itself: a gun under the skin pays
+        // the bite in the blocks it stands on
+        turret_bite(at, radius);
         return took;
     }
 
@@ -3435,18 +3561,40 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // a whole owes nothing, and one that did owes its own empty
         // word still.
         if (bosses.empty() && !bosses_sent_any) return;
-        std::vector<Vec3> people;
-        for (auto& q : players)
+        std::vector<boss::Target> people;
+        int pslot = -1;
+        for (auto& q : players) {
+            ++pslot;
             if (q && q->alive && !q->zombie && q->playing() &&
-                q->team == kPeople)
-                people.push_back(q->body.pos);
+                q->team == kPeople) {
+                boss::Target t;
+                t.id = pslot;
+                t.pos = q->body.pos;
+                people.push_back(t);
+            }
+        }
+        // the turrets the ball has heat on hunt like players: their
+        // own column stands in for a body
+        for (const Turret& tr : turrets) {
+            if (!bosses.aggro_on(boss::kTurretTargetBase +
+                                 static_cast<int>(tr.id)))
+                continue;
+            boss::Target t;
+            t.id = boss::kTurretTargetBase + static_cast<int>(tr.id);
+            t.pos = Vec3{static_cast<float>(tr.x) + 0.5F,
+                         static_cast<float>(tr.y) + 0.5F,
+                         static_cast<float>(tr.z) + 0.5F};
+            people.push_back(t);
+        }
         bosses.tick(*this, phys_map, people, *this, world_time, kTick);
         // The guns' own word on the ball: the eye's ray pays the ball's
         // hide at the gun's own cadence - one read a shot, the line of
         // it walked by the solid map the sim itself keeps. The crosshair
         // reports nothing of it: the ball owns no hit feed, and the hurt
         // reads on its own ledger alone.
+        int slot = -1;
         for (auto& q : players) {
+            ++slot;
             if (!q || !q->alive || q->zombie || q->spectator() ||
                 q->team != kPeople)
                 continue;
@@ -3495,7 +3643,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 const Vec3 boss_at{eye.x + dir.x * proj,
                                    eye.y + dir.y * proj,
                                    eye.z + dir.z * proj};
-                bosses.hurt(b.id, boss_dmg, world_time, &boss_at);
+                bosses.hurt(b.id, boss_dmg, world_time, &boss_at, slot);
                 // The shooter's own number: the hurt the server itself
                 // applied, sent by the ball's own Smoke word to the
                 // shooter alone - the turret has no one to tell, and
@@ -3737,9 +3885,14 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 t.next_scan = world_time + turret_cfg.scan;
                 int target = -1;
                 const bool found = turret_targets(t, target);
-                if (found != t.locked) {
-                    t.locked = found;
-                    if (found) t.next_fire = world_time + 0.1;  // a blink to bring the works round
+                if (found) {
+                    t.boss_aim = false;
+                    if (!t.locked) {
+                        t.locked = true;
+                        t.next_fire = world_time + 0.1;  // a blink to bring the works round
+                    }
+                } else if (!t.boss_aim) {
+                    t.locked = false;
                 }
                 t.aim_id = found ? target : -1;
                 if (found) {
@@ -3767,8 +3920,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                         if (op && op->named && !op->zombie && op->playing()) credit = op;
                     }
                     const Vec3 muzzle = turret_muzzle(t);
-                    set_hp(*q, q->hp -
-                                   turret_cfg.damage[static_cast<size_t>(t.level) - 1],
+                    set_hp(*q, q->hp - turret_shot_damage(t),
                            credit, kWeaponKill, &muzzle);
                     ByteWriter bw;
                     proto::write_turret_shot(bw, t.id);
@@ -3776,6 +3928,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                         if (o && o->peer && !o->loading && o->ext_turrets && o->playing())
                             send(*o, bw);
                 }
+            } else if (t.boss_aim && bosses.empty()) {
+                // the last ball fell: the works stand down
+                t.boss_aim = false;
+                t.locked = false;
             } else if (!bosses.empty()) {
                 // No walker in range: the ball is a target the works
                 // turn to all the same. The scan's clock stands down
@@ -3783,6 +3939,7 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 // cadence, and the shot announces itself the same word the
                 // walker's does.
                 const Vec3 muzzle = turret_muzzle(t);
+                bool boss_held = false;
                 for (const boss::Boss& b : bosses.bosses) {
                     if (!b.alive) continue;
                     const float dx = b.pos.x - muzzle.x;
@@ -3791,7 +3948,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                     const float d2 = dx * dx + dy * dy + dz * dz;
                     if (d2 > turret_cfg.range * turret_cfg.range)
                         continue;
-                    if (world_time < t.next_fire) break;
+                    if (world_time < t.next_fire) {
+                        boss_held = true;
+                        break;
+                    }
                     // the line of it: a wall between stands the shot
                     bool clear = true;
                     const float dist = std::sqrt(d2);
@@ -3814,16 +3974,20 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                     }
                     if (!clear) continue;
                     // the works turn to it, and the state's own word
-                    // carries the aim out
+                    // carries the aim out - locked rides along, or
+                    // the client never turns the works
                     t.yaw_pack = turret_yaw_pack(dx, dy);
                     t.pitch_pack = turret_pitch_pack(dx, dy, dz);
+                    t.locked = true;
+                    t.boss_aim = true;
+                    boss_held = true;
                     t.next_fire =
                         world_time + turret_cfg.interval[
                             static_cast<size_t>(t.level) - 1];
-                    bosses.hurt(b.id,
-                                turret_cfg.damage[
-                                    static_cast<size_t>(t.level) - 1],
-                                world_time, &muzzle);
+                    bosses.hurt(b.id, turret_shot_damage(t),
+                                world_time, &muzzle,
+                                boss::kTurretTargetBase +
+                                    static_cast<int>(t.id));
                     ByteWriter bw;
                     proto::write_turret_shot(bw, t.id);
                     for (auto& o : players)
@@ -3831,6 +3995,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                             o->playing())
                             send(*o, bw);
                     break;
+                }
+                // no ball held the aim: the works stand down
+                if (!boss_held && t.boss_aim) {
+                    t.boss_aim = false;
+                    t.locked = false;
                 }
             }
             ++i;
@@ -6911,11 +7080,18 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 ++down;
             }
         horde->clear_wave(world_time);
+        // The balls sweep out with the wave: the boss's own beat sends
+        // the wire its empty word the moment after.
+        const int balls_down = static_cast<int>(bosses.bosses.size());
+        bosses.clear();
         if (tower_defense_mode() && !cfg.map_file.empty()) build_core_column();
         char text[96];
         std::snprintf(text, sizeof text, "%d down; the core mends to %d",
                       down, horde->core_hp());
         system_chat(text);
+        if (balls_down > 0)
+            system_chat(balls_down > 1 ? "The balls sweep out with the wave."
+                                       : "The ball sweeps out with the wave.");
         if (defeated)
             system_chat("The defeat is called off; the next wave is coming.");
     }
@@ -7012,13 +7188,15 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             horde->ball_wave_next(
                 ball_wave_count(horde->wave() + 1));
         }
-        horde->tick(world_time);
-        // The balls the field still stands, sent fresh every tick:
-        // the running wave waits its own walkers AND the balls out,
-        // and no tranche clears while a ball still rolls.
+        // The balls the field still stands, said BEFORE the field reads
+        // them: a tranche clears the tick the last ball falls, and a
+        // tranche just born keeps its hold - the count said after the
+        // tick read the balls not yet risen as none, and the wave
+        // cleared under them.
         if (tower_defense_mode())
             horde->balls_standing(
                 static_cast<int>(bosses.bosses.size()));
+        horde->tick(world_time);
         // The focus of the hunt: the person the hunters hold nearest most
         // between them - one name for the one field every hunter walks,
         // read fresh every tick. Nobody hunting or nobody living means
@@ -7067,8 +7245,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         // The safety net: the rare wave that neither falls nor wins
         // would hold the game hostage - once the clock the wave was
         // spawned holding runs out, the net takes it here, and the clear
-        // answers for the rest.
-        if (horde->safety_net_fired()) {
+        // answers for the rest. A standing ball holds the net: the
+        // fight it stands is long by design, and the wave it holds
+        // clears by the ball's own fall alone - or by the clear word.
+        if (horde->safety_net_fired() && bosses.empty()) {
             system_chat("The safety net takes the wave: it stood too long.");
             clear_wave();
         }
@@ -7092,6 +7272,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                         // balls' alone.
                         const int balls = ball_wave_count(horde->wave());
                         if (balls > 0) {
+                            // no special the last wave still owed walks
+                            // the tranche: the balls stand alone
+                            special_due.clear();
                             const int pool = horde->spawn_pool();
                             for (int k = 0; k < balls; ++k) {
                                 int ax = -1, ay = -1;
@@ -7153,7 +7336,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                     system_chat(text);
                     // The pay of the wave: a bonus that climbs with it,
                     // every hand still in the world the richer for it.
-                    const int bonus = economy.wave_bonus + horde->wave();
+                    const int bonus = static_cast<int>(
+                        static_cast<float>(economy.wave_bonus +
+                                          horde->wave()) *
+                            difficulty_wave_pay() +
+                        0.5F);
                     for (auto& o : players) {
                         if (!o || o->zombie || o->aim_bot || !o->playing())
                             continue;
@@ -7547,9 +7734,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             return;
         }
         // The fury's own head spends itself at the landing: a quarter
-        // of the grenade's burst on the people, and not a block of the
-        // world bitten - the visual is the client's alone, the hurt a
-        // quarter of a grenade's, and no hand owns it.
+        // of the grenade's burst on the people, and of the world only
+        // the builder's guns bitten - the visual is the client's own,
+        // the hurt a quarter of a grenade's, and no hand owns it.
         if (g.head) {
             const Vec3& pos = g.pos;
             if (pos.x < 0 || pos.x > 512 || pos.y < 0 || pos.y > 512 ||
@@ -7564,6 +7751,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 set_hp(*pp, pp->hp - static_cast<int>(dmg), nullptr,
                        kFallKill, &pos);
             }
+            // the burst bites the builder's works too: a gun within
+            // the burst's own reach pays in the blocks it stands on
+            turret_bite(pos, 2.0F);
             return;
         }
         Player* owner = players[g.owner].get();
@@ -7593,7 +7783,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             const float dmg =
                 nade::blast_damage(&phys_map, pos, b.pos, scale, reach_scale);
             if (static_cast<int>(dmg) <= 0) continue;
-            bosses.hurt(b.id, static_cast<int>(dmg), world_time, &pos);
+            bosses.hurt(b.id, static_cast<int>(dmg), world_time, &pos,
+                        g.owner);
             // The thrower's own number, the guns' own honesty: the
             // burst's word on the ball, sent to the hand that threw
             // it alone.
@@ -8888,6 +9079,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             } else if (tower_defense_mode() &&
                        text.rfind("/dosh", 0) == 0) {
                 dosh_command(p, text);
+            } else if (tower_defense_mode() &&
+                       text.rfind("/difficulty", 0) == 0) {
+                difficulty_command(p, text);
             }
             else if ((text == "/money" || text == "/credits") &&
                      tower_defense_mode())
@@ -8915,7 +9109,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 map_advance_command(p);
             } else if (tower_defense_mode())
                 system_chat("Commands here: /clearwave, /dosh, /kill, "
-                            "/boss, /turret, /core, /money, /va, /brute, /buy",
+                            "/boss, /turret, /core, /money, /va, /brute, "
+                            "/buy, /difficulty",
                             p.id);
             else system_chat(aim_mode() ? "Commands here: /restart, /kill"
                                         : "Commands here: /kill", p.id);

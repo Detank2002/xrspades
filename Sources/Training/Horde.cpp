@@ -1606,10 +1606,15 @@ void Horde::begin_wave(double now) {
     ball_now_ = ball_next_;
     ball_next_ = 0;
     // The net loads at birth: one generous clock the wave may not
-    // outlive, none at all when the net is off.
+    // outlive, none at all when the net is off - and none for a
+    // tranche of balls either: the fight a ball stands is long by
+    // design, and the wave it holds clears by the ball's own fall
+    // alone - or by the clear word.
     net_fired_ = false;
-    wave_deadline_at_ = cfg_.wave_safety_seconds > 0.0
-                            ? now + cfg_.wave_safety_seconds : -1.0;
+    wave_deadline_at_ =
+        ball_now_ > 0 ? -1.0
+                      : (cfg_.wave_safety_seconds > 0.0
+                             ? now + cfg_.wave_safety_seconds : -1.0);
     place_wave(now);
 }
 
