@@ -17,9 +17,10 @@
  along with ZeroSpades.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// The boss ball, client side: renders the Smoke extension's boss packets.
-// The server owns the ball - its walk, its roll, what it is made of - and
-// sends it on the wire; this file only draws what the wire says.
+// The boss, client side: renders the Smoke extension's boss packets.
+// The server owns the boss - its movement, its roll, what it is made
+// of - and sends it on the wire; this file only draws what the wire
+// says.
 
 #include "BossEntity.h"
 
@@ -915,11 +916,10 @@ namespace spades {
 			                                      std::move(specs)));
 		}
 
-		// one tentacle grown share of its whole pulse: a quick
-		// climb and a quick pull back inside a short share of
-		// the cycle, gone the rest of it. The sine curve holds
-		// at neither end: no pause at the top, a long quiet
-		// between shows
+		// One tentacle's drawn share of its pulse: a quick climb and a
+		// quick pull back inside a short share of the cycle, retracted
+		// the rest of it. The sine curve holds at neither end: no pause
+		// at full extension, a long quiet between shows.
 		static float TentacleGrowth(float u) {
 			const float show = 0.22F;
 			if (u >= show)
@@ -927,20 +927,19 @@ namespace spades {
 			return std::sin(0.5F * (float)kTwoPi * (u / show));
 		}
 
-		// one bearing as a direction in the ball own frame: theta
-		// round the vertical, phi the latitude, positive up -
-		// the convention PieceFrame placed the pieces by
+		// One bearing as a direction in the boss's own frame: theta around
+		// the vertical, phi the latitude, positive up - the convention
+		// PieceFrame places the pieces by.
 		static Vector3 TentacleBearing(float theta, float phi) {
 			const float st = std::sin(theta), ct = std::cos(theta);
 			const float cp = std::cos(phi);
 			return MakeVector3(st * cp, ct * cp, -std::sin(phi));
 		}
 
-		// The tentacles drawn: the strands alone, the drop loops
-		// gone. Nothing here reads or writes the wire: each
-		// strand's numbers come off the wire id and its place in
-		// the wire's list, and the fury flag alone turns the
-		// pulse fast
+		// The tentacles, straight strands only. Nothing here reads or
+		// writes the wire: each tentacle's numbers come from the wire id
+		// and its place in the wire's list, and the fury flag alone makes
+		// the pulse fast.
 		void BossEntity::RenderTentacles() {
 			auto *r = &client.GetRenderer();
 			if (!tentacleModel || !positioned)
@@ -948,10 +947,10 @@ namespace spades {
 			if (!(float)cg_bossTentacles)
 				return;
 
-			// the limb the pulses are sized against: the first limb
-			// the wire sent, its own length in blocks, read the way
-			// PieceFrame reads a piece; a ball with no limb to
-			// measure falls back to a share of the radius
+			// The limb the pulses are sized against: the first limb the wire
+			// sent, its length in blocks, read the way PieceFrame reads a
+			// piece; a boss with no limb to measure falls back to a share of
+			// the radius.
 			float limbLen = 0.0F;
 			for (const ServerBossPiece &p : pieces) {
 				if (p.part < 2 || p.variant >= 9)
@@ -981,18 +980,17 @@ namespace spades {
 			const float sink = (float)cg_bossGroundSink;
 			const Vector3 base = position + MakeVector3(0.0F, 0.0F, sink);
 
-			// the colour the tentacles wear this frame, read by
-			// DrawSegment below: the kv6's neutral voxels - colour
-			// (0,0,0) - take it. The Boomer's red at rest, and in
-			// the fury its dim mate blinks back on it, set per
-			// tentacle in the loop
+			// The colour the tentacles wear this frame, read by DrawSegment
+			// below: the kv6's neutral voxels - colour (0,0,0) - take it. The
+			// Boomer's red at rest, and in the fury its dim red blinks back on
+			// it, set per tentacle in the loop.
 			Vector3 tentColor =
 				MakeVector3(1.0F, 0.125F, 0.125F); // 0xFF2020
 
-			// one segment drawn frame: standing at its place, its
-			// local +Z - the kv6 capped end - along the tangent,
-			// the frame every piece stands in. `size` scales the
-			// segment: a taper, or a pulse's whole own scale
+			// One segment's draw frame: standing at its place, its local +Z
+			// - the kv6 capped end - along the tangent, the same frame every
+			// piece stands in. `size` scales the segment: a taper, or the
+			// pulse's own whole scale.
 			const auto DrawSegment = [&](const Vector3& at,
 				const Vector3& tangent, float size) {
 				const float tl = tangent.GetLength();
@@ -1020,13 +1018,11 @@ namespace spades {
 				r->RenderModel(*tentacleModel, param);
 			};
 
-			// the colour a tentacle wears this frame: the Boomer's
-			// red at rest, and in the fury the blink of a Boomer's
-			// head on its wick - the shade flips between that red
-			// and its dim mate on a beat four a second. The
-			// shades are the boomer's own (Training/Server.cpp:
-			// kBoomRed, kBoomRedDim). `offset` is the tentacle's
-			// own place in the beat
+			// The colour a tentacle wears this frame: the Boomer's red at
+			// rest, and in the fury the blink of a Boomer's head - the shade
+			// flips between that red and its dim red four times a second. The
+			// shades are the Boomer's own (Training/Server.cpp: kBoomRed,
+			// kBoomRedDim). `offset` is the tentacle's own place in the beat.
 			const auto TentColor = [&](float offset) {
 				if (!fury)
 					return MakeVector3(1.0F, 0.125F, 0.125F); // 0xFF2020
@@ -1038,22 +1034,20 @@ namespace spades {
 					: MakeVector3(0.561F, 0.063F, 0.063F); // 0x8F1010
 			};
 
-			// the straight tentacles: one per fourth limb piece
-			// the wire sent, along the limb's own bearing. Each
-			// strand is born in the ball's heart, reaches out to
-			// its full extension, then pulls back into the heart
-			// until nothing of it is left
+			// The straight tentacles: one per fourth limb piece the wire
+			// sent, along the limb's own bearing. Each tentacle grows out of
+			// the boss center, reaches its full extension, then retracts
+			// into the center until nothing of it is left.
 			int limbCount = 0;
 			for (std::size_t pi = 0; pi < pieces.size(); ++pi) {
 				const ServerBossPiece &p = pieces[pi];
 				if (!p.alive || p.part < 2 || p.part > 5)
 					continue; // the limbs alone: arms and legs
-				// one strand per fourth limb: a bristle, not a brush
+				// one tentacle per fourth limb: a bristle, not a brush
 				if ((limbCount++ & 3) != 0)
 					continue;
-				// the strand's own pulse, off the wire id and its
-				// place in the wire's list: the same numbers on
-				// every client
+				// the tentacle's own pulse, from the wire id and its place in the
+				// wire's list: the same numbers on every client
 				std::uint32_t seed = 0x9E3779B9u * wireId +
 					0x85EBCA6Eu + 0x1B873593u * (std::uint32_t)pi;
 				auto Next = [&seed]() {
@@ -1074,15 +1068,14 @@ namespace spades {
 				const float g = TentacleGrowth(u);
 				if (g < 0.02F)
 					continue;
-				// the colour this strand wears this pulse
+				// the colour this tentacle wears this pulse
 				tentColor = TentColor(phase);
 				const Vector3 dirA =
 					TentacleBearing(p.theta, p.phi);
 				const float strandLen = kBossRadius + limbLen;
-				// the tip's own curl: a lateral bow, seeded per
-				// strand, that grows with the square of the length
-				// - the strand leaves the heart straight and bends
-				// toward its free end
+				// the tip's curl: a lateral bow, seeded per tentacle, that grows
+				// with the square of the length - the tentacle leaves the center
+				// straight and bends toward its free end
 				Vector3 bow1 = Vector3::Cross(
 					MakeVector3(0.0F, 0.0F, 1.0F), dirA);
 				if (bow1.GetSquaredLength() < 0.001F)
@@ -1112,8 +1105,7 @@ namespace spades {
 						  MakeVector4(p0.x, p0.y, p0.z, 0.0F);
 					const Vector4 w1 = orientation *
 						  MakeVector4(p1.x, p1.y, p1.z, 0.0F);
-					// the taper: full at the heart, pointed at the
-					// free end
+					// the taper: full at the center, pointed at the free end
 					DrawSegment(
 						base + MakeVector3(w0.x + w1.x, w0.y + w1.y,
 						                   w0.z + w1.z) * 0.5F,
@@ -1147,8 +1139,7 @@ namespace spades {
 				r->RenderModel(*model, param);
 			}
 
-			// the tentacles: drop loops the ball grows out of its
-			// heart, drawn after the mass so they read in front of it
+			// the tentacles, drawn after the mass so they read in front of it
 			RenderTentacles();
 		}
 	} // namespace client
