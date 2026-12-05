@@ -1695,6 +1695,12 @@ void Horde::tick(double now) {
     switch (phase_) {
         case Phase::Prep:
             if (!scouted_) scout();
+            // While the host holds the countdown the clock stands at its
+            // full length: the first player to take the field starts it.
+            if (prep_hold_) {
+                phase_until_ = now + cfg_.prep_seconds;
+                break;
+            }
             if (now >= phase_until_) begin_wave(now);
             break;
         case Phase::Wave:
