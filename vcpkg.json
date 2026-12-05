@@ -44,14 +44,21 @@
     {
       "name": "openxr-loader",
       "platform": "windows | linux | android"
-    },
-    {
-      "name": "openssl",
-      "platform": "!android"
-    },
-    {
-      "name": "libsodium",
-      "platform": "!android"
     }
-  ]
+  ],
+  "features": {
+    "rooms": {
+      "description": "Join rooms by code (ZS_ATYHA): OpenSSL and libsodium for ngnet",
+      "dependencies": [
+        {
+          "name": "openssl",
+          "platform": "!android"
+        },
+        {
+          "name": "libsodium",
+          "platform": "!android"
+        }
+      ]
+    }
+  }
 }

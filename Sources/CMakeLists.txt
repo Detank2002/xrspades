@@ -265,7 +265,8 @@ target_link_libraries(ZeroSpades training_server)
 
 # Join a friend's room by code (Atyha: WebRTC signalled through public Nostr relays).
 # Client side of ngnet only: no master, no HTTP, no ENet shim (ENet stays the game's own).
-option(ZS_ATYHA "Join rooms by code (ngnet + Atyha, libdatachannel)" ON)
+# Off by default until it has been tested on Windows and Linux between two networks.
+option(ZS_ATYHA "Join rooms by code (ngnet + Atyha, libdatachannel)" OFF)
 if(ZS_ATYHA AND NOT EXISTS ${CMAKE_SOURCE_DIR}/ThirdParty/ngnet/deps/atyha/c/CMakeLists.txt)
 	message(WARNING "ZS_ATYHA: ThirdParty/ngnet (and its deps/atyha) is empty, so rooms by code are off. "
 		"Run `git submodule update --init --recursive` to turn them on.")
@@ -293,6 +294,18 @@ if(ZS_ATYHA AND NOT ANDROID AND NOT EMSCRIPTEN)
 	else()
 		target_compile_options(training_server PRIVATE -include ngnet/enet.h)
 	endif()
+
+	# The server's own tests link training_server, which now calls ngnet's
+	# wrappers: they take ngnet's sources, headers and libraries too.
+	foreach(_t training_server_test store_catalog_test store_server_test)
+		if(TARGET ${_t})
+			target_sources(${_t} PRIVATE ${NGNET_SOURCES})
+			target_include_directories(${_t} PRIVATE
+				${NGNET_INCLUDE_DIR} ${NGNET_PRIVATE_INCLUDE_DIR})
+			target_compile_definitions(${_t} PRIVATE ${NGNET_DEFINITIONS})
+			target_link_libraries(${_t} PRIVATE ${NGNET_LIBRARIES})
+		endif()
+	endforeach()
 endif()
 
 target_link_libraries(ZeroSpades

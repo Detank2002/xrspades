@@ -4,6 +4,11 @@ if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
 	set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS deployment version")
 endif()
 
+# Rooms by code (ZS_ATYHA, Sources/CMakeLists.txt) need OpenSSL and libsodium:
+# vcpkg installs them only when the option is on.
+if(ZS_ATYHA)
+	list(APPEND VCPKG_MANIFEST_FEATURES "rooms")
+endif()
 project(ZeroSpades)
 enable_testing()
 
