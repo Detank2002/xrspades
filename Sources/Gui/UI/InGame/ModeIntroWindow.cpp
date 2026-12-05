@@ -22,6 +22,7 @@
 #include "ModeIntroWindow.h"
 #include <Core/Exception.h>
 #include <Core/FileManager.h>
+#include <Core/IStream.h>
 #include <Core/Strings.h>
 #include <Gui/UI/Framework/UIManager.h>
 #include <Gui/UI/Widgets/Button.h>
@@ -36,6 +37,9 @@
 namespace spades {
 
 	namespace client {
+
+		using gui::ui::UIManager;
+		using gui::ui::SetColorNP;
 
 		// The page's own words, as the Tower Defense pak writes them:
 		// plain lines, the viewer shows them as they are. The '#'
