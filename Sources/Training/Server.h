@@ -26,6 +26,9 @@ namespace host {
 
 struct HostConfig {
     uint16_t port = 32887;
+    // Friends can join this course by a room code (Atyha, over WebRTC): "XXXX-XXXX",
+    // or empty for a course nobody else can reach.
+    std::string join_code;
     // World updates a second.
     int update_rate = 60;
     // Midnight, through the Daytime and Weather extension: a client that

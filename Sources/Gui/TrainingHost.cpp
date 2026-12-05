@@ -24,6 +24,7 @@
 #include <atomic>
 #include <cctype>
 #include <mutex>
+#include <random>
 #include <thread>
 
 #include <Client/Client.h>
@@ -56,6 +57,7 @@ namespace spades {
 			std::mutex mutex;
 			State state = State::Stopped;
 			std::string error;
+			std::string joinCode;
 			std::atomic<bool> stop{false};
 			std::thread thread;
 			std::shared_ptr<training::AimShared> aim = std::make_shared<training::AimShared>();
@@ -69,6 +71,11 @@ namespace spades {
 				}
 			}
 		};
+
+		std::string TrainingHost::GetJoinCode() {
+			std::lock_guard<std::mutex> lock(impl->mutex);
+			return impl->state == State::Ready ? impl->joinCode : std::string();
+		}
 
 		TrainingHost& TrainingHost::Get() {
 			static TrainingHost instance;
@@ -224,6 +231,20 @@ namespace spades {
 				cfg.timing = timing;
 				cfg.scenario = run.scenario;
 				cfg.highlight_targets = run.highlight;
+				if (run.friends) {
+					// Atyha's alphabet: no S, Q, G, I, L, O nor 0, 1, 2, 6, 8
+					static const char alphabet[] = "ABCDEFHJKMNPRTUVWXYZ34579";
+					std::random_device rd;
+					for (int i = 0; i < 8; i++) {
+						if (i == 4)
+							cfg.join_code += '-';
+						cfg.join_code += alphabet[rd() % (sizeof(alphabet) - 1)];
+					}
+				}
+				{
+					std::lock_guard<std::mutex> lock(self->mutex);
+					self->joinCode = cfg.join_code;
+				}
 				cfg.map_file = towerDefenseMap;
 				cfg.map_roster = towerDefenseRoster;
 				cfg.tower_defense = self->tower_defense;
