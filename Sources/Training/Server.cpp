@@ -1562,6 +1562,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     std::unique_ptr<horde::Horde> horde;
     horde::Phase horde_told = horde::Phase::Prep;
     int horde_wave_told = 0;
+    // Whether a player has taken the field yet: wave one waits for it.
+    bool people_seen_ = false;
     // The record book: the best wave a map has stood, kept in
     // a file beside the server - one line a map, the same place
     // the tuning file stands - and read again at every start of
@@ -7189,6 +7191,19 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         if (tower_defense_mode())
             horde->balls_standing(
                 static_cast<int>(bosses.bosses.size()));
+        // The countdown to wave one stands still until the first player
+        // takes the field; from there it runs its full length.
+        if (tower_defense_mode()) {
+            if (!people_seen_) {
+                for (auto& q : players)
+                    if (q && q->alive && !q->zombie &&
+                        q->team == kPeople) {
+                        people_seen_ = true;
+                        break;
+                    }
+            }
+            horde->hold_prep(!people_seen_);
+        }
         horde->tick(world_time);
         // The focus of the hunt: the person the hunters hold nearest most
         // between them - one name for the one field every hunter walks,
@@ -9371,7 +9386,7 @@ bool Server::start(std::string& err) {
     s.next_network = s.world_time;
     if (s.horde) {
         s.horde->restart(s.world_time);
-        s.system_chat("Build while it is quiet: the first wave comes in twenty seconds.");
+        s.system_chat("Build while it is quiet: the first wave comes twenty seconds after the first player takes the field.");
         s.load_score_book();
         if (s.score_best > 0) {
             char page[96];
