@@ -5223,21 +5223,21 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         if (!sky) p.input.jump = true;
     }
 
-    // The hunt of the Spitter and the Leaper: the person the horde
-    // names is the road, and the walk to them is the same walk the
-    // horde walks to the core - a field of this hunt, flooded
-    // from the person it names and refreshed while they hunt - so the
-    // way past a wall is the way of the field, around and over and never
-    // through, as it never was for the pack. The word of the field
-    // steers first; the straight press at the person is the word a
-    // walker falls back to where the field holds its silence. The
-    // Leaper presses the whole way, to the teeth; a Boomer handed the
-    // chase presses the same, for its burst needs the contact; the
-    // Spitter holds its own ground inside the reach of the spit and
-    // lets the acid close.
+    // The hunt of the Spitter and the Leaper: the player the horde names
+    // is the destination, and the walk to them is the same walk the
+    // horde walks to the core - a field of this hunt, flooded from the
+    // player it names and refreshed while they hunt - so the way past a
+    // wall is the way of the field, around and over and never through,
+    // as it never was for the pack. The field steers first; the straight
+    // press at the player is what a walker falls back to where the field
+    // has no data. The Leaper presses the whole way, to melee range; a
+    // Boomer handed the chase presses the same, for its burst needs the
+    // contact; the Spitter holds its own ground inside the reach of the
+    // spit and lets the acid close.
     // A stair either way is hopped where the face reads it, and the
-    // common answers hold - the hop, the fling - all but the road:
-    // the mercy follows the walk to the core, and the hunt never does.
+    // common answers hold - the hop, the fling - all but the road: the
+    // stuck rescue follows the walk to the core, and the hunt never
+    // does.
     void hunt_tick(Player& p, int cx, int cy, int fz) {
         const Player* t = hunt_focus_;
         if (t == nullptr || !t->alive) return;   // nobody: the hunt stands
@@ -5266,11 +5266,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                             p.spit_off <= kSpitOffShut;
         if (p.brute == kSpitter && breath && d > 1e-3f &&
             d < band_stand) {
-            // The person walked the band in, the line holds, and the
-            // stand keeps the distance it was made to keep: a plain
-            // walk back out to the edge the band draws. The arc and
-            // the pool are the only weapons this brute carries, and the
-            // shuffle back is the run the hunted gets to make.
+            // The player walked the band in, the line holds, and the stand keeps
+            // the distance it was made to keep: a plain walk back out to the edge
+            // the band draws. The arc and the pool are the only weapons this
+            // brute carries, and the shuffle back is the run the hunted gets to
+            // make.
             p.body.ori = Vec3{-dx / d, -dy / d, 0.0f};
             p.input.mf = true;
             p.input.sprint = false;
@@ -5280,12 +5280,12 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             p.input.sprint = d > kHuntSprint;
         }
         if (!p.body.airborne) hop_step(p, cx, cy, fz);
-        // The hunt probe, at its own beat: what the field holds for
-        // the column underfoot and the step it lends. A hunter lost
-        // on a slope reads a field of no word about it, and the log
-        // line says so - the reading a stuck chase
-        // begins with. -1 is that silence; the step is the cell the
-        // walk names, or none, and the body presses straight.
+        // The hunt probe, at its own beat: what the field holds for the
+        // column underfoot and the step it lends. A hunter lost on a slope
+        // reads a field with no data about it, and the log line says so -
+        // the reading a stuck chase begins with. -1 is that silence; the
+        // step is the cell the walk names, or none, and the body presses
+        // straight.
         if (map_probe && world_time - p.hunt_probe_at >= kProbeAgain) {
             p.hunt_probe_at = world_time;
             const int field = horde->hunt_reach(cx, cy);
@@ -5301,17 +5301,17 @@ struct Server::Impl : public boss::Host, public boss::Nav {
     }
 
     // The hunter's leap, a leaper's own: the arc the chase takes when
-    // the ground around the person lends it. Two flights and a stand
+    // the ground around the player lends it. Two flights and a stand
     // between them - the flight out to a perch that stands above the
-    // person, the coil upon it that signals the pounce is owed, and the
-    // pounce itself, an arc at where the person is going. Every phase
-    // is visible: the perch is plain to see, the coil plainer in its
-    // squat, and both buy the hunted their beat to move.
-    // The coil between the two flights: a squat held half a second
-    // to one, the tuning holds its ceiling and the draw falls
-    // under it - the person earns their beat to read the squat and
-    // move before the pounce takes them, and the pounce owes them
-    // the shorter read a beat that brief buys.
+    // player, the coil upon it that signals the pounce is coming, and
+    // the pounce itself, an arc at where the player is going. Every
+    // phase is visible: the perch is plain to see, the coil plainer in
+    // its squat, and both give the hunted their beat to move.
+    // The coil between the two flights: a squat held half a second at
+    // most, the tuning holds its ceiling and the draw falls under it -
+    // the player earns their beat to read the squat and move before the
+    // pounce takes them, and the pounce gives them the shorter read a
+    // beat that brief buys.
     double coil_hold() {
         const double draw =
             std::uniform_real_distribution<double>(0.0, 1.0)(rng);
@@ -5863,16 +5863,16 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             }
             return;
         }
-        // A Spitter follows no pack: the pack pours along its road with
-        // its teeth ahead of it, and a ranged brute carried at a heel
-        // walks clean past the band it was made to keep. Its own hunt
-        // is its road - the stand, the arc, the walk for a line in
-        // flight - so it hands the pack on and walks the hunt alone.
-        // The Boomer's short chase: inside the reach the tuning draws,
-        // the person's own ground is its road - the burst needs the
-        // contact, and neither the pack's prints nor the road to
-        // the core hold it out of the wick's way. Outside that reach
-        // it walks the pack's road like any walker of the ramp.
+        // A Spitter follows no pack: the pack pours along its road with its
+        // teeth ahead of it, and a ranged brute carried at a heel walks
+        // clean past the band it was made to keep. Its own hunt is its road
+        // - the stand, the arc, the walk for a line in flight - so it hands
+        // the pack on and walks the hunt alone. The Boomer's short chase:
+        // inside the reach the tuning draws, the player's own ground is its
+        // road - the burst needs the contact, and neither the pack's prints
+        // nor the road to the core hold it out of the wick's way. Outside
+        // that reach it walks the pack's road like any walker of the
+        // ramp.
         const bool boomer_chases =
             p.brute == kBoomer && hunt_focus_ != nullptr &&
             hunt_focus_->alive &&
@@ -5899,24 +5899,22 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             p.brute == kSpitter || p.brute == kBreaker ||
             (p.brute == kLeaper && p.hunts) || boomer_chases
                 ? nullptr : pack_ahead;
-        // The hunt owns its hunter only while the field of it reads
-        // at the feet: flooded from the person, over ground the legs
-        // themselves can walk, it holds no word about a perch, a
-        // tower, a town the person climbed or sealed beyond the
-        // reach of the walk. And silence is not a standstill the
-        // hunt answers: the press it leaves behind - straight at a
-        // wall the field has no word about - is a wedge no clock of
-        // the hunt opens, for the hunt never used the mercy and
-        // never drew the spade. So a hunt gone silent hands its
-        // hunter to the road the whole pack walks - to the core,
-        // with the clocks, the spade and the mercy that road has
-        // always kept - and takes the hunter back the moment the
-        // field reads again: a breach the zombies open, a step the
-        // person takes down off their perch, and the chase is on
-        // once more. A Spitter keeps its stand even so while its
-        // line flies - the arc crosses what the walk refuses - and
-        // a Leaper mid pattern keeps its two flights: the pattern
-        // owns its own air.
+        // The hunt owns its hunter only while the field of it reads at the
+        // feet: flooded from the player, over ground the legs themselves can
+        // walk, it holds no data about a perch, a tower, a town the player
+        // climbed or sealed beyond the reach of the walk. And silence is
+        // not a standstill the hunt answers: the press it leaves behind -
+        // straight at a wall the field has no data about - is a wedge no
+        // clock of the hunt opens, for the hunt never used the stuck rescue
+        // and never drew the spade. So a hunt gone silent hands its hunter
+        // to the road the whole pack walks - to the core, with the clocks,
+        // the spade and the stuck rescue that road has always kept - and
+        // takes the hunter back the moment the field reads again: a breach
+        // the zombies open, a step the player takes down off their perch,
+        // and the chase is on once more. A Spitter keeps its stand even so
+        // while its line flies - the arc crosses what the walk refuses - and
+        // a Leaper mid pattern keeps its two flights: the pattern owns its
+        // own air.
         const bool hunts_mind = p.brute == kSpitter ||
                                 (p.brute == kLeaper && p.hunts);
         const bool person_live =
@@ -6214,27 +6212,25 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             const int fd =
                 p.body.airborne ? -1 : horde->distance(cx, cy, fz);
             // The score off the field that leads the walker: the legs read
-            // first, and where the legs run silent the spade's own count
-            // stands in - the walker the dig walk leads crosses ground the
-            // legs price no way over, the hill above a sealed room, the wall
-            // a maze turns it against, and its progress is that walk's own
-            // count, never the silence of the field it was never on. And
-            // the silence of BOTH - a leader pacing with its feet nowhere
-            // either walk counts - is scored window by window instead of
-            // excused: the pacing is a standstill to the walk either way,
-            // and only counted windows arm the hop, the fling, the spade's
-            // licence and the line's disband to answer it.
-            // A hunter's standstill is its design only while the
-            // design itself stands: the hold of a Spitter with a
-            // line in flight inside its band, and the coil and the
-            // flights of a Leaper mid pattern. Every other step a
-            // hunter takes is walking ground, owed the clocks of any
-            // walker - and scored on the hunt while the hunt reads,
-            // on the road while the hunter walks it blind, for the
-            // pacing that gains none is the standstill the windows
-            // below are owed by. The hold that keeps a band bounces
-            // on the spot no longer, and the coil no longer springs
-            // on its own perch.
+            // first, and where the legs run silent the spade's own count stands
+            // in - the walker the dig walk leads crosses ground the legs price
+            // no way over, the hill above a sealed room, the wall a maze turns
+            // it against, and its progress is that walk's own count, never the
+            // silence of the field it was never on. And the silence of BOTH - a
+            // leader pacing with its feet nowhere either walk counts - is
+            // scored window by window instead of excused: the pacing is a
+            // standstill to the walk either way, and only counted windows arm
+            // the hop, the fling, the spade's licence and the line's disband to
+            // answer it.
+            // A hunter's standstill is by design only while the design itself
+            // stands: the hold of a Spitter with a line in flight inside its
+            // band, and the coil and the flights of a Leaper mid pattern. Every
+            // other step a hunter takes is walking ground, owed the clocks of
+            // any walker - and scored on the hunt while the hunt reads, on the
+            // road while the hunter walks it blind, for the pacing that gains
+            // nothing is the standstill the windows below answer. The hold that
+            // keeps a band no longer bounces on the spot, and the coil no longer
+            // springs on its own perch.
             bool hunts_on_own = false;
             if (hunts_mind && person_live) {
                 if (p.brute == kLeaper) {
@@ -6436,23 +6432,20 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             // down (teleport_pinned above, for the prose of it).
             if (p.ahead_id < 0 && p.stuck_at >= 0.0 &&
                 world_time - p.stuck_at >= kStuckTeleport &&
-                // the mercy follows the road to the core: a hunter
-                // wedged on walking ground travels it like any walker,
-                // and only the stands the hunt itself designs stay
-                // off it. The breaker travels it too, once every window
-                // it owns has run out: a carver at its face lands a
-                // stroke every breaker_stroke and refreshes its own
-                // clock, so no stuck watch of this length ever reads
-                // it pinned, where the breaker these windows have
-                // caught has spent its licence, its watch and its
-                // line whole - the digging line's own pace keeps the
-                // carver carving, and the mercy keeps the caught one
-                // moving. The work gate below puts it in clock
-                // terms: a stroke that moved blocks has landed within
-                // the mercy's own patience, and a spade eating a wall
-                // owes the mercy nothing - only a walker whose work
-                // has gone silent, no face to stand against or none
-                // its spade can spend, travels the road down.
+                // the stuck rescue follows the road to the core: a hunter wedged on
+                // walking ground travels it like any walker, and only the stands
+                // the hunt itself designs stay off it. The breaker travels it too,
+                // once every window it owns has run out: a carver at its face lands a
+                // stroke every breaker_stroke and refreshes its own clock, so no
+                // stuck watch of this length ever reads it pinned, where the breaker
+                // these windows have caught has spent its licence, its watch and its
+                // line whole - the digging line's own pace keeps the carver carving,
+                // and the stuck rescue keeps the caught one moving. The work gate
+                // below puts it in clock terms: a stroke that moved blocks has
+                // landed within the rescue's own patience, and a spade eating a
+                // wall owes the rescue nothing - only a walker whose work has gone
+                // silent, no face to stand against or none its spade can spend,
+                // travels the road down.
                 world_time - p.spade_at >= kStuckTeleport &&
                 !hunts_on_own)
                 teleport_pinned(p);
