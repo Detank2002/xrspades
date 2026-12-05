@@ -1038,12 +1038,15 @@ namespace spades {
 				limboMenu->Open();
 
 			// The mode presentation stands with the team selection the
-			// match opens on. It is raised once a match, and only once
-			// the store has been heard - only a Tower Defense server
-			// says it. Raised here rather than from the store packet's
-			// own reading, so no UI is built while a packet is parsed.
-			// /tips raises it again.
-			if (!modeIntroShown && IsLimboViewActive() && storeState.received) {
+			// match opens on. It is raised once a match, and only on a
+			// tower defense: the training host says so at once, and a
+			// distant server says it with the store's own word, which
+			// only arrives as the player spawns. Raised here rather than
+			// from the store packet's own reading, so no UI is built
+			// while a packet is parsed. /tips raises it again.
+			if (!modeIntroShown && IsLimboViewActive() &&
+			    (gui::TrainingHost::Get().IsTowerDefense() ||
+			     storeState.received)) {
 				SPLog("Mode intro: raised on the team selection screen");
 				modeIntroShown = true;
 				if (scriptedUI)
