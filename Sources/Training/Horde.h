@@ -1,55 +1,57 @@
 #pragma once
-// The horde logic for the tower defense mode: waves of zombies that walk
-// to the core the players defend. Ported from the mode's Lua draft
-// (xrs_td_horde.lua), same state machine and rules, onto this server's
-// map; the training course host runs it. This file holds the logic only:
-// waves, the flow field and the build veto. Physics, players and packets
-// stay in Server.cpp, which steers the zombies it owns by asking this
-// class where to step.
+// The horde logic for the tower defense mode: waves of zombies that
+// walk to the core the players defend. Ported from the mode's Lua
+// draft (xrs_td_horde.lua), same state machine and rules, onto this
+// server's map; the training course host runs it. This file holds the
+// logic only: waves, the flow field and the build veto. Physics,
+// players and packets stay in Server.cpp, which steers the zombies it
+// owns by asking this class where to step.
 //
 // The flow field is one flood from the core over the map's standing
-// surfaces (the top of every solid run with headroom above it), recomputed
-// on a debounce after every edit. A zombie steps to the neighbouring
-// surface with the lowest distance: a cheapest path around whatever has
-// been built since. A wall's top is one surface and the floor of a tunnel
-// through it is another, so the path goes under a wall as well as over it,
-// and no gate an arch leaves standing can close a town completely.
+// surfaces (the top of every solid run with headroom above it),
+// recomputed on a debounce after every edit. A zombie steps to the
+// neighbouring surface with the lowest distance: the cheapest path
+// around whatever has been built since. A wall's top is one surface
+// and the floor of a tunnel through it is another, so a path goes
+// under a wall as well as over it, and no wall closes the town
+// completely.
 //
-// Zombies walk, and dig only when walking fails them. Besides the leg
-// field there is a second field, the dig field: falls up to kFall count as
-// reversible, and a climb or drop beyond the leg limits is crossed at
-// kDigPenalty steps a block, the time digging that block takes at
-// dig_seconds per voxel. The dig field is consulted only on a stuck
-// licence (stuck clock run out, dig watch run down), so zombies dig
-// through a wall only when walking cannot get them through. The leg field
-// keeps its crossings reversible: a step of kWalkClimb up or down is a
-// climb, anything more is a wall. On a map that names the core's layer, a
-// one-block stair rising from a floor that layer tops is read as level, at
-// no extra price, so the stairs a map lays to its core beat any gallery
-// under them. The field also keeps to the open: a cell hedged by a wall on
-// either side of the step costs more than one with room on both sides, so
-// a path the legs could hug against a wall - where a walker jams on its
-// corner - is taken only where the map leaves no other way in. A change
-// of level costs the same way: each block of climb or drop a crossing
-// spends costs more than a level step, so where the ground offers a flat
-// way around its folds the wave takes it and stays one pack. On open
-// level ground the price is one a step. Zombies take no falling damage,
-// but the field never routes them into a fall it cannot route them out
-// of: the flood takes the stairs and the ramps, and neither climbs nor
-// pours down a cliff.
+// Zombies walk, and dig only when walking fails. Besides the leg field
+// there is a dig field: falls up to kFall count as reversible, and a
+// climb or drop beyond the leg limits is crossed at kDigPenalty steps
+// a block, the time digging that block takes at dig_seconds per
+// voxel. The dig field is consulted only on a stuck licence (stuck
+// clock or dig watch run out), so zombies dig through a wall only
+// when walking cannot get them through. The leg field keeps its
+// crossings reversible: a step of kWalkClimb up or down is a climb,
+// anything more is a wall. On a map that names the core's layer, a
+// one-block stair rising from a floor that layer tops costs nothing
+// extra, so the stairs a map lays to its core beat any gallery under
+// them. The field also keeps to the open: a cell hedged by a wall on
+// either side of the step costs more than one with room on both
+// sides, so a path a walker would jam on is taken only where the map
+// leaves no other way in. A change of level costs the same way: each
+// block of climb or drop a crossing spends costs more than a level
+// step, so where the ground offers a flat way around its folds the
+// wave takes it and stays one pack. On open level ground the price is
+// one a step. Zombies take no falling damage, but the field never
+// routes them into a fall it cannot route them out of: the flood
+// takes the stairs and the ramps, and neither climbs nor pours down a
+// cliff.
 //
-// The build veto asks the field's question the other way round: with the
-// cell a player wants to build at held out as unwalkable, is there still a
-// route from a spawn corner to the core? If not, and there was one before,
-// the block would seal the last way in and is refused. When the map is
-// already sealed (or the field is out of date) the veto fails open and
-// lets the build through; a sealed world stays sealed to the leg field,
-// and the dig field is the way through it: the scout anchors a wave on the
-// dig field's frontier when the leg field cannot reach a spawn point at
-// all, so a walled town still gets its waves, at the digger's own pace.
-// The field can be read out cell by cell (trace_route), each cell with the
-// surface the route runs on, which the host paints at that height so the
-// way in can be watched.
+// The build veto asks the field's question the other way round: with
+// the cell a player wants to build at held out as unwalkable, is there
+// still a route from a spawn corner to the core? If not, and there
+// was one before, the block would seal the last way in and is
+// refused. When the map is already sealed (or the field is out of
+// date) the veto fails open and lets the build through; a sealed
+// world stays sealed to the leg field, and the dig field is the way
+// through it: the scout anchors a wave on the dig field's frontier
+// when the leg field cannot reach a spawn point at all, so a walled
+// town still gets its waves, at the digger's own pace. The field can
+// be read out cell by cell (trace_route), each cell with the surface
+// the route runs on, which the host paints at that height so the way
+// in can be watched.
 #include <algorithm>
 #include <cstdint>
 #include <random>
@@ -80,10 +82,10 @@ struct Config {
     // standing on it is not at the core.
     int core_top_z = -1;
     // The spawn points zombies come from: the centre of each one's reach.
-    // Ten of them: the map's four corners, and six more spread along its
+    // Ten of them: the map's four corners and six more spread along its
     // edges, so later waves can open more fronts than the corners alone.
-    // A wave takes as many of them, in the ranked order, as its own number
-    // says; a point the field never reaches raises nothing, whatever its
+    // A wave uses as many of them, in the ranked order, as its own number
+    // says; a point the field never reaches spawns nothing, whatever its
     // number.
     static constexpr int kSpawnSites = 10;
     int spawn_x[kSpawnSites] = {32, 479, 32, 479, 181, 330, 181, 330, 32, 479};
@@ -119,9 +121,9 @@ struct Config {
     static constexpr int kRoamPull = 64;
     double prep_seconds = 20.0;
     double intermission_seconds = 12.0;
-    // Zombies trickle out, not all at once. The interval is shorter than
-    // it once was, so a wave being born does not read as a stalled wave:
-    // the horde looks like one body rising and walking.
+    // Zombies spawn at an interval, not all at once. The interval is short
+    // so a wave still starting does not read as a stalled wave: the horde
+    // looks like one body rising and walking.
     double spawn_interval = 0.25;
     // The waves keep coming while the ramp still has something new to
     // show: the points all open by ten, and the packs keep growing past
@@ -133,20 +135,15 @@ struct Config {
     int core_hp = 150;
     // How much of the core's health a cleared wave mends back.
     int core_mend = 25;
-    // The safety net: a wave that neither falls nor wins - a pack lost
-    // where no licence sees it, a zombie wedged in a pocket the fields
-    // price kindly - would hold the game hostage for as long as it
-    // shuffles. Every wave carries a clock of its own, and the rare one
-    // that outlives it is cleared whole, as the wave command does; the
-    // next wave starts in the quiet after, the wave count unchanged.
-    // Zero leaves the net off.
+    // Safety net: a wave that stalls (zombies lost or stuck, the wave
+    // never ending on its own) is cleared whole after this many seconds,
+    // like the /clearwave command does. The wave count is unchanged.
+    // 0 disables the net. Boss waves never load it.
     double wave_safety_seconds = 240.0;
     // How long after an edit the field is recomputed. Two seconds: the
-    // field reads the licences ask for stand still as long as the dig
-    // ratio is owed its own two seconds of road, so ground that changes
-    // under a pack does not flip a licence that was just drawn, while a
-    // breach the pack itself opens is still read before the licence can
-    // be asked again.
+    // licences keep their clock while ground changes under the pack, and
+    // a breach the pack itself opens is still read before the licence
+    // can be asked again.
     double field_period = 2.0;
     // How big a wave is: waves open fronts as they number, one spawn
     // point more a wave until the points reach their cap, and the zombie
@@ -197,41 +194,37 @@ struct Config {
     // kWalkClimb up or down, and anything more is a wall. Zombies take no
     // falling damage, but the route never feeds them into a drop it cannot
     // lead them out of: the stairs, the ramps and the notches are the way,
-    // and cliffs and pits wall both ways. Beside the leg field runs the
-    // dig field, which takes what the legs refuse: a fall counts up to
-    // kFall, a climb beyond the jump and a drop beyond it are each
-    // crossed at kDigPenalty steps a block, and a one-block stair rising
-    // toward the core's named layer is a level crossing at no extra
-    // price. What pours off a ledge does not walk back up it, and a
-    // hollow under a floor stops outbidding the road around: these
-    // crossings cost half their old price (the balance phase's call), so
-    // a wall falls the sooner the more its detour costs. Rooms without
-    // headroom stay unreachable even to the dig field: the walk stands
-    // on surfaces, and a floor a body cannot stand under is none.
-    // The knobs of it, for the balance phase to turn: `dig` is the
-    // licence whole (the field one way, the veto and the anchors stay the
+    // and cliffs and pits wall both ways.
+    // Beside the leg field runs the dig field, which takes what the legs
+    // refuse: a fall counts up to kFall, a climb beyond the jump and a
+    // drop beyond it are each crossed at kDigPenalty steps a block, and a
+    // one-block stair rising toward the core's named layer is a level
+    // crossing at no extra price. A drop off a ledge is not walked back
+    // up, and a hollow under a floor stops outbidding the road around:
+    // these crossings cost half their old price (the balance phase's
+    // call). Rooms without headroom stay unreachable even to the dig
+    // field: the walk stands on surfaces, and a floor a body cannot stand
+    // under is none.
+    // The knobs, for the balance phase to turn: `dig` enables the whole
+    // licence (the field one way, the veto and the anchors stay the
     // legs' own), and dig_seconds is the pace of the work, one voxel of
-    // the crossing taken off per dig_seconds - the living digger's own
+    // the crossing removed per dig_seconds - the living digger's own
     // rhythm, three blocks a second. The field's price of a block is
-    // kDigPenalty steps a block, and the two are separate knobs: the price
-    // says which walls are worth the detour, the pace says how fast a
-    // chosen one falls - a spade that works at the player's own speed
-    // costs a wave nothing in patience and a defended town exactly its
-    // blocks.
-    // z grows downward, so a climb is the negative side of the delta.
-    // kWalkDrop no longer bounds a crossing: it bounds a spawn. The
-    // anchor of a wave stands at its ring's own ground level, never on a
-    // perch more than kWalkDrop above it - a wave begun on a canopy
-    // lands in foliage its legs cannot cross.
+    // kDigPenalty steps a block, and the two are separate knobs: the
+    // price says which walls are worth the detour, the pace says how fast
+    // a chosen one falls. z grows downward, so a climb is the negative
+    // side of the delta. kWalkDrop no longer bounds a crossing: it bounds
+    // a spawn. The anchor of a wave stands at its ring's own ground
+    // level, never on a perch more than kWalkDrop above it.
     static constexpr int kWalkDrop = 5, kWalkClimb = 2;
     // Zombies stand three blocks tall, and no route may promise a floor
     // their bodies cannot stand under: kStandHead open voxels overhead is
     // what every counted surface asks. The two the walk once demanded were
     // too lenient - a low tunnel mouth or a canopy's hem counted as a
-    // floor there, and the pack that took it piled up against a
-    // standstill the terrain won, wave on wave. The walk now asks what
-    // the births always did, one short of the clear_of four: a floor the
-    // zombies truly fit.
+    // floor there, and the pack that took it piled up against a standstill
+    // the terrain won, wave on wave. The walk now asks what spawns always
+    // asked, one short of the clear_of four: a floor the zombies truly
+    // fit.
     static constexpr int kStandHead = 3;
     static constexpr int kFall = 63, kDigPenalty = 6;
     bool dig = true;
@@ -264,13 +257,13 @@ struct Config {
     static constexpr int kSpawnSearch = 200;
 };
 
-// One zombie due at `at`, born standing on a floor of its corner's
+// One zombie due at `at`, standing on a floor of its corner's
 // clearing - the site's own floor, or one of the square's around it.
 // `corner` is the corner it comes from: the wave walks as one pack per
-// corner, the leader out in front and the rest following it. `lead` says
-// this tread is that front's leader - the walker whose route the pack
-// follows, so a special that stands for a walker may pass the head by
-// and take a follower's tread instead.
+// corner, the leader out in front and the rest following it. `lead`
+// says this tread is that front's leader - the walker whose route the
+// pack follows, so a special that stands for a walker may pass the
+// head by and take a follower's tread instead.
 struct SpawnAt {
     int x, y, z;
     double at;
@@ -290,7 +283,7 @@ class Horde {
 public:
     Horde(const SolidMap& map, const Config& cfg);
 
-    // The clock the host runs on (world_time, seconds). Moves the phases and
+    // The host clock (world_time, seconds). Moves the phases and
     // recomputes the field when it is stale.
     void tick(double now);
 
@@ -298,32 +291,34 @@ public:
     int wave() const { return wave_; }
     // Seconds until the current phase ends; -1 when it is not a countdown.
     double phase_left(double now) const;
-    // Whether the running wave has outlived its own clock (see
-    // Config::wave_safety_seconds): latched once it fires, the host
-    // reads it a tick later and clears the wave as the wave command
-    // does. The next birth loads the net again.
+    // The countdown to wave one stands still while the host holds it:
+    // the first wave leaves only once a player has taken the field.
+    void hold_prep(bool hold) { prep_hold_ = hold; }
+    // True once the running wave outlived its clock (see
+    // Config::wave_safety_seconds). Latched: the host reads it on a
+    // later tick and clears the wave. The next wave start reloads the
+    // net.
     bool safety_net_fired() const { return net_fired_; }
 
     // Zombies of this wave that are walking or waiting, as the brain counts
     // them: raised by every spawn taken, lowered by every kill the host
     // reports.
     int zombies_up() const { return up_; }
-    // Wave done when nothing waits, nothing walks, and no outsider
-    // the host counts still stands.
+    // The wave is done when no zombie is waiting or walking and the
+    // host reports no boss standing (hold_).
     bool wave_cleared() const {
         return pending_.empty() && up_ <= 0 && hold_ <= 0;
     }
-    // The ball tranche, the host's word alone: said before a wave is
-    // born, the coming wave stands that many balls and none of its own
-    // walkers - no special rides it either - and it clears only when
-    // the walkers it did stand and the balls the host still counts
-    // standing are all down. The standing count is the host's own,
-    // read every tick: whatever it says stands.
+    // Boss wave: the host sets the boss count of the next wave before
+    // it starts. That wave then spawns no walkers and no special of
+    // its own; the host spawns the bosses itself. The wave clears when
+    // its walkers are down AND the standing-boss count the host
+    // reports (balls_standing, every tick) is 0.
     void ball_wave_next(int balls) { ball_next_ = balls; }
     void balls_standing(int standing) { hold_ = standing; }
-    // The cell a front's leader births on, the anchor the scout holds:
-    // the host's outsiders - the balls - stand there too, so a tranche
-    // of balls comes from the same doors the wave itself would.
+    // The anchor cell of a front's leader, held by scout(). The host
+    // spawns the bosses there too: a boss wave enters from the same
+    // fronts as a walker wave.
     void front_anchor(int rank, int& x, int& y) const {
         const int corner = ranked_corner(rank);
         x = anchor_x_[corner];
@@ -374,20 +369,20 @@ public:
     // store, so both the maximum and the current health rise together,
     // and a full-health core gains the whole amount.
     void add_core_max_hp(int amount);
-    // A wave wiped by the host's own hand: nothing owed, nothing walking,
-    // the core mended whole - and a Defeat called off with it, the
-    // waiting back, so the next wave comes when the clock has it.
-    // Victory is held: the rounds the settings name are the rounds kept.
+    // Clear the wave, as the /clearwave command does: nothing pending,
+    // no zombies up, the core mended fully. A defeat is called off:
+    // the game returns to intermission and the next wave follows on
+    // the clock. A victory is kept.
     void clear_wave(double now);
     // Everything from the beginning: Prep again, the field as it stands.
     void restart(double now);
 
     // Whether a block at (x, y, z) may be built: false only when it would
     // seal every route from a spawn corner to the core. One flood answers
-    // the one column; the field itself is the debounce's to refresh, not
-    // the veto's - a veto that ran its own floods would ask three floods
-    // a brick, and a server that stalls over one such read reads to the
-    // client as one gone for good.
+    // the one column; the field itself is refreshed by the debounce, not
+    // by the veto - a veto that ran its own floods would ask three floods
+    // per brick, and a server that stalls on one such read reads to the
+    // client as gone for good.
     bool can_build(int x, int y, int z);
     // The same question for a whole line of blocks at once, its columns
     // given as (x, y) pairs: one flood holds them all out together, where
@@ -399,9 +394,9 @@ public:
     // The map changed (built or destroyed): the field follows, debounced.
     void on_map_edited();
     // The core moved to a cell already standing there (its column built
-    // and aired by its own word): top_z is the layer of its new top
-    // block, and the field walks to the new place at its own next
-    // recompute, the same debounce an edit has.
+    // and aired on request): top_z is the layer of its new top block, and
+    // the field walks to the new place at its next recompute, the same
+    // debounce an edit has.
     void move_core(int x, int y, int top_z);
 
     // Where a zombie at cell (x, y) should step: the neighbour of the lowest
@@ -415,16 +410,16 @@ public:
     // which can be a tunnel's floor the legs can never reach from where
     // they are, and a walker sent chasing it paces between the cell it
     // holds and the cell it is told to want, forever. Every neighbour's
-    // candidate floor is measured against that footing, so the step
-    // handed back is one the legs can make without letting go of the
-    // ground. False on the same terms as the two-argument read; the host
-    // falls back to that one when the feet are in the air or on a floor
-    // the walk has no opinion about. The surface the crossing runs onto
-    // is handed back in tz as well: the floor the advice is priced
-    // against. A tread two above the feet prices as a climb with its own
-    // vault, not a standstill at a wall face; the straight line the broken
-    // field walks and the core cell both keep tz at what the caller
-    // reached in with: no word of the walk, no price.
+    // candidate floor is measured against that footing, so the step handed
+    // back is one the legs can make without letting go of the ground.
+    // False on the same terms as the two-argument read; the host falls
+    // back to that one when the feet are in the air or on a floor the walk
+    // has no data about. The surface the crossing runs onto is handed back
+    // in tz as well: the floor the advice is priced against. A tread two
+    // above the feet prices as a climb with its own vault, not a
+    // standstill at a wall face; the straight line the broken field walks
+    // and the core cell both keep tz at what the caller reached in with:
+    // no route data, no price.
     bool next_step(int x, int y, int z, int& tx, int& ty, int& tz);
     // The dig advice: the same downhill read taken on the dig field, the
     // one that crosses what the legs refuse - a fall may be taken and a
@@ -452,15 +447,15 @@ public:
     // not a standstill. False when no person is hunted, or nothing
     // helps.
     bool hunt_step(int x, int y, int& tx, int& ty);
-    // The person the hunt walks to, told every tick by the host: the
-    // field follows at its own cadence, one flood while the person
-    // keeps their cell, a flood the moment they take another. An
-    // invalid person stands the field down entirely.
+    // The player the hunt field leads to, told every tick by the host: the
+    // field follows at its own cadence, one flood while the player keeps
+    // their cell, a flood the moment they take another. An invalid player
+    // stands the field down entirely.
     void hunt_follow(int px, int py, double now);
-    // The probe readout for the host: the distance the hunt field
-    // holds for the column a hunter stands in, kUnreachable when
-    // the walk has no word about it - the number the map debug
-    // asks of a lost chase.
+    // The probe readout for the host: the distance the hunt field holds
+    // for the column a hunter stands in, kUnreachable when the walk has
+    // no data about it - the number the map debug asks of a lost
+    // chase.
     int hunt_reach(int x, int y) const;
 
     // The anchor the last wave walked in from at `corner`: on a map that
@@ -475,7 +470,7 @@ public:
     // The anchors of the corners and the ranking of their ways in: the
     // reading the waves place themselves by, and the one the host paints
     // the way in from while the world waits or walks. place_wave asks it
-    // before the wave stands up; tick keeps it fresh through the waiting
+    // before the wave starts; tick keeps it fresh through the waiting
     // phases, wherever the field under it was recomputed. Asked in the
     // open, for the tests read the anchors outright.
     void scout();
@@ -486,12 +481,12 @@ public:
     // False when the cell is not on the walk at all.
     bool trace_route(int x, int y, std::vector<RouteCell>& out);
     // The ground a carried pack may stand on: the floor of the cell the
-    // legs themselves count, opened under the clearing a wave is born
-    // in - five square, four open high. The last resort the host keeps
-    // for a pack the terrain pins rides the road to this ground only
-    // (see teleport_pinned on the host side): it lands on honest
-    // legs-ground, never over a gate. -1 when the cell holds no floor
-    // a zombie can stand on.
+    // legs themselves count, opened under the clearing a wave spawns in -
+    // five square, four open high. The last resort the host keeps for a
+    // pack the terrain pins rides the road to this ground only (see
+    // teleport_pinned on the host side): it lands on honest legs-ground,
+    // never over a gate. -1 when the cell holds no floor a zombie can
+    // stand on.
     int stand_floor(int x, int y) const;
     // The same read off the dig field: the crossing downhill may be a
     // wall's top or a drop, for the dig field takes them - the route
@@ -521,7 +516,7 @@ private:
     // this is not stood on today.
     static constexpr int kSurfMax = 4;
 
-    // The clearing a wave is born in: this many cells each way around the
+    // The clearing a wave spawns in: this many cells each way around the
     // site (so five by five), four voxels high.
     static constexpr int kRoomHalf = 2;
 
@@ -548,14 +543,14 @@ private:
     // asking height. Ties keep the cheaper floor.
     int near_state(int x, int y, int z) const;
     // A body's standing room at the given floor: the walk demands three
-    // open voxels - zombies stand three tall - and a birth asks four,
-    // one voxel of margin. A birthplace asks it of its own column and of
-    // every side, so no wave member rises inside a wall.
+    // open voxels - zombies stand three tall - and a spawn asks four, one
+    // voxel of margin. A spawn place asks it of its own column and of
+    // every side, so no wave member spawns inside a wall.
     bool clear_of(int x, int y, int z) const;
-    // The clearing a wave is born in: five cells square, four voxels
-    // high, every column of the square open above the floor at z. The
-    // road names its site; the square gives the wave its room - the map
-    // has no voxels past its edges, so a border cell's missing side is sky.
+    // The clearing a wave spawns in: five cells square, four voxels high,
+    // every column of the square open above the floor at z. The road
+    // names its site; the square gives the wave its room - the map has no
+    // voxels past its edges, so a border cell's missing side is sky.
     bool box_clear(int x, int y, int z) const;
     bool reach_spawn(const std::vector<int32_t>& dist) const;
     void flood(std::vector<int32_t>& dist, int block_x, int block_y, bool dig,
@@ -563,15 +558,14 @@ private:
                // further columns held out of the walk together, as
                // sorted cell indices: the line veto's one ask
                const std::vector<int32_t>* held = nullptr);
-    // The asked-for centres, dealt at the horde's birth and again the
-    // moment each wave falls when roam_spawns is on: the corners'
-    // quarters shuffle round the compass and each centre is drawn
-    // inside its own quarter's ring band around the town, so the
-    // wave's fronts spread round it wherever the terrain then lets
-    // their ways run - and the intermission that follows a fall
-    // already paints the trail of the round the next wave stands in.
-    // Informs the scout's reading and the veto's (both read
-    // roam_x_/roam_y_).
+    // The asked-for centres, dealt at the horde's start and again the
+    // moment each wave falls when roam_spawns is on: the corners' quarters
+    // shuffle round the compass and each centre is drawn inside its own
+    // quarter's ring band around the town, so the wave's fronts spread
+    // round it wherever the terrain then lets their routes run - and the
+    // intermission that follows a fall already paints the trail of the
+    // round the next wave stands in. Informs the scout's reading and the
+    // veto's (both read roam_x_/roam_y_).
     void roam();
     // The fronts of the wave the reading prepares, drawn from the named
     // pool by lot when the wave opens fewer of them than the pool holds
@@ -587,6 +581,8 @@ private:
     int up_ = 0;
     int core_hp_;
     double phase_until_ = 0.0;
+    // The Prep countdown holds while the host says nobody has spawned.
+    bool prep_hold_ = false;
     std::vector<SpawnAt> pending_;
     // The field: a distance per standing surface (kSurfMax of them a cell),
     // and the z of every surface the columns carry, scanned once a recompute
@@ -613,9 +609,10 @@ private:
     // was last recomputed: false once the field moved, scouted again by
     // the next tick's waiting phase or the next wave's placing.
     bool scouted_ = false;
-    // The safety net clock: the moment the running wave outlives,
-    // -1 while none runs and while the net is off. net_fired_ latches
-    // the take - one clear of a stalled wave, reloaded at the next birth.
+    // Safety net deadline: the running wave outlives it at
+    // wave_deadline_at_. -1 when no wave runs, when the net is off,
+    // or on a boss wave. net_fired_ latches the firing; the next wave
+    // start reloads the net.
     double wave_deadline_at_ = -1.0;
     bool net_fired_ = false;
     // Where the wave last walked in from, one anchor a spawn point (-1
@@ -624,18 +621,18 @@ private:
     int anchor_y_[Config::kSpawnSites] = {0};
     // The layer the anchor itself stands on, the scout's own read of its
     // cell: on a map that named its sites, the ground the name asked for,
-    // whatever floor the walk likes better there - the wave rises on it,
+    // whatever floor the walk likes better there - the wave spawns on it,
     // not on the roof the legs reach first. -1 for none.
     int anchor_z_[Config::kSpawnSites] = {-1, -1, -1, -1, -1,
                                         -1, -1, -1, -1, -1};
     // The spawn points in the order the last wave walked them (rank 0
-    // first), and how many zombies that wave truly stood up.
+    // first), and how many zombies that wave truly spawned.
     int rank_corner_[Config::kSpawnSites] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
     int placed_ = 0;
-    int ball_next_ = 0;  // the balls the unborn wave stands, set by the host
-    int ball_now_ = 0;   // the balls the running wave stands
-    int hold_ = 0;       // the outsiders still standing: the wave waits
-                         // them out, and does not clear before
+    int ball_next_ = 0;  // boss count of the next wave, set by the host
+    int ball_now_ = 0;   // boss count of the running wave
+    int hold_ = 0;       // bosses the host reports standing; the wave does
+                         // not clear while it is above 0
     // The asked-for centres the scout sweeps round and the veto reads:
     // the settings' own until the horde roams them (see roam()). The
     // deterministic tests get the settings' quarters; the game deals

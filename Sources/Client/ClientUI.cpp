@@ -33,6 +33,7 @@
 #include <Gui/UI/InGame/ChatWindow.h>
 #include <Gui/UI/InGame/VRControlsWindow.h>
 #include <Gui/UI/InGame/StoreWindow.h>
+#include <Gui/UI/InGame/ModeIntroWindow.h>
 #include <Gui/UI/InGame/VRBindingsWindow.h>
 #include <Gui/UI/InGame/ClientMenu.h>
 
@@ -70,6 +71,19 @@ namespace spades {
 		void ClientUI::SendChat(const std::string& msg, bool isGlobal) {
 			if (!client)
 				return;
+			// /tips raises the mode presentation; it never reaches the wire
+			// (spaces typed around it are forgiven)
+			std::string command = msg;
+			while (!command.empty() &&
+			       (command.back() == ' ' || command.back() == '\t'))
+				command.pop_back();
+			const size_t start = command.find_first_not_of(" \t");
+			if (start != std::string::npos)
+				command.erase(0, start);
+			if (command == "/tips") {
+				OpenModeIntro();
+				return;
+			}
 			client->activeNet->SendChat(msg, isGlobal);
 		}
 
@@ -124,6 +138,16 @@ namespace spades {
 			SPADES_MARK_FUNCTION();
 			if (time < 0.0F)
 				time = 0.0F;
+
+			// The mode presentation asked for since the last frame: the
+			// chat composer that may have asked is closed by now, so the
+			// window stands once raised.
+			if (modeIntroWanted) {
+				modeIntroWanted = false;
+				auto window = Handle<ModeIntroWindow>::New(
+					activeUI.GetPointerOrNull(), this);
+				window->Run();
+			}
 
 			manager->RunFrame(dt);
 			if (activeUI) {
@@ -203,6 +227,20 @@ namespace spades {
 			auto window =
 				Handle<StoreWindow>::New(activeUI.GetPointerOrNull(), this);
 			window->Run();
+		}
+
+		void ClientUI::OpenModeIntro() {
+			// The mode presentation: raised once a match by the team
+			// selection screen once the store is heard, and by the
+			// chat command /tips. A pak without Store/intro.txt
+			// raises nothing.
+			if (ModeIntroWindow::ReadText().empty())
+				return;
+			// Asked for, not raised at once: /tips comes through the chat
+			// composer, and its own closing resets the active UI after
+			// the send, dropping a window raised in the middle of it.
+			// RunFrame raises this the frame after.
+			modeIntroWanted = true;
 		}
 
 		void ClientUI::EnterGlobalChatWindow() {

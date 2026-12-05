@@ -68,6 +68,7 @@ namespace spades {
 			/** What the running server was started with. */
 			const Launch& GetLaunch() const { return launch; }
 			bool IsAim() { return IsActive() && launch.mode == training::Mode::Aim; }
+			bool IsTowerDefense() { return IsActive() && launch.mode == training::Mode::TowerDefense; }
 
 			/** The aim run as the server has it now. */
 			training::AimStatus GetAimStatus();
@@ -93,8 +94,9 @@ namespace spades {
 			std::string GetJoinCode();
 
 			/** True while the course is up: the client then plays it (joins at
-			 * once, shows the station tips) and sends its position as often as
-			 * a local server can use it. */
+			 * once outside the tower defense, which waits on the team
+			 * selection screen, shows the station tips) and sends its
+			 * position as often as a local server can use it. */
 			bool IsActive();
 
 			~TrainingHost();
