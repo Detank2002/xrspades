@@ -168,8 +168,9 @@ namespace spades {
 			// grows the same set
 			Handle<IModel> tentacleModel;
 
-			// the two seeker tentacles' growth: 0 = retracted, 1 = fully
-			// out, moved by Update from the player's distance
+			// the seeker tentacles' envelope: 1 while the player stands
+			// within the trigger range, easing to 0 once they leave
+			// it; the pulse inside it is clocked by age
 			float seekGrowth = 0.0F;
 
 			bool dead = false;  // the wire took it down: swept by Update
@@ -193,6 +194,11 @@ namespace spades {
 			// extension in about 0.6 s, twice the seeded tentacles'
 			// own (their extension runs about 1.2 s)
 			static constexpr float kSeekGrowRate = 1.7F;
+
+			// the seekers' pulse period: one quick extension and one
+			// quick retraction a cycle, at twice the seeded tentacles'
+			// pace
+			static constexpr float kSeekPulse = 1.2F;
 
 			public:
 			BossEntity(Client &client, std::uint8_t wireId);
@@ -241,10 +247,11 @@ namespace spades {
 			 * reads or writes the wire.
 			 *
 			 * Two more tentacles aim at the local player while they
-			 * stand within cg_bossSeekRange blocks of the boss: half
-			 * the length of the rest, twice their pace, each offset to
-			 * its own side of the aim so the two never cover each
-			 * other. */
+			 * stand within cg_bossSeekRange blocks of the boss: five
+			 * eighths of the length of the rest, pulsing in and out
+			 * at twice their pace, each offset to its own side of
+			 * the aim and curling at its free end, the curl redrawn
+			 * every pulse. */
 			void RenderTentacles();
 			/** One drop of the trail: blood out of the ball's centre,
 			 * a jittered dark red sprite flung a random way, the
