@@ -139,6 +139,16 @@ namespace spades {
 			if (time < 0.0F)
 				time = 0.0F;
 
+			// The mode presentation asked for since the last frame: the
+			// chat composer that may have asked is closed by now, so the
+			// window stands once raised.
+			if (modeIntroWanted) {
+				modeIntroWanted = false;
+				auto window = Handle<ModeIntroWindow>::New(
+					activeUI.GetPointerOrNull(), this);
+				window->Run();
+			}
+
 			manager->RunFrame(dt);
 			if (activeUI) {
 				if (peeking) {
@@ -226,9 +236,11 @@ namespace spades {
 			// raises nothing.
 			if (ModeIntroWindow::ReadText().empty())
 				return;
-			auto window = Handle<ModeIntroWindow>::New(
-				activeUI.GetPointerOrNull(), this);
-			window->Run();
+			// Asked for, not raised at once: /tips comes through the chat
+			// composer, and its own closing resets the active UI after
+			// the send, dropping a window raised in the middle of it.
+			// RunFrame raises this the frame after.
+			modeIntroWanted = true;
 		}
 
 		void ClientUI::EnterGlobalChatWindow() {
