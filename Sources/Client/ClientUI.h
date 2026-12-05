@@ -80,6 +80,11 @@ namespace spades {
 			bool shouldExit = false;
 			float time = -1.0F;
 
+			// The mode presentation: asked for by the limbo trigger or by
+			// /tips, and raised by RunFrame the frame after, so the chat
+			// composer that asked has closed first.
+			bool modeIntroWanted = false;
+
 			// weak reference
 			Client* client;
 			std::string ignoreInput;
