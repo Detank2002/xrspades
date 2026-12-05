@@ -57,6 +57,8 @@ DEFINE_SPADES_SETTING(cg_bossRagAmp, "0.55"); // the wobble's swing, radians
 DEFINE_SPADES_SETTING(cg_bossRagFreq, "2.6"); // the wobble's pace, rad/s
 DEFINE_SPADES_SETTING(cg_bossBlood, "1"); // 1 = blood pours out as it rolls
 DEFINE_SPADES_SETTING(cg_bossTentacles, "1"); // 1 = the boss grows its tentacles
+DEFINE_SPADES_SETTING(cg_bossSeekers, "1"); // 1 = the seeker tentacles aim at the near player
+DEFINE_SPADES_SETTING(cg_bossSeekRange, "15"); // blocks from the player that arms the seekers
 DEFINE_SPADES_SETTING(cg_bossBloodRate, "80"); // drops per second it rolls
 DEFINE_SPADES_SETTING(cg_bossHurtBlood, "1"); // 1 = the hits gush at the boss
 DEFINE_SPADES_SETTING(cg_bossHurtBloodPerHp, "0.25"); // drops per damage point
@@ -563,6 +565,29 @@ namespace spades {
 				const float k = std::min(1.0F, dt * kFollow);
 				position += (target - position) * k;
 			}
+		
+		// the two seeker tentacles' growth: out while the player
+		// stands within the trigger range, back once they leave
+		// it, both at the seekers' own pace
+		{
+			World *world = client.GetWorld();
+			bool playerNear = false;
+			if (world) {
+				auto maybeLocal = world->GetLocalPlayer();
+				if (maybeLocal && maybeLocal->IsAlive() && positioned) {
+					const float range = (float)cg_bossSeekRange;
+					playerNear =
+					  (maybeLocal->GetEye() - position)
+					    .GetSquaredLength() <= range * range;
+				}
+			}
+			if (playerNear)
+				seekGrowth = std::min(1.0F,
+				                      seekGrowth + kSeekGrowRate * dt);
+			else
+				seekGrowth = std::max(0.0F,
+				                      seekGrowth - kSeekGrowRate * dt);
+		}
 
 			// the roll: turn the whole frame about the axis the bearing
 			// names, the horizontal perpendicular to the right of the
@@ -1108,6 +1133,48 @@ namespace spades {
 						MakeVector3(w1.x - w0.x, w1.y - w0.y,
 						           w1.z - w0.z),
 						1.0F - 0.45F * (s0 + s1) * 0.5F);
+				}
+			}
+			// the two seeker tentacles: aimed at the local player while
+			// they stand within the trigger range - half the length of
+			// the rest, twice the pace, each offset to its own side of
+			// the aim so the two never cover each other
+			if (!(float)cg_bossSeekers || seekGrowth < 0.02F)
+				return;
+			World *world = client.GetWorld();
+			if (!world)
+				return;
+			auto maybeLocal = world->GetLocalPlayer();
+			if (!maybeLocal || !maybeLocal->IsAlive())
+				return;
+			Vector3 aim = maybeLocal->GetEye() - base;
+			if (aim.GetSquaredLength() < 0.001F)
+				return;
+			aim = aim.Normalize();
+			const float seekLen = (kBossRadius + limbLen) * 0.5F;
+			const int seekN = std::max(4, std::min(12,
+			    (int)(seekLen / spacing + 0.5F)));
+			for (int k = 0; k < 2; ++k) {
+				// one each side of the aim: a yaw offset and a small
+				// pitch offset of opposite signs, so the two never
+				// cover each other
+				const float side = k == 0 ? 1.0F : -1.0F;
+				const float ca = std::cos(0.12F * side);
+				const float sa = std::sin(0.12F * side);
+				Vector3 dir(aim.x * ca + aim.y * sa,
+				              aim.y * ca - aim.x * sa,
+				              aim.z + 0.06F * side);
+				dir = dir.Normalize();
+				tentColor = TentColor(k == 0 ? 0.25F : 0.75F);
+				for (int j = 0; j < seekN; ++j) {
+					const float s0 = (float)j / seekN;
+					const float s1 = (float)(j + 1) / seekN;
+					if ((s0 + s1) * 0.5F > seekGrowth)
+						break; // past the grown share
+					const Vector3 p0 = base + dir * (seekLen * s0);
+					const Vector3 p1 = base + dir * (seekLen * s1);
+					DrawSegment((p0 + p1) * 0.5F, p1 - p0,
+					              1.0F - 0.45F * (s0 + s1) * 0.5F);
 				}
 			}
 		}
