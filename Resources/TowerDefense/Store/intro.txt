@@ -35,13 +35,16 @@ Boomer (orange) - This one will follow the horde path unless a player is at clos
 HELP
 
 List of commands:
-/help:
-/turret1-3:
-/core:
-/va:
-/buy:
-/difficulty:
-/boss (debug):
-/dosh ### (prevents score logging):
-/clearwave (prevents score logging):
-Feedback is welcome!
+
+/help: displays the list of available commands
+/va: map advance
+/money: displays the current Zedcred count
+/turret1-3: place down or upgrade a turret on the block in range
+/difficulty: 3 settings: easy, normal, hard
+/boss: spawns a boss (debug)
+/dosh ###: gives ### Zedcreds. Prevents tracking of the score for this run.
+/clearwave (prevents score logging): Clears the remaining zombies, cancels defeat and starts the next wave. Prevents tracking of the score for this run.
+/core x,y: Repositions the core (debug).
+/buy: displays the store content (debug).
+
+Have fun, feedback is welcome!
