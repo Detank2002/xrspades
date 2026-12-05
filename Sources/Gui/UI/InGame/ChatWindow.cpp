@@ -100,6 +100,11 @@ namespace spades {
 					{"votekick", _Tr("Client", "Start votekick against a player")},
 					{"cancel", _Tr("Client", "Cancels a votekick")},
 
+					// the one client-side command of the list: the client
+					// opens the mode presentation itself, it never goes
+					// to the wire
+					{"tips", _Tr("Client", "Show the Tower Defense presentation again")},
+
 					// may require staff perms
 					{"heal", _Tr("Client", "Heal and refill yourself or a given player")},
 					{"god", _Tr("Client", "Go into god mode")},
