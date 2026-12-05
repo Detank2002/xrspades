@@ -893,12 +893,20 @@ namespace spades {
 				return;
 
 			// A blank slice cannot be chosen; anything else is a chat line, an empty
-			// one included. The client reads none of it: servers find a command by
-			// its leading /, on either channel.
+			// one included. The client reads none of it but /tips: that one
+			// raises the mode's own page without reaching the wire, the same
+			// as typing it. Servers find a command by its leading /, on
+			// either channel.
 			if (slice.IsBlank())
 				return;
-			net->SendChatUTF8(ExpandPieText(slice.text, targetPlayerId, pieMenuAim),
-							  slice.global);
+			const std::string text =
+				  ExpandPieText(slice.text, targetPlayerId, pieMenuAim);
+			if (text == "/tips") {
+				if (scriptedUI)
+					scriptedUI->OpenModeIntro();
+				return;
+			}
+			net->SendChatUTF8(text, slice.global);
 		}
 
 		void Client::RunFrame(float dt) {
