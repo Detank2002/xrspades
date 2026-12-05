@@ -2668,10 +2668,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         foul_score();
     }
 
-    // The fight's own stand: /difficulty easy|normal|hard, the word
-    // said to the whole world. Normal is the tuning as written; the
-    // other two wear it by the multipliers above. A cheat word all
-    // the same: the run's score stands down for it.
+    // /difficulty easy|normal|hard, announced to the whole server.
+    // Normal is the tuning as written; the other two scale it by the
+    // multipliers above. A cheat word all the same: the run's score is
+    // disabled while a difficulty is set.
     void difficulty_command(Player& p, const std::string& text) {
         std::string word = text.substr(11);
         for (char& ch : word)
@@ -3450,12 +3450,12 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         }
     }
 
-    // The crush of the melee reach: every living person within the
-    // radius pays the bite's own hurt, no one's hand on the ledger -
-    // a body the ball takes leaves only the ragdoll's own fall. A
-    // gun standing in the skin pays it in its own blocks. The
-    // word comes back true when a body paid, that the fury may know
-    // its own bite landed.
+    // The crush of the melee reach: every living player within the
+    // radius takes the bite's damage, with no attacker credited -
+    // a body the boss takes leaves only the ragdoll's own fall. A
+    // turret standing in the radius pays it in its own blocks. The
+    // call returns true when a body paid, so the fury knows its
+    // bite landed.
     bool boss_crush(const Vec3& at, float radius) override {
         const float r2 = radius * radius;
         bool took = false;
@@ -3468,9 +3468,9 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             const float dz = pp->body.pos.z + 2.25f - at.z;
             if (dx * dx + dy * dy + dz * dz > r2) continue;
             // the bite scales gentler than the spade it once quoted:
-            // a body the ball stands over pays for the beat it stands
+            // a body the boss stands over pays for each beat it stays
             // there, and the beat must leave it the stride to slip
-            // the skin again
+            // out from under it again
             hit(*pp, 24, nullptr, kMeleeKill);
             // the bite's own word to the body: a jump's lift and a
             // stride's shove out of the skin. The body's place is the
@@ -3492,8 +3492,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             }
             took = true;
         }
-        // the contact of the ball itself: a gun under the skin pays
-        // the bite in the blocks it stands on
+        // the contact of the boss itself: a turret under the skin
+        // pays the bite in the blocks it stands on
         turret_bite(at, radius);
         return took;
     }
@@ -7080,8 +7080,8 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 ++down;
             }
         horde->clear_wave(world_time);
-        // The balls sweep out with the wave: the boss's own beat sends
-        // the wire its empty word the moment after.
+        // The bosses are removed with the wave; boss_tick sends the
+        // empty full packet right after.
         const int balls_down = static_cast<int>(bosses.bosses.size());
         bosses.clear();
         if (tower_defense_mode() && !cfg.map_file.empty()) build_core_column();
@@ -7165,10 +7165,10 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                (wave - boomer_wave_first) % boomer_wave_every == 0;
     }
 
-    // The ball's own tranches: from the twentieth wave, each tranche of
-    // ten stands the balls in place of every walker and special the
-    // wave would else have raised - one at 20, two at 30, three at 40,
-    // one more a tranche for as long as the clock keeps count.
+    // Boss waves: from the twentieth wave, each further wave of ten
+    // stands bosses in place of every walker and special the wave
+    // would otherwise have raised - one at 20, two at 30, three at
+    // 40, one more per ten waves after that.
     static int ball_wave_count(int wave) {
         if (wave < 20 || wave % 10 != 0) return 0;
         return wave / 10 - 1;
@@ -7181,18 +7181,19 @@ struct Server::Impl : public boss::Host, public boss::Nav {
             horde->set_wave_scale(boomer_wave(horde->wave() + 1)
                                       ? boomer_wave_scale
                                       : 100);
-            // The next wave's own word, sent before it spawns, for
-            // the spawning itself keeps it: a tranche of ten from the
-            // twentieth stands the balls alone - no walker, no
-            // special - and the wave is told so while it waits.
+            // The boss count of the next wave, set before the wave
+            // spawns, for the spawning itself consumes it: a boss
+            // wave of ten from the twentieth stands bosses alone -
+            // no walker, no special - and the wave is told so while
+            // it waits.
             horde->ball_wave_next(
                 ball_wave_count(horde->wave() + 1));
         }
-        // The balls the field still stands, said BEFORE the field reads
-        // them: a tranche clears the tick the last ball falls, and a
-        // tranche just born keeps its hold - the count said after the
-        // tick read the balls not yet risen as none, and the wave
-        // cleared under them.
+        // The standing-boss count, published BEFORE the horde reads
+        // it in its tick: a boss wave clears the tick its last boss
+        // dies, and a boss wave just born keeps its hold. A count
+        // published after the tick read the not-yet-spawned bosses
+        // as zero, and the wave cleared under them.
         if (tower_defense_mode())
             horde->balls_standing(
                 static_cast<int>(bosses.bosses.size()));
@@ -7242,12 +7243,12 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                 world_time);
         else
             horde->hunt_follow(-1, -1, world_time);
-        // The safety net: the rare wave that neither falls nor wins
-        // would hold the game hostage - once the clock the wave was
-        // spawned holding runs out, the net takes it here, and the clear
-        // answers for the rest. A standing ball holds the net: the
-        // fight it stands is long by design, and the wave it holds
-        // clears by the ball's own fall alone - or by the clear word.
+        // The safety net: a stalled wave would hold the game forever
+        // - when the clock the wave was spawned with runs out, the
+        // net takes it here, and clear_wave() answers for the rest.
+        // A standing boss holds the net: a boss fight is long by
+        // design, and its wave ends when the last boss dies, or on
+        // /clearwave, never here.
         if (horde->safety_net_fired() && bosses.empty()) {
             system_chat("The safety net takes the wave: it stood too long.");
             clear_wave();
@@ -7266,14 +7267,14 @@ struct Server::Impl : public boss::Host, public boss::Nav {
                             corner_ping_next[k] = 0.0;
                         }
                         route_smoke_next = 0.0;
-                        // The tranche's own spawning: the balls stand in the
-                        // fronts' own doors, one a front, and no walker and
-                        // no special walks the wave - the tranche is the
-                        // balls' alone.
+                        // Boss wave spawning: the bosses stand at the
+                        // fronts' anchors, one per front, and no walker
+                        // and no special walks the wave - the wave is
+                        // the bosses' alone.
                         const int balls = ball_wave_count(horde->wave());
                         if (balls > 0) {
-                            // no special the last wave still owed walks
-                            // the tranche: the balls stand alone
+                            // no special owed from the last wave walks
+                            // a boss wave: the bosses stand alone
                             special_due.clear();
                             const int pool = horde->spawn_pool();
                             for (int k = 0; k < balls; ++k) {
@@ -7706,12 +7707,11 @@ struct Server::Impl : public boss::Host, public boss::Nav {
         } else {
             tutorial_tick();
         }
-        // The ball's own beat, in whatever mode the world stands in:
-        // the boss owes the tower defense nothing - it rolls
-        // wherever a /boss stood it up, and bows out on an empty
-        // world of its own accord. In the tower defense it still
-        // follows after the horde's step, the way it asks for being
-        // the way the wave just walked off.
+        // The boss tick, in whatever mode the world runs in: the boss
+        // does not depend on the tower defense - it rolls wherever a
+        // /boss spawned it, and stops on its own when no boss stands.
+        // In tower defense it is ticked after the horde, whose nav
+        // field it asks its route from.
         boss_tick();
         for (size_t i = 0; i < grenades.size();) {
             if (world_time >= grenades[i].explode_at) {
