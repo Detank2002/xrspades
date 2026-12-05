@@ -1412,21 +1412,10 @@ namespace spades {
 
 			/** The Tower Defense store's standing applied whole: the purse, the
 			 * wave and core, and every upgrade this player owns. The store UI
-			 * reads it; the server is the only writer. Defined in Smoke.cpp,
-			 * beside the turret apply it follows. The local player's guns and
-			 * spade take their ladder rungs from it. */
-			void ApplyStoreState(const StoreState& state) {
-				storeState = state;
-				ApplyWeaponTiers();
-				// the mode presentation, once a match: the first word
-				// of the store raises the intro page; /tips raises it
-				// again
-				if (state.received && !modeIntroShown) {
-					modeIntroShown = true;
-					if (scriptedUI)
-						scriptedUI->OpenModeIntro();
-				}
-			}
+			 * reads it; the server is the only writer. The local player's
+			 * guns and spade take their ladder rungs from it. Defined in
+			 * Client.cpp, where the mode presentation is raised. */
+			void ApplyStoreState(const StoreState& state);
 			const StoreState& GetStoreState() const { return storeState; }
 
 			/** The dress a gun of this player wears: the best upgrade
