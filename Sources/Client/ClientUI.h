@@ -40,6 +40,7 @@ namespace spades {
 		class ChatLogWindow;
 		class ClientChatWindow;
 		class StoreWindow;
+		class ModeIntroWindow;
 		class VRControlsWindow;
 		class VRBindingsWindow;
 
@@ -49,6 +50,7 @@ namespace spades {
 			friend class ChatLogWindow;
 			friend class ClientChatWindow;
 			friend class StoreWindow;
+			friend class ModeIntroWindow;
 
 			Handle<IRenderer> renderer;
 			Handle<IAudioDevice> audioDevice;
@@ -138,6 +140,7 @@ namespace spades {
 			void EnterClientMenu();
 			/** Raises the store page over whatever stands under it. */
 			void OpenStoreWindow();
+			void OpenModeIntro();
 			/** The menu's Setup screen, opened as if chosen (for tests:
 			 * cg_debugOpenSetup) */
 			void EnterSetup();
