@@ -33,6 +33,7 @@
 #include <Gui/UI/InGame/ChatWindow.h>
 #include <Gui/UI/InGame/VRControlsWindow.h>
 #include <Gui/UI/InGame/StoreWindow.h>
+#include <Gui/UI/InGame/ModeIntroWindow.h>
 #include <Gui/UI/InGame/VRBindingsWindow.h>
 #include <Gui/UI/InGame/ClientMenu.h>
 
@@ -70,6 +71,11 @@ namespace spades {
 		void ClientUI::SendChat(const std::string& msg, bool isGlobal) {
 			if (!client)
 				return;
+			// /tips raises the mode presentation; it never reaches the wire
+			if (msg == "/tips") {
+				OpenModeIntro();
+				return;
+			}
 			client->activeNet->SendChat(msg, isGlobal);
 		}
 
@@ -202,6 +208,17 @@ namespace spades {
 			// stood under it when it closes.
 			auto window =
 				Handle<StoreWindow>::New(activeUI.GetPointerOrNull(), this);
+			window->Run();
+		}
+
+		void ClientUI::OpenModeIntro() {
+			// The mode presentation: raised once a match by the first
+			// store packet, and by the chat command /tips. A pak
+			// without Store/intro.txt raises nothing.
+			if (ModeIntroWindow::ReadText().empty())
+				return;
+			auto window = Handle<ModeIntroWindow>::New(
+				activeUI.GetPointerOrNull(), this);
 			window->Run();
 		}
 
