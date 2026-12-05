@@ -267,6 +267,11 @@ target_link_libraries(ZeroSpades training_server)
 # Client side of ngnet only: no master, no HTTP, no ENet shim (ENet stays the game's own).
 # Off by default until it has been tested on Windows and Linux between two networks.
 option(ZS_ATYHA "Join rooms by code (ngnet + Atyha, libdatachannel)" OFF)
+# ngnet is POSIX only (pthread, poll, unistd): no Windows build yet.
+if(ZS_ATYHA AND WIN32)
+	message(WARNING "ZS_ATYHA: ngnet does not build on Windows yet, so rooms by code are off.")
+	set(ZS_ATYHA OFF)
+endif()
 if(ZS_ATYHA AND NOT EXISTS ${CMAKE_SOURCE_DIR}/ThirdParty/ngnet/deps/atyha/c/CMakeLists.txt)
 	message(WARNING "ZS_ATYHA: ThirdParty/ngnet (and its deps/atyha) is empty, so rooms by code are off. "
 		"Run `git submodule update --init --recursive` to turn them on.")
