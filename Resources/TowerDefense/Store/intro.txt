@@ -5,47 +5,32 @@
 
 TOWER DEFENSE
 
-The horde comes in waves. A prep phase stands before the first one:
-build while the field is fresh. A wave ends when every zombie of it is
-down, an intermission follows and the core mends a little. Clear the
-last wave to win.
+Defend the core against escalating waves of zombies.
+Preview their path, build a maze, beware of enclosing them as they will dig to progress when needed.
+20 seconds build time before each wave, make the most out of it.
 
-Guard the core. Zombies walk, climb and DIG toward it: a wall slows
-them, it never stops them. Zombies that reach the core hurt it, and
-when its health runs out the match is lost.
+Blocks and ammo are unlimited. Visit the core for a health and grenade refill.
+Earn Zedcreds by defeating zombies, and spend them in the store: press middle-mouse button when looking at it (short range).
+Place down turrets and upgrade them by aiming at a block and pressing middle-mouse button.
 
-Blocks are free. Dig and place as you please; the pack refills on
-its own. Zedcreds are the mode's own coin: kills and cleared waves
-pay them.
+List of commands: /help, /turret1-3, /core, /va, /buy, /difficulty, /boss (debug), /dosh ### (prevents score logging), /clearwave (prevents score logging)
+Feedback is welcome!
 
-Spend Zedcreds at the store: stand by the core and middle-click, or
-type /buy <item> in the chat. Guns, upgrades, sentry guns and core
-repairs are on the shelves. /help lists the commands, /difficulty
-sets the horde's strength.
 
-THE SPECIALS
+THE HORDE
 
-Grunt - the pack's body: walks in file toward the core and bites
-whatever player stands in the way.
+Grunt (white) - The horde's main zombies. Weak and dumb, but don't get in their path.
 
-Tank - the pack's armour: it takes the rounds that drop a grunt and
-keeps walking. Bring the heavy guns, or dig around it.
+Tank (blue) - An armored grunt that walks in front of the base grunts and shields them from damage.
 
-Spitter - holds its ground at a distance and lobs acid in a slow
-arc; a green plume warns of every breath. The pools burn players and
-melt blocks: stay out of the paint.
+Spitter (green) - Hunts the player and attacks from range using acid projectiles. These can destroy the maze walls and turrets if they land on them.
 
-Leaper - leaves the pack and hunts the living: it perches out of
-reach, then leaps. Watch the sky, not only the road.
+Leaper (red) - Hunts for the player and pounces at them. Leaps around a few times before going for the attack, so watch the rooftops and your back.
 
-Breaker - the wall-breaker: it sieges the ground around the core
-and tears through anything built there.
+Breaker (yellow) - This one will walk around the horde until it comes close to the core, at which point it will dig towards it in a straight line. Beware as the horde will also take the shortcut.
 
-Healer - follows the hurt and mends them. Kill it first, or the
-rest never stays down.
+Healer (purple) - It follows the horde from behind, and heals the most damaged zombie in range. Don't let it get close to a Tank.
 
-Boomer - walks with a burning fuse and blinks red before it bursts.
-It chases the nearest player: shoot it early, or stay well clear.
-The blast hurts players and core alike.
+Boomer (orange) - This one will follow the horde path unless a player is at close range, in which case they will hunt them. They explode after a few seconds of blinking, destroying blocks around them.
 
-[REDACTED] - [REDACTED] wave 20 [REDACTED].
+[REDACTED] - [REDACTED] by holding until wave 20 [REDACTED]. [REDACTED] powers from the horde [REDACTED] highly aggressive [REDACTED].
