@@ -81,6 +81,8 @@ SPADES_SETTING(cg_playerName);
 SPADES_SETTING(cg_centerMessageSmallFont);
 SPADES_SETTING(cg_damageIndicators);
 
+SPADES_SETTING(cg_debugTdScript);
+
 namespace spades {
 	extern std::string g_pendingServerName;
 	extern std::string g_pendingGameMode;
@@ -944,7 +946,8 @@ namespace spades {
 			// there.
 			if (!trainingJoined && world && net && !world->GetLocalPlayer() && time > 1.0F &&
 			    gui::TrainingHost::Get().IsActive() &&
-			    !gui::TrainingHost::Get().IsTowerDefense()) {
+			    (!gui::TrainingHost::Get().IsTowerDefense() ||
+			     !std::string(cg_debugTdScript).empty())) {
 				trainingJoined = true;
 				// The tutorial with a rifle; an aim scenario with the weapon it
 				// was started with.
@@ -1080,7 +1083,9 @@ namespace spades {
 			// only arrives as the player spawns. Raised here rather than
 			// from the store packet's own reading, so no UI is built
 			// while a packet is parsed. /tips raises it again.
+			// (A scripted test run joins at once and never sees it.)
 			if (!modeIntroShown && IsLimboViewActive() &&
+			    std::string(cg_debugTdScript).empty() &&
 			    (gui::TrainingHost::Get().IsTowerDefense() ||
 			     storeState.received)) {
 				SPLog("Mode intro: raised on the team selection screen");
