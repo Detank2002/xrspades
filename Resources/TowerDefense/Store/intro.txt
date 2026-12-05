@@ -10,11 +10,8 @@ Preview their path, build a maze, beware of enclosing them as they will dig to p
 20 seconds build time before each wave, make the most out of it.
 
 Blocks and ammo are unlimited. Visit the core for a health and grenade refill.
-Earn Zedcreds by defeating zombies, and spend them in the store: press middle-mouse button when looking at it (short range).
+Earn Zedcreds by defeating zombies, and spend them in the store: press middle-mouse button when looking at the core (short range).
 Place down turrets and upgrade them by aiming at a block and pressing middle-mouse button.
-
-List of commands: /help, /turret1-3, /core, /va, /buy, /difficulty, /boss (debug), /dosh ### (prevents score logging), /clearwave (prevents score logging)
-Feedback is welcome!
 
 
 THE HORDE
@@ -34,3 +31,17 @@ Healer (purple) - It follows the horde from behind, and heals the most damaged z
 Boomer (orange) - This one will follow the horde path unless a player is at close range, in which case they will hunt them. They explode after a few seconds of blinking, destroying blocks around them.
 
 [REDACTED] - [REDACTED] by holding until wave 20 [REDACTED]. [REDACTED] powers from the horde [REDACTED] highly aggressive [REDACTED].
+
+HELP
+
+List of commands:
+/help:
+/turret1-3:
+/core:
+/va:
+/buy:
+/difficulty:
+/boss (debug):
+/dosh ### (prevents score logging):
+/clearwave (prevents score logging):
+Feedback is welcome!
