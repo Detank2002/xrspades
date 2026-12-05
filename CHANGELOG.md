@@ -16,6 +16,13 @@ prompt; newer ones show them and a See all changes button for the rest.
 - New: buy and place sentry guns and turrets with your kills and wave pay
 - New: five kinds of brutes, each with its own look and way to hurt you
 - New: a boss, a rolling ball of zombie parts, on wave 20 and every tenth wave after
+- New: the boss grows tentacles, goes after whoever hurts it most, and chews up turrets
+- New: an intro page explains Tower Defense; reopen it with /tips or from the wheel
+- New: /difficulty easy, normal or hard changes turret damage and wave pay
+- New: standing at the core refills your health, grenades, blocks and ammo
+- Changed: the first wave waits until you spawn, and a boss wave ends only with the boss
+- Changed: you spawn away from the zombies, and are safe for a moment after being hit
+- Changed: the minigun is quieter
 - New: pick the map the waves play on, with a best wave kept for each map
 - New: a Gore setting turns off the headshot burst, blood and body bursts together
 - New: the wheel has a Defence page to build, aim and clear turrets and waves
