@@ -202,6 +202,7 @@ namespace spades {
 			void ReloadResources(const ResourceChanges&) override;
 
 			Handle<client::IImage> CreateImage(Bitmap&) override;
+			Handle<client::IImage> CreateImageWithoutMipmaps(Bitmap&) override;
 			Handle<client::IModel> CreateModel(VoxelModel&) override;
 
 			GLProgram* RegisterProgram(const std::string& name);

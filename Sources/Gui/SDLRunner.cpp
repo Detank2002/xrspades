@@ -47,6 +47,7 @@
 #if USE_OPENXR
 #include <VR/OpenXRSystem.h>
 #endif
+#include <Client/ScaledRenderer.h>
 #include <Core/ConcurrentDispatch.h>
 #include <Core/Debug.h>
 #include <Core/Disposable.h>
@@ -93,7 +94,8 @@ static int lastMouseX = 0, lastMouseY = 0;
 namespace spades {
 	namespace gui {
 
-		SDLRunner::SDLRunner() : m_hasSystemMenu(false) {}
+		SDLRunner::SDLRunner()
+		    : m_hasSystemMenu(false), m_uiScale(1.0F), m_scaledRenderer(nullptr) {}
 
 		SDLRunner::~SDLRunner() {}
 
@@ -245,8 +247,10 @@ namespace spades {
 						// Remember the monitor the window was dragged onto, so the next
 						// window (the game's, or the setup's on the next launch) opens there.
 						SDL_Window* window = SDL_GetWindowFromID(event.window.windowID);
-						if (window)
+						if (window) {
 							display::SetPreferredDisplay(display::GetWindowDisplay(window));
+							WindowMoved(window);
+						}
 					}
 					break;
 				default: break;
@@ -277,6 +281,11 @@ namespace spades {
 				VRMenuPointer vrPointer;
 				vrPointer.SetAudio(audio);
 				Handle<client::FontManager> vrFonts; // the keyboard's labels
+
+				// Window units to the UI's: the UI scale, or with a headset the VR
+				// layout's own size (set each frame below).
+				m_uiScale = renderer->UIScale();
+				mouseScaleX = mouseScaleY = 1.0F / m_uiScale;
 
 				while (running) {
 					SDL_Event event;
@@ -325,6 +334,15 @@ namespace spades {
 						dt = 1;
 
 					if ((int32_t)dt > 0) {
+						// The UI scale is settled here, once per frame, before the view
+						// runs: the whole frame is laid out at one scale (a new one makes
+						// the UI rebuild itself at the start of RunFrame).
+						const bool rescaled = m_scaledRenderer && m_scaledRenderer->Update();
+						if (rescaled) {
+							m_uiScale = renderer->UIScale();
+							mouseScaleX = mouseScaleY = 1.0F / m_uiScale;
+						}
+
 						if (vrFrame) {
 							// Menus take the controller as their mouse.
 							vrPointer.Update(*view, client::GetVRSystem()->GetFrameState(),
@@ -350,6 +368,16 @@ namespace spades {
 							renderer->DrawImage(nullptr, AABB2(at.x - 6.0F, at.y - 6.0F, 12.0F, 12.0F));
 							renderer->SetColorAlphaPremultiplied(MakeVector4(1, 1, 1, 1));
 							renderer->DrawImage(nullptr, AABB2(at.x - 3.0F, at.y - 3.0F, 6.0F, 6.0F));
+						}
+
+						// The rebuilt UI's cursor still holds a position in the old
+						// scale's units: re-send the real one, so hover and clicks line
+						// up without waiting for the mouse to move.
+						if (rescaled && absoluteMouseCoord && m_active && !vrFrame) {
+							int mx, my;
+							SDL_GetMouseState(&mx, &my);
+							view->MouseEvent(static_cast<float>(mx) * mouseScaleX,
+							                 static_cast<float>(my) * mouseScaleY);
 						}
 
 						// Views draw; the runner is the only thing that presents. Present
@@ -465,12 +493,13 @@ namespace spades {
 					editing = ed;
 
 					if (editing) {
+						// virtual pixels -> window pixels, for the IME candidate window
 						AABB2 rt = view->GetTextInputRect();
 						SDL_Rect srt;
-						srt.x = (int)rt.GetMinX();
-						srt.y = (int)rt.GetMinY();
-						srt.w = (int)rt.GetWidth();
-						srt.h = (int)rt.GetHeight();
+						srt.x = (int)(rt.GetMinX() * m_uiScale);
+						srt.y = (int)(rt.GetMinY() * m_uiScale);
+						srt.w = (int)(rt.GetWidth() * m_uiScale);
+						srt.h = (int)(rt.GetHeight() * m_uiScale);
 						SDL_SetTextInputRect(&srt);
 					}
 
@@ -577,9 +606,11 @@ namespace spades {
 					SDL_UnlockSurface(surface);
 			}
 
-		public:
-			SDLSWPort(SDL_Window* wnd) : wnd(wnd), surface(nullptr) {
+			/** (Re)acquires the window surface; SDL replaces it when the window is resized. */
+			void AcquireSurface() {
 				surface = SDL_GetWindowSurface(wnd);
+				if (!surface)
+					SPRaise("SDL_GetWindowSurface failed: %s", SDL_GetError());
 				// FIXME: check pixel format
 				if (SDL_MUSTLOCK(surface))
 					SDL_LockSurface(surface);
@@ -596,6 +627,9 @@ namespace spades {
 				}
 				SetFramebufferBitmap();
 			}
+
+		public:
+			SDLSWPort(SDL_Window* wnd) : wnd(wnd), surface(nullptr) { AcquireSurface(); }
 
 			void Dispose() override { surface = nullptr; }
 
@@ -625,6 +659,16 @@ namespace spades {
 				if (SDL_MUSTLOCK(surface))
 					SDL_UnlockSurface(surface);
 				SDL_UpdateWindowSurface(wnd);
+
+				// Resized: the old surface is gone; the next frame is drawn into a new
+				// one of the new size (the renderer picks the change up).
+				int ww = 0, wh = 0;
+				SDL_GetWindowSize(wnd, &ww, &wh);
+				if (ww > 0 && wh > 0 && (ww != surface->w || wh != surface->h)) {
+					AcquireSurface();
+					return;
+				}
+
 				if (SDL_MUSTLOCK(surface)) {
 					SDL_LockSurface(surface);
 					if (!adjusted)
@@ -762,6 +806,7 @@ namespace spades {
 #if defined(__ANDROID__)
 			SDL_StopTextInput(); // see the text input below: no Android keyboard
 #endif
+			display::MigrateSettings();
 
 			try {
 				std::string caption;
@@ -844,9 +889,23 @@ namespace spades {
 				int displayIndex = display::GetPreferredDisplay();
 				int x = SDL_WINDOWPOS_CENTERED_DISPLAY(displayIndex);
 				int y = SDL_WINDOWPOS_CENTERED_DISPLAY(displayIndex);
-				// The setup window keeps its own size; the game follows its monitor.
-				bool autoSize = !m_hasSystemMenu && display::IsAutoResolution();
 				bool fullscreen = (sdlFlags & SDL_WINDOW_FULLSCREEN) != 0;
+				float fixedScale = 0.0F;
+				if (HasFixedLayout()) {
+					// Laid out at width x height: enlarged for this monitor by the same
+					// rule as the game's UI, so it is as legible.
+					display::Resolution desktop;
+					fixedScale = display::GetDesktopResolution(displayIndex, desktop)
+					               ? client::ScaledRenderer::ComputeScale(
+					                   static_cast<float>(desktop.width),
+					                   static_cast<float>(desktop.height))
+					               : 1.0F;
+					width = static_cast<int>(std::lround(width * fixedScale));
+					height = static_cast<int>(std::lround(height * fixedScale));
+				}
+				// The setup window keeps its own size; the game follows its monitor.
+				bool autoSize =
+				  !HasFixedLayout() && !m_hasSystemMenu && display::IsAutoResolution();
 				// On Windows a windowed game at the auto resolution covers the whole
 				// monitor without decorations, as it did when its size was the desktop's
 				// and the title bar ended up off-screen. Its size then matches the
@@ -935,6 +994,14 @@ namespace spades {
 						throw;
 					}
 
+					// The UI and HUD are scaled with the window (or, for a fixed layout,
+					// by the scale its window was enlarged by).
+					auto scaled = Handle<client::ScaledRenderer>::New(renderer);
+					if (fixedScale > 0.0F)
+						scaled->SetFixedScale(fixedScale);
+					m_scaledRenderer = scaled.GetPointerOrNull();
+					renderer = std::move(scaled).Cast<client::IRenderer>();
+
 					Handle<client::IAudioDevice> audio(CreateAudioDevice(), false);
 
 					if (rtype == RendererType::GL) {
@@ -956,6 +1023,7 @@ namespace spades {
 					WindowCreated(window);
 					RunClientLoop(window, renderer.GetPointerOrNull(), audio.GetPointerOrNull());
 					WindowDestroying(window);
+					m_scaledRenderer = nullptr;
 
 #if USE_OPENXR
 					// The session holds the Vulkan device; it has to go first.
