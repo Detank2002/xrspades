@@ -37,6 +37,7 @@
 #include <vector>
 
 #include <Imports/SDL.h>
+#include <Gui/Utils/DisplayUtils.h>
 #include <curl/curl.h>
 #include <zlib.h>
 

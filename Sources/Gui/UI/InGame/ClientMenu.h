@@ -35,8 +35,6 @@ namespace spades {
 		class ClientMenu : public gui::ui::UIElement, public gui::IModalMenu {
 			ClientUI* ui;           // weak
 			ClientUIHelper* helper; // weak
-			// Lives for the session so reopening Setup lands on the same tab/row.
-			Handle<gui::PreferenceViewPersistedState> preferenceState;
 
 			gui::ui::Label* escHint = nullptr; // weak
 			bool forVR = false; // has the headset's buttons
@@ -53,9 +51,11 @@ namespace spades {
 		public:
 			ClientMenu(ClientUI* ui);
 			bool IsForVR() const { return forVR; }
-			/** The Setup screen, as its button opens it (cg_debugOpenSetup) */
-			void OpenSetup() { OnSetup(*this); }
 			void HotKey(const std::string& key) override;
+
+			/** Opens the preferences window where it was last left this session, as
+			 *  its button does (also cg_debugOpenSetup). */
+			void OpenSetup();
 
 			// IModalMenu implementation (UIElement handles input/drawing)
 			bool IsActive() const override;
