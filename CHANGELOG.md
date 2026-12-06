@@ -26,6 +26,8 @@ prompt; newer ones show them and a See all changes button for the rest.
 - New: pick the map the waves play on, with a best wave kept for each map
 - New: a Gore setting turns off the headshot burst, blood and body bursts together
 - New: the wheel has a Defence page to build, aim and clear turrets and waves
+- New: an Interface Scale setting makes menus, text and the HUD bigger
+- Improved: menus and text scale up by themselves on large, high resolution screens
 - Fixed: no stutter when an explosion takes out a crowd of zombies
 - Fixed: the core alarm stops once the core has fallen
 - Changed: turrets hit harder, and the tank shrugs off less of each hit
