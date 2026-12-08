@@ -1165,6 +1165,83 @@ namespace spades {
 							MakeVector4(0, 0, 0, 0.8F));
 		}
 
+		std::vector<AABB2> Client::VisiblePlayerScreenBoxes() {
+			std::vector<AABB2> boxes;
+			GameMap* map = world ? world->GetMap().GetPointerOrNull() : nullptr;
+			if (!map)
+				return boxes;
+			// On the VR table the players are figurines a hand's width tall.
+			if (vrEyeOverlayPass && vrTable.active)
+				return boxes;
+
+			const SceneDefinition& view = lastSceneDef;
+			const Vector3 eye = view.viewOrigin;
+			const float sh = renderer->ScreenHeight();
+			const float tanHeight =
+			  view.asymmetric ? view.tangents.Height() : 2.0F * std::tan(view.fovY * 0.5F);
+			const float pixelsPerUnitAtOne = sh / std::max(tanHeight, 0.01F);
+
+			// Not where the fog has all but swallowed them: a ping fading there
+			// would point out somebody the screen hardly shows.
+			constexpr float kMaxRange = FOG_DISTANCE * 0.85F;
+
+			// Whose eyes the camera is: their body is not on screen.
+			const int viewer = IsFirstPerson(GetCameraMode()) ? GetCameraTargetPlayerId() : -1;
+
+			for (size_t i = 0; i < world->GetNumPlayerSlots(); i++) {
+				auto maybePlayer = world->GetPlayer(static_cast<unsigned int>(i));
+				if (!maybePlayer)
+					continue;
+				Player& p = maybePlayer.value();
+				if (!p.IsAlive() || p.IsSpectator() || static_cast<int>(i) == viewer)
+					continue;
+				if ((p.GetEye() - eye).GetSquaredLength2D() > kMaxRange * kMaxRange)
+					continue;
+
+				// Head, chest and legs, down from the eye (z points down).
+				const float legs = p.GetInput().crouch ? 1.0F : 1.8F;
+				const float offsets[] = {0.0F, legs * 0.5F, legs};
+				bool any = false;
+				AABB2 box;
+				for (float dz : offsets) {
+					Vector3 at = p.GetEye() + MakeVector3(0.0F, 0.0F, dz);
+					// Under the water's surface, the water hides it.
+					if (at.z > 62.5F)
+						continue;
+					Vector3 d = at - eye;
+					float len = d.GetLength();
+					if (len < 0.5F)
+						continue;
+					float depth = Vector3::Dot(d, view.viewAxis[2]);
+					if (depth < 0.1F)
+						continue;
+					GameMap::RayCastResult r = map->CastRay2(eye, d / len, (int)len + 3);
+					if (r.startSolid)
+						continue; // the camera is in a block: it sees nothing
+					if (r.hit && (r.hitPos - eye).GetLength() < len - 0.05F)
+						continue;
+					Vector2 scr;
+					if (!Project(at, scr))
+						continue;
+					// About a body's width around the point, a little more over the head
+					float rad = 0.6F * pixelsPerUnitAtOne / depth;
+					AABB2 part(scr.x - rad, scr.y - rad, rad * 2.0F, rad * 2.0F);
+					if (!any) {
+						box = part;
+						any = true;
+					} else {
+						box.min.x = std::min(box.min.x, part.min.x);
+						box.min.y = std::min(box.min.y, part.min.y);
+						box.max.x = std::max(box.max.x, part.max.x);
+						box.max.y = std::max(box.max.y, part.max.y);
+					}
+				}
+				if (any)
+					boxes.push_back(box);
+			}
+			return boxes;
+		}
+
 		void Client::DrawTeamplayPings() {
 			SPADES_MARK_FUNCTION();
 
@@ -1175,11 +1252,35 @@ namespace spades {
 			float sw = renderer->ScreenWidth();
 			float sh = renderer->ScreenHeight();
 
-			// Sized against the screen height, like the chevron, and kept inside a
-			// margin so a ping just off the edge still tells you which way to look.
-			// (In an eye, held by direction from the head instead: see below.)
-			float sz = Clamp(sh * 0.014F, 10.0F, 26.0F);
+			// One size everywhere: 15 interface units, which the interface scale
+			// already turns into the same share of a 1080p, 1440p or 4K screen,
+			// only giving up a little in a window smaller than 1080p. In an eye,
+			// pixels say nothing about how large it looks, so there it is an angle
+			// of the view instead: about 1.4 degrees across. Kept inside a margin
+			// so a ping just off the edge still tells you which way to look. (In an
+			// eye, held by direction from the head instead: see below.)
+			const float sizeScale = GetPingSizeScale();
+			float sz;
+			if (vrEyeOverlayPass) {
+				const SceneDefinition& eye = lastSceneDef;
+				float tanHeight = eye.asymmetric ? eye.tangents.Height()
+				                                 : 2.0F * std::tan(eye.fovY * 0.5F);
+				float pixelsPerRadian = sh / std::max(tanHeight, 0.1F);
+				sz = pixelsPerRadian * 0.7F * 0.0174532925F;
+			} else {
+				sz = 15.0F * Clamp(sh / 1080.0F, 0.7F, 1.0F);
+			}
+			sz *= sizeScale;
 			float margin = sz * 2.0F;
+
+			const float opacityScale = GetPingOpacityScale();
+
+			// Where on screen the camera sees another player, for getting out of
+			// their way (below). Built only from what is in plain sight: a few points
+			// on each body, each kept only with a clear line from the camera, inside
+			// the fog and above the water, so a ping never fades over a player the
+			// screen does not show, and its fading tells nothing a look would not.
+			const std::vector<AABB2> playerBoxes = VisiblePlayerScreenBoxes();
 
 			// What is left of a marker the player is facing: enough to keep the callout
 			// on screen without hiding what it points at. Down the sights it thins
@@ -1264,6 +1365,15 @@ namespace spades {
 				// aim point and fully drawn. Nothing is lost by that: what is left is
 				// still legible, the copies on any other surface the ping asked for are
 				// untouched, and it is back in full the moment the aim moves off.
+				// Nearby, a ping is full size; further off it eases down to two
+				// thirds by 100 blocks, so a far ping does not dwarf what it is on.
+				// It never grows as you come closer. A ping pinned to the edge keeps
+				// full size: there it is only an arrow.
+				const float range = rel.GetLength();
+				float markerSize = sz;
+				if (onScreen)
+					markerSize *= Mix(1.0F, 0.65F, SmoothStep(Clamp((range - 10.0F) / 90.0F, 0.0F, 1.0F)));
+
 				if (onScreen) {
 					// Where you look: the middle of the screen, or in an eye where
 					// the head's forward lands in it (not its picture's middle)
@@ -1272,17 +1382,13 @@ namespace spades {
 						Project(vrRig.camera + vrRig.headAxes[0] * (10.0F * vrRig.scale), aimAt);
 					float dist = (scrPos - aimAt).GetLength();
 					alpha *= Mix(facedAlpha, 1.0F,
-								 SmoothStep(Clamp((dist - sz * 0.5F) / sz, 0.0F, 1.0F)));
+								 SmoothStep(Clamp((dist - markerSize * 0.5F) / markerSize, 0.0F, 1.0F)));
 					if (alpha <= 0.0F)
 						continue;
 				}
 
-				// The colour the server chose, drawn as sent: which colour a ping should
-				// be is its business, and this client is never told what one means.
-				Vector3 pingCol = Teamplay::ToRenderColor(ping.color);
-				Vector4 color = MakeVector4(pingCol.x, pingCol.y, pingCol.z, alpha);
-
-				DrawPingDiamond(*renderer, scrPos, sz, pingCol, alpha, ping.age);
+				// The player's own opacity setting, on top of everything else.
+				alpha *= opacityScale;
 
 				// Who pinged, and what they said, under the marker. A marker is never
 				// anonymous, so that a label is never read as coming from somebody who
@@ -1301,22 +1407,52 @@ namespace spades {
 				// sender's mouth.
 				if (!ping.reason.empty())
 					label += label.empty() ? ping.reason : ": " + ping.reason;
-				if (!onScreen) {
+				// A far ping also gets it: once it has shrunk, the number says how far.
+				if (!onScreen || range > 30.0F) {
 					char buf[32];
-					snprintf(buf, sizeof(buf), label.empty() ? "[%.0f]" : " [%.0f]",
-							 rel.GetLength());
+					snprintf(buf, sizeof(buf), label.empty() ? "[%.0f]" : " [%.0f]", range);
 					label += buf;
 				}
+
+				const float extent = GetPingDiamondExtent(markerSize);
+				Vector2 labelSize = label.empty() ? MakeVector2(0, 0) : font.Measure(label);
+				Vector2 labelPos = MakeVector2(floorf(scrPos.x - labelSize.x * 0.5F),
+											   floorf(scrPos.y + extent + 2.0F));
+
+				// Over a player you can see, the whole callout, label included, goes
+				// faint rather than hiding them (the way other shooters thin their
+				// markers): it eases down as it comes within half a marker of one.
+				if (onScreen && !playerBoxes.empty()) {
+					AABB2 marker(scrPos.x - extent, scrPos.y - extent, extent * 2.0F,
+								 extent * 2.0F + (label.empty() ? 0.0F : labelSize.y + 2.0F));
+					if (labelSize.x > extent * 2.0F) {
+						marker.min.x = labelPos.x;
+						marker.max.x = labelPos.x + labelSize.x;
+					}
+					float closeness = 0.0F;
+					for (const AABB2& box : playerBoxes) {
+						float gapX = std::max({0.0F, box.min.x - marker.max.x, marker.min.x - box.max.x});
+						float gapY = std::max({0.0F, box.min.y - marker.max.y, marker.min.y - box.max.y});
+						float gap = std::max(gapX, gapY);
+						closeness = std::max(closeness, 1.0F - SmoothStep(Clamp(gap / (markerSize * 0.5F), 0.0F, 1.0F)));
+					}
+					constexpr float kOverPlayerAlpha = 0.3F;
+					alpha *= Mix(1.0F, kOverPlayerAlpha, closeness);
+				}
+
+				// The colour the server chose, drawn as sent: which colour a ping should
+				// be is its business, and this client is never told what one means.
+				Vector3 pingCol = Teamplay::ToRenderColor(ping.color);
+				Vector4 color = MakeVector4(pingCol.x, pingCol.y, pingCol.z, alpha);
+
+				DrawPingDiamond(*renderer, scrPos, markerSize, pingCol, alpha, ping.age);
 
 				// A server ping with no label has nothing to say in words; the marker
 				// says it all.
 				if (label.empty())
 					continue;
 
-				Vector2 size = font.Measure(label);
-				Vector2 pos = MakeVector2(floorf(scrPos.x - size.x * 0.5F),
-										  floorf(scrPos.y + GetPingDiamondExtent(sz) + 2.0F));
-				font.DrawShadow(label, pos, 1.0F, color, MakeVector4(0, 0, 0, 0.8F * alpha));
+				font.DrawShadow(label, labelPos, 1.0F, color, MakeVector4(0, 0, 0, 0.8F * alpha));
 			}
 		}
 

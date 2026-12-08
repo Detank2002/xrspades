@@ -1040,7 +1040,7 @@ namespace spades {
 				// the colour the server chose, drawn as sent. Screen-aligned whatever
 				// the map's rotation, so it reads the same on every map mode.
 				constexpr float kMapPingHalfSize = 6.0F;
-				DrawPingDiamond(renderer, *scrPos, kMapPingHalfSize,
+				DrawPingDiamond(renderer, *scrPos, kMapPingHalfSize * GetPingSizeScale(),
 								Teamplay::ToRenderColor(ping.color), alpha, ping.age);
 			}
 

@@ -21,8 +21,15 @@
 #include <algorithm>
 #include <cmath>
 
+#include <Core/Settings.h>
+
 #include "IRenderer.h"
 #include "TeamplayMarker.h"
+
+// 0 small, 1 medium, 2 large
+DEFINE_SPADES_SETTING(cg_pingSize, "1");
+// 0 full, 1 faded
+DEFINE_SPADES_SETTING(cg_pingOpacity, "0");
 
 namespace spades {
 	namespace client {
@@ -150,6 +157,16 @@ namespace spades {
 							  Premultiplied(Mix(color, white, kRimTint), fade));
 			}
 		} // namespace
+
+		float GetPingSizeScale() {
+			switch ((int)cg_pingSize) {
+				case 0: return 0.8F;
+				case 2: return 1.3F;
+				default: return 1.0F;
+			}
+		}
+
+		float GetPingOpacityScale() { return (int)cg_pingOpacity == 1 ? 0.55F : 1.0F; }
 
 		float GetPingDiamondExtent(float halfSize) {
 			return halfSize + OutlineWidth(halfSize) * kSqrt2 + kShadowOffset;

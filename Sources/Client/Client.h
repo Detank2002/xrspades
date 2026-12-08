@@ -835,6 +835,9 @@ namespace spades {
 			void DrawLocalPlayerMarkedIndicator();
 			/** Relayed pings, as markers anchored to their world position. */
 			void DrawTeamplayPings();
+			/** Screen boxes around the parts of other players the camera has a clear
+			 * line to, for markers that should not cover them. */
+			std::vector<AABB2> VisiblePlayerScreenBoxes();
 
 			/** The world position the local player's crosshair points at. Returns false
 			 * when the ray hits nothing usable. */

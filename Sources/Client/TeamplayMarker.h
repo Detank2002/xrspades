@@ -49,5 +49,13 @@ namespace spades {
 		/** The distance from the centre to a tip of everything `DrawPingDiamond` draws
 		 * for `halfSize`, for placing a label or margin clear of the marker. */
 		float GetPingDiamondExtent(float halfSize);
+
+		/** The player's ping size setting (`cg_pingSize`) as a factor on every
+		 * ping marker: the world's, the minimap's and the compass's. */
+		float GetPingSizeScale();
+
+		/** The player's ping opacity setting (`cg_pingOpacity`) as a factor on a
+		 * ping marker in the world. */
+		float GetPingOpacityScale();
 	} // namespace client
 } // namespace spades

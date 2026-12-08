@@ -325,6 +325,15 @@ namespace spades {
 			                 {_Tr("Preferences", "OFF"), _Tr("Preferences", "Pointed At"),
 			                  _Tr("Preferences", "Pointed At, With Distance")},
 			                 {0, 2, 1});
+			l.AddChoiceField(_Tr("Preferences", "Ping Size"), "cg_pingSize",
+			                 {_Tr("Preferences", "Small"), _Tr("Preferences", "Medium"),
+			                  _Tr("Preferences", "Large")},
+			                 {0, 1, 2});
+			l.AddChoiceField(_Tr("Preferences", "Ping Opacity"), "cg_pingOpacity",
+			                 {_Tr("Preferences", "Full"), _Tr("Preferences", "Faded")}, {0, 1});
+			l.AddHelp(_Tr("Preferences",
+				"Faded draws team pings see-through, so they cover less of what is behind "
+				"them. Either way, a ping fades over a player you can see."));
 			l.Advanced();
 			l.AddToggleField(_Tr("Preferences", "Show Dead Player Names"), "cg_playerNamesDead");
 
