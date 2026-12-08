@@ -268,6 +268,11 @@ target_link_libraries(ZeroSpades
 	${Ogg_LIBRARY} ${OpusFile_LIBRARY})
 if(USE_OPENGL AND NOT APPLE)
 	target_link_libraries(ZeroSpades ${GLEW_LIBRARY})
+	# A static GLEW looks up GL functions through GLX, which the shared one
+	# brought along itself. GLX comes with the graphics driver.
+	if(ZS_STATIC_GLEW AND TARGET OpenGL::GLX)
+		target_link_libraries(ZeroSpades OpenGL::GLX)
+	endif()
 endif()
 
 # Link Vulkan libraries if enabled
