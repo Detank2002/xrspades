@@ -28,6 +28,10 @@ prompt; newer ones show them and a See all changes button for the rest.
 - New: the wheel has a Defence page to build, aim and clear turrets and waves
 - New: an Interface Scale setting makes menus, text and the HUD bigger
 - Improved: menus and text scale up by themselves on large, high resolution screens
+- Improved: team pings fade over players you can see, so they never hide an enemy
+- Improved: far pings shrink and show how far away they are
+- New: Ping Size and Ping Opacity settings
+- Fixed: demo replays show team pings and marks in the world, not just on the minimap
 - Fixed: no stutter when an explosion takes out a crowd of zombies
 - Fixed: the core alarm stops once the core has fallen
 - Changed: turrets hit harder, and the tank shrugs off less of each hit
