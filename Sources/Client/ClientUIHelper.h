@@ -57,6 +57,9 @@ namespace spades {
 			float GetClientTime() const;
 			
 			std::string GetServerName() const;
+			/** The room code friends join with (this course opened to them, or the room
+			 * this client joined); empty when there is none. */
+			std::string GetRoomCode() const;
 			/** Game mode announced by the server list; empty if unknown. */
 			std::string GetGameMode() const;
 			

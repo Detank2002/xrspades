@@ -7,3 +7,6 @@
 [submodule "openal-soft"]
 	path = openal-soft
 	url = https://github.com/kcat/openal-soft.git
+[submodule "ThirdParty/ngnet"]
+	path = ThirdParty/ngnet
+	url = https://github.com/ngspades/ngnet
