@@ -310,7 +310,8 @@ endif()
 # it asks for, and the program looks in its own folder first. DT_RPATH (not
 # RUNPATH) so the OpenXR loader finds the JsonCpp beside it as well.
 if(ZS_LINUX_PACKAGE)
-	set_target_properties(ZeroSpades PROPERTIES BUILD_RPATH "\$ORIGIN" INSTALL_RPATH "\$ORIGIN")
+	# Only its own folder: not the folders of the machine that built it
+	set_target_properties(ZeroSpades PROPERTIES INSTALL_RPATH "\$ORIGIN" BUILD_WITH_INSTALL_RPATH TRUE)
 	target_link_options(ZeroSpades PRIVATE "-Wl,--disable-new-dtags")
 	set(_zs_bundled "")
 	if(USE_OPENXR)
