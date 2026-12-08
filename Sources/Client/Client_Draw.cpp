@@ -3580,6 +3580,13 @@ namespace spades {
 					if (!debugScreenVisible)
 						DrawPubOVL();
 
+					// The recording's team pings and marks, where they stood in the
+					// world, as the player who recorded it saw them.
+					if (!debugScreenVisible) {
+						DrawEspMarks();
+						DrawTeamplayPings();
+					}
+
 					if (shouldDrawHUD) {
 						// draw firstperson camera player HUD
 						if (IsFirstPerson(GetCameraMode()))
