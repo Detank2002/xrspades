@@ -1436,7 +1436,7 @@ namespace spades {
 						float gap = std::max(gapX, gapY);
 						closeness = std::max(closeness, 1.0F - SmoothStep(Clamp(gap / (markerSize * 0.5F), 0.0F, 1.0F)));
 					}
-					constexpr float kOverPlayerAlpha = 0.3F;
+					constexpr float kOverPlayerAlpha = 0.2F;
 					alpha *= Mix(1.0F, kOverPlayerAlpha, closeness);
 				}
 
