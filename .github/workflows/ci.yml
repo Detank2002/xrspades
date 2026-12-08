@@ -280,15 +280,20 @@ jobs:
           cmake -S . -B build \
             -D CMAKE_BUILD_TYPE=Release \
             -D ZEROSPADES_UPDATE_PACKAGE=linux-x64 \
-            -D ZS_STATIC_GLEW=ON \
+            -D ZS_LINUX_PACKAGE=ON \
             -D CMAKE_CXX_STANDARD=17 | tee configure.log
           grep -q 'OpenXR VR: ENABLED' configure.log || { echo "::error::the Linux x64 build must have VR"; exit 1; }
           cmake --build build --parallel $(nproc)
-          # GLEW is built in: a libGLEW.so.X.Y dependency would tie the package
-          # to one GLEW version (Ubuntu's 2.2 is not Arch's 2.3)
+          # Self-contained (ZS_LINUX_PACKAGE): GLEW built in, the libraries
+          # named by version beside the program, which looks there first, so
+          # the package runs on Arch as well as Ubuntu
           if readelf -d build/bin/zerospades | grep -i 'NEEDED.*glew'; then
             echo "::error::the Linux x64 build must not need a system GLEW"; exit 1
           fi
+          readelf -d build/bin/zerospades | grep -q 'RPATH.*\$ORIGIN' || { echo "::error::the Linux x64 build must look beside itself for libraries"; exit 1; }
+          for lib in libopenxr_loader.so.1 libjsoncpp.so.25 libopenal.so.1; do
+            [ -f "build/bin/$lib" ] || { echo "::error::$lib is missing from the Linux x64 package"; exit 1; }
+          done
 
       - name: Test
         run: |

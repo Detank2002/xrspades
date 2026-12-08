@@ -270,7 +270,7 @@ if(USE_OPENGL AND NOT APPLE)
 	target_link_libraries(ZeroSpades ${GLEW_LIBRARY})
 	# A static GLEW looks up GL functions through GLX, which the shared one
 	# brought along itself. GLX comes with the graphics driver.
-	if(ZS_STATIC_GLEW AND TARGET OpenGL::GLX)
+	if(ZS_LINUX_PACKAGE AND TARGET OpenGL::GLX)
 		target_link_libraries(ZeroSpades OpenGL::GLX)
 	endif()
 endif()
@@ -303,6 +303,28 @@ endif()
 
 if(USE_OPENXR)
 	target_link_libraries(ZeroSpades OpenXR::openxr_loader JsonCpp::JsonCpp)
+endif()
+
+# The self-contained Linux package (see ZS_LINUX_PACKAGE): the libraries that
+# are named by version on the system go next to the program, under the name
+# it asks for, and the program looks in its own folder first. DT_RPATH (not
+# RUNPATH) so the OpenXR loader finds the JsonCpp beside it as well.
+if(ZS_LINUX_PACKAGE)
+	set_target_properties(ZeroSpades PROPERTIES BUILD_RPATH "\$ORIGIN" INSTALL_RPATH "\$ORIGIN")
+	target_link_options(ZeroSpades PRIVATE "-Wl,--disable-new-dtags")
+	set(_zs_bundled "")
+	if(USE_OPENXR)
+		list(APPEND _zs_bundled OpenXR::openxr_loader JsonCpp::JsonCpp)
+	endif()
+	if(USE_INTERNAL_OPENAL)
+		list(APPEND _zs_bundled OpenAL)
+	endif()
+	foreach(_zs_lib IN LISTS _zs_bundled)
+		add_custom_command(TARGET ZeroSpades POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy
+				$<TARGET_FILE:${_zs_lib}>
+				$<TARGET_FILE_DIR:ZeroSpades>/$<TARGET_SONAME_FILE_NAME:${_zs_lib}>)
+	endforeach()
 endif()
 
 #todo: MACOSX_BUNDLE_ICON_FILE ?

@@ -58,11 +58,13 @@ option(USE_VULKAN "Enable Vulkan renderer" ON)
 # VR through OpenXR. It renders with the Vulkan renderer, so it needs USE_VULKAN;
 # the build falls back to a flat-screen client when the loader is not found.
 option(USE_OPENXR "Enable OpenXR VR support (needs USE_VULKAN)" ON)
-# Linux packages: build GLEW into the program instead of using the system's
-# libGLEW.so.X.Y, which is named by its version. Built against Ubuntu's 2.2,
-# the program would not start on a system with only 2.3 (Arch), or the other
-# way round. Distribution and Nix builds can leave it off.
-option(ZS_STATIC_GLEW "Link GLEW statically (Linux packages)" OFF)
+# The Linux x64 package, built on Ubuntu, must start on other distributions
+# too. Libraries whose file names carry their version (libGLEW.so.2.2,
+# libjsoncpp.so.25) would tie it to Ubuntu's: Arch has GLEW 2.3 and
+# libjsoncpp.so.27. So GLEW is built in, and the OpenXR loader, JsonCpp and
+# the game's own OpenAL go next to the program, which looks there first.
+# Distribution and Nix builds leave it off and use the system's libraries.
+option(ZS_LINUX_PACKAGE "Self-contained Linux package (static GLEW, bundled libraries)" OFF)
 # macOS Debug builds only: link the Vulkan loader instead of MoltenVK so
 # validation layers can be injected. Produces a bundle that is not
 # self-contained, so it is rejected outside Debug builds.
@@ -123,12 +125,12 @@ else()
 			message(FATAL_ERROR "OpenGL not found, please install it")
 		endif()
 		if(NOT APPLE)
-			if(ZS_STATIC_GLEW)
+			if(ZS_LINUX_PACKAGE)
 				# Found first, so FindGLEW2 keeps it rather than the shared one
 				find_library(GLEW_LIBRARY NAMES libGLEW.a libglew.a
 					DOC "The GLEW library")
 				if(NOT GLEW_LIBRARY MATCHES "\\.a$")
-					message(FATAL_ERROR "ZS_STATIC_GLEW: no static GLEW library (libGLEW.a) found, got '${GLEW_LIBRARY}'")
+					message(FATAL_ERROR "ZS_LINUX_PACKAGE: no static GLEW library (libGLEW.a) found, got '${GLEW_LIBRARY}'")
 				endif()
 				add_definitions(-DGLEW_STATIC)
 				message(STATUS "GLEW: static (${GLEW_LIBRARY})")
