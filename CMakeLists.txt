@@ -58,6 +58,11 @@ option(USE_VULKAN "Enable Vulkan renderer" ON)
 # VR through OpenXR. It renders with the Vulkan renderer, so it needs USE_VULKAN;
 # the build falls back to a flat-screen client when the loader is not found.
 option(USE_OPENXR "Enable OpenXR VR support (needs USE_VULKAN)" ON)
+# Linux packages: build GLEW into the program instead of using the system's
+# libGLEW.so.X.Y, which is named by its version. Built against Ubuntu's 2.2,
+# the program would not start on a system with only 2.3 (Arch), or the other
+# way round. Distribution and Nix builds can leave it off.
+option(ZS_STATIC_GLEW "Link GLEW statically (Linux packages)" OFF)
 # macOS Debug builds only: link the Vulkan loader instead of MoltenVK so
 # validation layers can be injected. Produces a bundle that is not
 # self-contained, so it is rejected outside Debug builds.
@@ -118,6 +123,16 @@ else()
 			message(FATAL_ERROR "OpenGL not found, please install it")
 		endif()
 		if(NOT APPLE)
+			if(ZS_STATIC_GLEW)
+				# Found first, so FindGLEW2 keeps it rather than the shared one
+				find_library(GLEW_LIBRARY NAMES libGLEW.a libglew.a
+					DOC "The GLEW library")
+				if(NOT GLEW_LIBRARY MATCHES "\\.a$")
+					message(FATAL_ERROR "ZS_STATIC_GLEW: no static GLEW library (libGLEW.a) found, got '${GLEW_LIBRARY}'")
+				endif()
+				add_definitions(-DGLEW_STATIC)
+				message(STATUS "GLEW: static (${GLEW_LIBRARY})")
+			endif()
 			include(cmake/FindGLEW2.cmake)
 			if(NOT GLEW_FOUND)
 				message(FATAL_ERROR "GLEW not found, please install it and make sure CMake can find it (add it to the PATH)")

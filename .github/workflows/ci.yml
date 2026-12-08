@@ -280,9 +280,15 @@ jobs:
           cmake -S . -B build \
             -D CMAKE_BUILD_TYPE=Release \
             -D ZEROSPADES_UPDATE_PACKAGE=linux-x64 \
+            -D ZS_STATIC_GLEW=ON \
             -D CMAKE_CXX_STANDARD=17 | tee configure.log
           grep -q 'OpenXR VR: ENABLED' configure.log || { echo "::error::the Linux x64 build must have VR"; exit 1; }
           cmake --build build --parallel $(nproc)
+          # GLEW is built in: a libGLEW.so.X.Y dependency would tie the package
+          # to one GLEW version (Ubuntu's 2.2 is not Arch's 2.3)
+          if readelf -d build/bin/zerospades | grep -i 'NEEDED.*glew'; then
+            echo "::error::the Linux x64 build must not need a system GLEW"; exit 1
+          fi
 
       - name: Test
         run: |
