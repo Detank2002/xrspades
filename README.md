@@ -124,80 +124,104 @@ Demos can also be played back using the external [aos_replay](https://github.com
 
 ## How to Build
 
-### Prerequisites (all platforms)
-```
+Every build starts the same way. Clone with the submodules; the bundled
+OpenAL Soft and vcpkg live there:
+```bash
 git clone --recurse-submodules https://github.com/Detank2002/xrspades
 cd xrspades
-vcpkg/bootstrap-vcpkg.sh    # macOS/Linux
-vcpkg\bootstrap-vcpkg.bat   # Windows
 ```
-vcpkg dependencies are installed automatically during cmake configure.
+Forgot `--recurse-submodules`? Run `git submodule update --init --recursive`.
 
----
+The build makes the game's paks in `build/Resources`; on Linux and macOS it
+also downloads the non-GPL ones (needs internet). Start the game from the
+`build` folder so it finds them.
 
-### macOS — Apple Silicon
+### Linux — Arch (and Arch-based: EndeavourOS, CachyOS, Manjaro)
 ```bash
-brew install molten-vk vulkan-headers glslang
-mkdir build && cd build
-cmake .. -G Ninja \
-  -D CMAKE_BUILD_TYPE=Release \
-  -D CMAKE_TOOLCHAIN_FILE=../vcpkg/scripts/buildsystems/vcpkg.cmake \
-  -D VCPKG_TARGET_TRIPLET=arm64-osx \
-  -D VCPKG_OVERLAY_TRIPLETS=../cmake/triplets \
-  -D CMAKE_OSX_ARCHITECTURES=arm64 \
-  -D CMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
-  -D CMAKE_CXX_STANDARD=17
-cmake --build . --parallel
+sudo pacman -S --needed base-devel cmake ninja git \
+  sdl2-compat sdl2_image glew freetype2 curl libogg opus opusfile zlib \
+  vulkan-headers vulkan-icd-loader glslang spirv-cross openxr jsoncpp
+cmake -S . -B build -G Ninja -D CMAKE_BUILD_TYPE=Release
+cmake --build build
+cd build && ./bin/zerospades
 ```
+On an older Arch without `sdl2-compat`, use `sdl2` instead.
 
-### macOS — Intel
-Same as above but use:
-```
-  -D VCPKG_TARGET_TRIPLET=x64-osx \
-  -D CMAKE_OSX_ARCHITECTURES=x86_64 \
-```
-
----
-
-### Windows (x64)
-Install the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home), then from a Visual Studio command prompt:
-```bat
-mkdir build && cd build
-cmake .. -A x64 ^
-  -D CMAKE_BUILD_TYPE=Release ^
-  -D CMAKE_TOOLCHAIN_FILE=..\vcpkg\scripts\buildsystems\vcpkg.cmake ^
-  -D VCPKG_TARGET_TRIPLET=x64-windows-static ^
-  -D CMAKE_CXX_STANDARD=17
-cmake --build . --config Release --parallel
-```
-For x86, replace `x64` with `Win32` and `x64-windows-static` with `x86-windows-static`.
-
----
-
-### Linux — Ubuntu / Debian
+### Linux — Ubuntu 24.04
+Ubuntu doesn't package the SPIRV-Cross library the Vulkan renderer needs,
+so get it from LunarG's Vulkan SDK repository (it also brings `glslang`):
 ```bash
-sudo apt-get install -y build-essential cmake ninja-build \
+sudo apt-get install -y build-essential cmake ninja-build git wget \
   libsdl2-dev libsdl2-image-dev libglew-dev libfreetype6-dev \
-  libcurl4-openssl-dev libogg-dev libopus-dev libopusfile-dev zlib1g-dev
-# Install Vulkan SDK from https://vulkan.lunarg.com/sdk/home
-mkdir build && cd build
-cmake .. -G Ninja \
-  -D CMAKE_BUILD_TYPE=Release \
-  -D CMAKE_CXX_STANDARD=17
-cmake --build . --parallel
+  libcurl4-openssl-dev libogg-dev libopus-dev libopusfile-dev zlib1g-dev \
+  libopenxr-dev libjsoncpp-dev
+wget -qO- https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo tee /etc/apt/trusted.gpg.d/lunarg.asc
+sudo wget -qO /etc/apt/sources.list.d/lunarg-vulkan-noble.list https://packages.lunarg.com/vulkan/lunarg-vulkan-noble.list
+sudo apt-get update && sudo apt-get install -y vulkan-sdk
+cmake -S . -B build -G Ninja -D CMAKE_BUILD_TYPE=Release
+cmake --build build
+cd build && ./bin/zerospades
 ```
+VR needs `libopenxr-dev` and `libjsoncpp-dev`. Without them the game still
+builds, with VR off.
 
 ### Linux — Nix
 ```bash
 nix build
 ```
 
+### Windows (x64)
+Install [Visual Studio 2022](https://visualstudio.microsoft.com/) with
+"Desktop development with C++", [Git](https://git-scm.com/) and the
+[Vulkan SDK](https://vulkan.lunarg.com/sdk/home). Then, in a
+"Developer PowerShell for VS 2022" in the `xrspades` folder:
+```powershell
+vcpkg\bootstrap-vcpkg.bat
+cmake -S . -B build -A x64 `
+  -D CMAKE_TOOLCHAIN_FILE=vcpkg\scripts\buildsystems\vcpkg.cmake `
+  -D VCPKG_TARGET_TRIPLET=x64-windows-static
+cmake --build build --config Release --parallel
+cd build; .\bin\Release\ZeroSpades.exe
+```
+vcpkg builds the other libraries during the first configure. That takes a
+while once, then it's cached. For 32-bit, use `-A Win32` and
+`x86-windows-static`.
+
+### macOS (Apple Silicon)
+Needs Xcode's command line tools and [Homebrew](https://brew.sh):
+```bash
+brew install cmake ninja molten-vk vulkan-headers glslang
+vcpkg/bootstrap-vcpkg.sh
+cmake -S . -B build -G Ninja \
+  -D CMAKE_BUILD_TYPE=Release \
+  -D CMAKE_TOOLCHAIN_FILE=vcpkg/scripts/buildsystems/vcpkg.cmake \
+  -D VCPKG_TARGET_TRIPLET=arm64-osx \
+  -D VCPKG_OVERLAY_TRIPLETS=cmake/triplets \
+  -D CMAKE_OSX_ARCHITECTURES=arm64 \
+  -D CMAKE_OSX_DEPLOYMENT_TARGET=12.0
+cmake --build build
+```
+On an Intel Mac, use `-D VCPKG_TARGET_TRIPLET=x64-osx` and
+`-D CMAKE_OSX_ARCHITECTURES=x86_64`.
+
+### If the build stops
+* **`spirv-cross not found`**: install SPIRV-Cross (Arch: `spirv-cross`;
+  Ubuntu: the Vulkan SDK, as above). The Vulkan renderer can't run
+  without it.
+* **`glslangValidator not found`**: install `glslang` (Arch) or the Vulkan SDK.
+* **`OpenXR VR: DISABLED`**: not an error. Install `openxr` and `jsoncpp`
+  (Ubuntu: `libopenxr-dev libjsoncpp-dev`) if you want VR.
+* **Anything about `openal-soft` or `vcpkg` missing**: the submodules weren't
+  cloned. See the top of this section.
+* **Changed a setting or installed a package and it still fails?** Delete
+  the `build` folder and configure again.
+
 ### Tests
 The VR unit tests and the Training server's test, under CTest (no GPU or
 headset needed):
 ```bash
-cmake --build . --config Release --target zs_tests
-ctest -C Release --output-on-failure
+cmake --build build --config Release --target zs_tests
+ctest --test-dir build -C Release --output-on-failure
 ```
 
 ### Quest 3 APK
