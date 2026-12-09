@@ -122,10 +122,11 @@ namespace spades {
 			  {ExtensionTypePlayerOutfit, 1},
 			  {ExtensionTypeEditMode, 1},
 			  {ExtensionTypeCompactWorldUpdate, 1},
-			  // Version 3 adds the Turrets and Turret Shot sub
-			  // packets: the server's sentry guns drawn as models by
-			  // this client, version 2 the paths, version 1 the beds.
-			  {ExtensionTypeSmoke, 3},
+			  // Version 4 adds the Rocket sub packet: the launch said
+			  // by the server, the flight drawn by this client. Version
+			  // 3 the Turrets and Turret Shot sub packets, version 2
+			  // the paths, version 1 the beds.
+			  {ExtensionTypeSmoke, 4},
 			  {ExtensionTypePlayerLimit, 1},
 			  {ExtensionTypeMessageTypes, 1},
 			  {ExtensionTypeKickReason, 1}};

@@ -24,10 +24,13 @@
 #include "ChatWindow.h"
 #include "ClientUI.h"
 #include "ClientUIHelper.h"
+#include "IAudioChunk.h"
 #include "NetClient.h"
+#include "World.h"
 #include <Client/Client.h>
 #include <Client/Fonts.h>
 #include <Core/Exception.h>
+#include <Core/Settings.h>
 #include <Gui/UI/Framework/UIManager.h>
 #include <Gui/UI/InGame/ChatLogWindow.h>
 #include <Gui/UI/InGame/ChatWindow.h>
@@ -36,6 +39,11 @@
 #include <Gui/UI/InGame/ModeIntroWindow.h>
 #include <Gui/UI/InGame/VRBindingsWindow.h>
 #include <Gui/UI/InGame/ClientMenu.h>
+
+// The rocket's own switch, defined in Smoke.cpp: 0 and neither
+// the Rocket sub packet of the Smoke extension nor the "/rocket"
+// chat command launches.
+SPADES_SETTING(cg_rpgRocket);
 
 namespace spades {
 	namespace client {
@@ -83,6 +91,41 @@ namespace spades {
 				command.erase(0, start);
 			if (command == "/tips") {
 				OpenModeIntro();
+				return;
+			}
+			// "/rocket": a rocket out of the local player's own tube,
+			// drawn by this client alone - nothing is said to the
+			// server, no damage, no crater: a way to see the Smoke
+			// extension's RocketEntity without the RPG's dress.
+			if (msg == "/rocket") {
+				if (!cg_rpgRocket) {
+					RecordChatLog("Rocket command disabled (cg_rpgRocket 0)",
+					              MakeVector4(1, 1, 1, 1));
+					return;
+				}
+				World* world = client->GetWorld();
+				if (!world) {
+					RecordChatLog("Rocket: no world to launch from",
+					              MakeVector4(1, 1, 1, 1));
+					return;
+				}
+				stmp::optional<Player&> p = world->GetLocalPlayer();
+				if (!p || !p->IsAlive()) {
+					RecordChatLog("Rocket: needs a living local player",
+					              MakeVector4(1, 1, 1, 1));
+					return;
+				}
+				const Vector3 muzzle = p->GetEye() + p->GetFront() * 1.2F;
+				Handle<IAudioChunk> woosh;
+				if (!client->IsMuted())
+					woosh = audioDevice->RegisterSound(
+						  "WeaponMods/GrenadeRPG/Sounds/Weapons/Rifle/woosh.opus");
+				client->AddLocalEntity(stmp::make_unique<RocketEntity>(
+				  *client,
+				  client->IsMuted() ? nullptr
+				                      : audioDevice.GetPointerOrNull(),
+				  std::move(woosh), muzzle, p->GetFront().Normalize()));
+				RecordChatLog("Rocket away", MakeVector4(1, 1, 1, 1));
 				return;
 			}
 			client->activeNet->SendChat(msg, isGlobal);

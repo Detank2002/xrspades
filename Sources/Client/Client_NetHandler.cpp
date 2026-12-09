@@ -27,7 +27,7 @@
 #include <Core/Strings.h>
 
 #include "IAudioChunk.h"
-#include "RocketEntity.h"
+#include "Smoke.h"
 #include "IAudioDevice.h"
 #include "Weapon.h"
 

@@ -7,7 +7,7 @@ colour and an opacity, of a size, for a time.
 | ------------: | ------------- |
 | Extension ID: | `0x3F`        |
 | Packet ID:    | `0x7F`        |
-| Version:      | 3             |
+| Version:      | 4             |
 | Type:         | `HAS_PACKETS` |
 
 Written in the style of [aosprotocol](https://github.com/zerospades/aosprotocol)'s
@@ -24,6 +24,7 @@ every id registered or proposed in aosprotocol as of 13 November 2026.
 | 3      | Turrets     | Server -> Client | 3 + 9 n |
 | 4      | Turret Shot | Server -> Client | 3    |
 | 5      | Core        | Server -> Client | 6    |
+| 10     | Rocket      | Server -> Client | 25   |
 
 ## What smoke is
 
@@ -206,6 +207,30 @@ its own StateData said.
 | X             | UShort        | `271`    | The core's cell. |
 | Y             | UShort        | `262`    | |
 | Z             | UByte         | `36`     | The plane of the column's top, the same cell StateData names; the base the client draws as a tent stands one plane beneath. |
+
+## Sub ID 10: Rocket
+
+The RPG's launch: where the round leaves, and where it is headed.
+The client draws the flight (a RocketEntity: the tube's smoke, the
+warhead, its glow); the server keeps simulating the round and says
+where it bursts, as it does a grenade's.
+
+| Field Name    | Field Type | Example  | Notes |
+| ------------- | ---------- | -------- | ----- |
+| Packet ID     | UByte      | `0x7F`   | Always `0x7F`. |
+| Sub Packet ID | UByte      | `10`     | Always `10` for this sub-packet. |
+| X             | LE Float   | `256.5`  | Where the round leaves, in world coordinates. |
+| Y             | LE Float   | `256.5`  | |
+| Z             | LE Float   | `60.0`   | As everywhere, Z grows downwards: the ground is a larger Z. |
+| Direction X   | LE Float   | `0.0`    | Where it is headed; any length but zero. |
+| Direction Y   | LE Float   | `1.0`    | |
+| Direction Z   | LE Float   | `0.0`    | |
+
+Sub IDs 7, 8 and 9 belong to the boss module, carried on the tower
+defense branch; the rocket keeps clear of them.
+
+Switched by this client's `cg_rpgRocket`: `0` and the launch is
+dropped on arrival.
 
 ## Examples
 

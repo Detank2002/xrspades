@@ -22,7 +22,7 @@
 #include <cmath>
 
 #include "Client.h"
-#include "RocketEntity.h"
+#include "Smoke.h"
 
 #include <Core/ConcurrentDispatch.h>
 #include <Core/FileManager.h>
