@@ -100,6 +100,10 @@ namespace spades {
 			}
 
 			if (pipeline != VK_NULL_HANDLE) vkDestroyPipeline(dev, pipeline, nullptr);
+			if (inPassPipeline != VK_NULL_HANDLE) vkDestroyPipeline(dev, inPassPipeline, nullptr);
+			if (inPassLayout != VK_NULL_HANDLE) vkDestroyPipelineLayout(dev, inPassLayout, nullptr);
+			if (inPassPool != VK_NULL_HANDLE) vkDestroyDescriptorPool(dev, inPassPool, nullptr);
+			if (inPassDSL != VK_NULL_HANDLE) vkDestroyDescriptorSetLayout(dev, inPassDSL, nullptr);
 			if (pipelineMV != VK_NULL_HANDLE) vkDestroyPipeline(dev, pipelineMV, nullptr);
 			if (ppRenderPassMV != VK_NULL_HANDLE) vkDestroyRenderPass(dev, ppRenderPassMV, nullptr);
 			if (layout != VK_NULL_HANDLE) vkDestroyPipelineLayout(dev, layout, nullptr);
@@ -191,7 +195,9 @@ namespace spades {
 
 		VkPipeline VulkanColorCorrectionFilter::BuildPipeline(const char* fragmentShader,
 		                                                      VkPipelineLayout pipelineLayout,
-		                                                      VkRenderPass renderPass) {
+		                                                      VkRenderPass renderPass,
+		                                                      VkSampleCountFlagBits samples,
+		                                                      uint32_t subpass) {
 			VkDevice dev = device->GetDevice();
 			VkPipelineCache cache = renderer.GetPipelineCache();
 
@@ -218,7 +224,7 @@ namespace spades {
 
 			VkPipelineMultisampleStateCreateInfo ms{};
 			ms.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-			ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+			ms.rasterizationSamples = samples;
 
 			VkPipelineDepthStencilStateCreateInfo ds{};
 			ds.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
@@ -258,7 +264,7 @@ namespace spades {
 			pi.pDynamicState = &dyn;
 			pi.layout = pipelineLayout;
 			pi.renderPass = renderPass != VK_NULL_HANDLE ? renderPass : ppRenderPass;
-			pi.subpass = 0;
+			pi.subpass = subpass;
 
 			VkPipeline built = VK_NULL_HANDLE;
 			const VkResult result = vkCreateGraphicsPipelines(dev, cache, 1, &pi, nullptr, &built);
@@ -382,21 +388,7 @@ namespace spades {
 			return set;
 		}
 
-		void VulkanColorCorrectionFilter::Filter(VkCommandBuffer cmd,
-		                                         VulkanImage* input,
-		                                         VulkanImage* output) {
-			SPADES_MARK_FUNCTION();
-
-			int frameSlot = static_cast<int>(renderer.GetCurrentFrameIndex());
-
-			{
-				VkDevice dev = device->GetDevice();
-				for (VkFramebuffer fb : perFrameFramebuffers[frameSlot])
-					vkDestroyFramebuffer(dev, fb, nullptr);
-				perFrameFramebuffers[frameSlot].clear();
-				vkResetDescriptorPool(dev, perFrameDescPool[frameSlot], 0);
-			}
-
+		void VulkanColorCorrectionFilter::ComputeGrade(float out[8], bool ease) {
 			// Compute tint and saturation per-frame to track live fog colour.
 			// Mirrors GLRenderer.cpp:1040-1059.
 			//
@@ -452,6 +444,135 @@ namespace spades {
 			// [0, 1] image shifts blues to purple).
 			float useHdr = (int)renderer.GetSettings().r_hdr ? 1.0f : 0.0f;
 
+			out[0] = tint.x;
+			out[1] = tint.y;
+			out[2] = tint.z;
+			out[3] = enhancement;
+			out[4] = saturation;
+			out[5] = useHdr;
+			out[6] = 0.0F;
+			out[7] = 0.0F;
+
+			// The tint eases towards the scene's fog, as GL's.
+			if (ease)
+				smoothedFogColor = Mix(smoothedFogColor, sceneFogColor, 0.002F);
+		}
+
+		void VulkanColorCorrectionFilter::GradeInPass(VkCommandBuffer cmd, VkRenderPass pass,
+		                                              VkImageView sceneColor,
+		                                              VkSampleCountFlagBits samples,
+		                                              uint32_t width, uint32_t height) {
+			SPADES_MARK_FUNCTION();
+			VkDevice dev = device->GetDevice();
+
+			if (inPassDSL == VK_NULL_HANDLE) {
+				VkDescriptorSetLayoutBinding b{};
+				b.binding = 0;
+				b.descriptorType = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
+				b.descriptorCount = 1;
+				b.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+				VkDescriptorSetLayoutCreateInfo li{};
+				li.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+				li.bindingCount = 1;
+				li.pBindings = &b;
+				if (vkCreateDescriptorSetLayout(dev, &li, nullptr, &inPassDSL) != VK_SUCCESS)
+					SPRaise("Failed to create the in-pass grade's descriptor set layout");
+
+				const VkPushConstantRange pcr =
+				  PushConstantRange<CorrectionPushConstants>(VK_SHADER_STAGE_FRAGMENT_BIT);
+				VkPipelineLayoutCreateInfo pli{};
+				pli.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+				pli.setLayoutCount = 1;
+				pli.pSetLayouts = &inPassDSL;
+				pli.pushConstantRangeCount = 1;
+				pli.pPushConstantRanges = &pcr;
+				if (vkCreatePipelineLayout(dev, &pli, nullptr, &inPassLayout) != VK_SUCCESS)
+					SPRaise("Failed to create the in-pass grade's pipeline layout");
+
+				VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, 1};
+				VkDescriptorPoolCreateInfo pi{};
+				pi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+				pi.poolSizeCount = 1;
+				pi.pPoolSizes = &size;
+				pi.maxSets = 1;
+				if (vkCreateDescriptorPool(dev, &pi, nullptr, &inPassPool) != VK_SUCCESS)
+					SPRaise("Failed to create the in-pass grade's descriptor pool");
+			}
+
+			// The scene's targets are made again (a resize): a pipeline for the new
+			// pass, and the set onto the new colour. Nothing in flight still uses
+			// the old ones: the targets' remaking waited for the device.
+			if (inPassMadeFor != pass) {
+				if (inPassPipeline != VK_NULL_HANDLE)
+					vkDestroyPipeline(dev, inPassPipeline, nullptr);
+				inPassPipeline = BuildPipeline("Shaders/Vulkan/PostFilters/GradeInPass.vk.fs.spv",
+				                               inPassLayout, pass, samples, 1);
+				inPassMadeFor = pass;
+			}
+			if (inPassView != sceneColor) {
+				vkResetDescriptorPool(dev, inPassPool, 0);
+				VkDescriptorSetAllocateInfo ai{};
+				ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+				ai.descriptorPool = inPassPool;
+				ai.descriptorSetCount = 1;
+				ai.pSetLayouts = &inPassDSL;
+				if (vkAllocateDescriptorSets(dev, &ai, &inPassSet) != VK_SUCCESS)
+					SPRaise("Failed to allocate the in-pass grade's descriptor set");
+				VkDescriptorImageInfo img{VK_NULL_HANDLE, sceneColor, VK_IMAGE_LAYOUT_GENERAL};
+				VkWriteDescriptorSet w{};
+				w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+				w.dstSet = inPassSet;
+				w.dstBinding = 0;
+				w.descriptorCount = 1;
+				w.descriptorType = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
+				w.pImageInfo = &img;
+				vkUpdateDescriptorSets(dev, 1, &w, 0, nullptr);
+				inPassView = sceneColor;
+			}
+
+			// A frame may draw the scene pass more than once (the water's
+			// continues it); the tint eases once a frame
+			const int slot = static_cast<int>(renderer.GetCurrentFrameIndex());
+			float grade[8];
+			ComputeGrade(grade, slot != easedInSlot);
+			easedInSlot = slot;
+
+			const CorrectionPushConstants pc{{grade[0], grade[1], grade[2], grade[3]},
+			                                 grade[4], grade[5], 0.0F, 0.0F,
+			                                 {static_cast<float>(samples), 0.0F, 0.0F, 0.0F}};
+
+			const VkViewport viewport{0.0F, 0.0F, static_cast<float>(width),
+			                          static_cast<float>(height), 0.0F, 1.0F};
+			const VkRect2D scissor{{0, 0}, {width, height}};
+			vkCmdSetViewport(cmd, 0, 1, &viewport);
+			vkCmdSetScissor(cmd, 0, 1, &scissor);
+			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, inPassPipeline);
+			vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, inPassLayout, 0, 1,
+			                        &inPassSet, 0, nullptr);
+			PushConstants(cmd, inPassLayout, VK_SHADER_STAGE_FRAGMENT_BIT, pc);
+			vkCmdDraw(cmd, 3, 1, 0, 0);
+		}
+
+		void VulkanColorCorrectionFilter::Filter(VkCommandBuffer cmd,
+		                                         VulkanImage* input,
+		                                         VulkanImage* output) {
+			SPADES_MARK_FUNCTION();
+
+			int frameSlot = static_cast<int>(renderer.GetCurrentFrameIndex());
+
+			{
+				VkDevice dev = device->GetDevice();
+				for (VkFramebuffer fb : perFrameFramebuffers[frameSlot])
+					vkDestroyFramebuffer(dev, fb, nullptr);
+				perFrameFramebuffers[frameSlot].clear();
+				vkResetDescriptorPool(dev, perFrameDescPool[frameSlot], 0);
+			}
+
+			float grade[8];
+			ComputeGrade(grade, true);
+			const Vector3 sceneFogColor = renderer.GetFogColor();
+			const float useHdr = grade[5];
+
 			// The sharpening, as GLColorCorrectionFilter works it out: it recovers the
 			// contrast the fog takes away, so it grows with the fog's luminance as the
 			// scene shows it (none at night), and r_sharpen scales it. Under temporal
@@ -470,13 +591,10 @@ namespace spades {
 			uint32_t h = static_cast<uint32_t>(output->GetHeight());
 
 			CorrectionPushConstants pc{
-			    {tint.x, tint.y, tint.z, enhancement},
-			    saturation, useHdr, sharpening, sharpeningFinalGain,
+			    {grade[0], grade[1], grade[2], grade[3]},
+			    grade[4], useHdr, sharpening, sharpeningFinalGain,
 			    {1.0F / (float)input->GetHeight(), 0.0F, 0.0F, 0.0F}
 			};
-
-			// The tint eases towards the scene's fog, as GL's.
-			smoothedFogColor = Mix(smoothedFogColor, sceneFogColor, 0.002F);
 
 			// The horizontal half of the sharpening's blur, in its own pass
 			Handle<VulkanImage> blurred;

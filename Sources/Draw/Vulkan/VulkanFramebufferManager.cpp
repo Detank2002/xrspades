@@ -65,6 +65,9 @@ namespace spades {
 			viewCount = views >= 2 ? 2U : 1U;
 			useMSAA = sampleCount > VK_SAMPLE_COUNT_1_BIT;
 			resolveInPass = inPassResolve && useMSAA;
+			// The headset's eye format given: the eyes may go straight into its
+			// images, foveated, with no filter after the scene
+			gradeInPass = resolveInPass && colorFormat != VK_FORMAT_UNDEFINED;
 
 			// Determine color format
 			if (colorFormat != VK_FORMAT_UNDEFINED) {
@@ -145,7 +148,8 @@ namespace spades {
 			    device, renderWidth, renderHeight, fbColorFormat,
 			    VK_IMAGE_TILING_OPTIMAL,
 			    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
-			        VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+			        VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+			        (gradeInPass ? VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : 0),
 			    VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, sampleCount, viewCount);
 			renderColorImage->CreateImageView(VK_IMAGE_ASPECT_COLOR_BIT);
 			renderColorImage->CreateSampler(VK_FILTER_LINEAR, VK_FILTER_LINEAR,
@@ -563,12 +567,25 @@ namespace spades {
 				depthAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 			}
 
-			VkSubpassDescription subpass = {};
+			VkSubpassDescription subpasses[2] = {};
+			VkSubpassDescription& subpass = subpasses[0];
 			subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
 			subpass.colorAttachmentCount = 1;
 			subpass.pColorAttachments = &colorAttachmentRef;
-			subpass.pResolveAttachments = resolveInPass ? &resolveAttachmentRef : nullptr;
+			subpass.pResolveAttachments = resolveInPass && !gradeInPass ? &resolveAttachmentRef : nullptr;
 			subpass.pDepthStencilAttachment = &depthAttachmentRef;
+
+			// The grade's (GradesInPass): the multisampled colour, both read (an
+			// input attachment, on chip) and written back, then resolved into the
+			// target as the first subpass did before
+			VkAttachmentReference gradeColorRef = {0, VK_IMAGE_LAYOUT_GENERAL};
+			VkSubpassDescription& gradeSubpass = subpasses[1];
+			gradeSubpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+			gradeSubpass.inputAttachmentCount = 1;
+			gradeSubpass.pInputAttachments = &gradeColorRef;
+			gradeSubpass.colorAttachmentCount = 1;
+			gradeSubpass.pColorAttachments = &gradeColorRef;
+			gradeSubpass.pResolveAttachments = &resolveAttachmentRef;
 
 			// This pass's attachments are reused every frame: the previous frame
 			// wrote them via storeOp, post-process passes sampled them, and
@@ -598,6 +615,22 @@ namespace spades {
 			                           VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT |
 			                           VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
 
+			// The scene's colour, written by the first subpass, read by the grade's,
+			// pixel for pixel
+			VkSubpassDependency gradeDependency = {};
+			gradeDependency.srcSubpass = 0;
+			gradeDependency.dstSubpass = 1;
+			gradeDependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+			gradeDependency.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+			gradeDependency.dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+			                               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+			gradeDependency.dstAccessMask = VK_ACCESS_INPUT_ATTACHMENT_READ_BIT |
+			                                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+			gradeDependency.dependencyFlags =
+			  VK_DEPENDENCY_BY_REGION_BIT | (viewCount > 1 ? VK_DEPENDENCY_VIEW_LOCAL_BIT : 0);
+			const VkSubpassDependency dependencies[2] = {dependency, gradeDependency};
+			const uint32_t subpassCount = gradeInPass ? 2 : 1;
+
 			// Foveation: the density map, read by every scene pass, never written
 			VkAttachmentDescription densityAttachment = {};
 			densityAttachment.format = VK_FORMAT_R8G8_UNORM;
@@ -622,10 +655,11 @@ namespace spades {
 			// the shaders pick their eye with gl_ViewIndex. The correlation mask
 			// says the views are near each other, which lets a tiled GPU share work.
 			const uint32_t viewMask = viewCount > 1 ? 0x3U : 0U;
+			const uint32_t viewMasks[2] = {viewMask, viewMask};
 			VkRenderPassMultiviewCreateInfo multiviewInfo = {};
 			multiviewInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_MULTIVIEW_CREATE_INFO;
-			multiviewInfo.subpassCount = 1;
-			multiviewInfo.pViewMasks = &viewMask;
+			multiviewInfo.subpassCount = subpassCount;
+			multiviewInfo.pViewMasks = viewMasks;
 			multiviewInfo.correlationMaskCount = 1;
 			multiviewInfo.pCorrelationMasks = &viewMask;
 
@@ -643,10 +677,10 @@ namespace spades {
 			renderPassInfo.pNext = passNext;
 			renderPassInfo.attachmentCount = attachmentCount;
 			renderPassInfo.pAttachments = attachments;
-			renderPassInfo.subpassCount = 1;
-			renderPassInfo.pSubpasses = &subpass;
-			renderPassInfo.dependencyCount = 1;
-			renderPassInfo.pDependencies = &dependency;
+			renderPassInfo.subpassCount = subpassCount;
+			renderPassInfo.pSubpasses = subpasses;
+			renderPassInfo.dependencyCount = subpassCount;
+			renderPassInfo.pDependencies = dependencies;
 
 			VkDevice vkDevice = device->GetDevice();
 			if (vkCreateRenderPass(vkDevice, &renderPassInfo, nullptr, &renderPass) != VK_SUCCESS) {
@@ -729,13 +763,17 @@ namespace spades {
 			spriteDependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 
 			VkAttachmentDescription spriteAttachments[] = {spriteColorAttachment, densityAttachment};
+			// Its one subpass's view mask (the scene's passes may have two)
+			VkRenderPassMultiviewCreateInfo spriteMultiviewInfo = multiviewInfo;
+			spriteMultiviewInfo.subpassCount = 1;
 			VkRenderPassFragmentDensityMapCreateInfoEXT spriteDensityInfo = densityInfo;
+			spriteDensityInfo.pNext = viewCount > 1 ? &spriteMultiviewInfo : nullptr;
 			spriteDensityInfo.fragmentDensityMapAttachment.attachment = 1;
 
 			VkRenderPassCreateInfo spriteRenderPassInfo = {};
 			spriteRenderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
 			spriteRenderPassInfo.pNext = densityMapImage ? static_cast<const void*>(&spriteDensityInfo)
-			                             : viewCount > 1 ? static_cast<const void*>(&multiviewInfo)
+			                             : viewCount > 1 ? static_cast<const void*>(&spriteMultiviewInfo)
 			                                             : nullptr;
 			spriteRenderPassInfo.attachmentCount = 1 + densityCount;
 			spriteRenderPassInfo.pAttachments = spriteAttachments;

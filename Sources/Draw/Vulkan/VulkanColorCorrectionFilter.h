@@ -66,6 +66,20 @@ namespace spades {
 			// little every frame as GL does; negative until the first frame
 			Vector3 smoothedFogColor{-1.0F, -1.0F, -1.0F};
 
+			// The grade inside the scene pass (GradeInPass): its pipeline, made for
+			// the scene pass's second subpass, and the input attachment it reads,
+			// made again when the scene's targets are
+			VkDescriptorSetLayout inPassDSL = VK_NULL_HANDLE;
+			VkPipelineLayout inPassLayout = VK_NULL_HANDLE;
+			VkPipeline inPassPipeline = VK_NULL_HANDLE;
+			VkDescriptorPool inPassPool = VK_NULL_HANDLE;
+			VkDescriptorSet inPassSet = VK_NULL_HANDLE;
+			VkRenderPass inPassMadeFor = VK_NULL_HANDLE;
+			VkImageView inPassView = VK_NULL_HANDLE;
+			// The frame slot the fog colour was last eased in, so a frame with
+			// two scene passes eases it once
+			int easedInSlot = -1;
+
 			static constexpr int MAX_FRAME_SLOTS = MaxFrameSlots;
 			VkDescriptorPool perFrameDescPool[MAX_FRAME_SLOTS];
 			std::vector<VkFramebuffer> perFrameFramebuffers[MAX_FRAME_SLOTS];
@@ -83,7 +97,13 @@ namespace spades {
 
 			/** A full-screen pipeline drawing `fragmentShader` with `pipelineLayout` */
 			VkPipeline BuildPipeline(const char* fragmentShader, VkPipelineLayout pipelineLayout,
-			                         VkRenderPass renderPass = VK_NULL_HANDLE);
+			                         VkRenderPass renderPass = VK_NULL_HANDLE,
+			                         VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT,
+			                         uint32_t subpass = 0);
+
+			/** The tint, the enhancement, the saturation and HDR for this frame,
+			 * into the first two vec4s of `out`, easing the tint's fog colour */
+			void ComputeGrade(float out[8], bool ease);
 
 			void CreatePipeline() override {}
 			void CreateRenderPass() override {}
@@ -96,6 +116,14 @@ namespace spades {
 			            VulkanImage* input, VulkanImage* output) override;
 
 			bool SupportsLayers() const override { return pipelineMV != VK_NULL_HANDLE; }
+
+			/** The grade drawn in the scene pass's second subpass, which the
+			 * framebuffer manager makes when the eyes go straight into the
+			 * headset's images (GradesInPass): `pass` is that render pass, begun
+			 * and moved on to its second subpass, `sceneColor` the multisampled
+			 * colour its first one drew. */
+			void GradeInPass(VkCommandBuffer cmd, VkRenderPass pass, VkImageView sceneColor,
+			                 VkSampleCountFlagBits samples, uint32_t width, uint32_t height);
 		};
 
 	} // namespace draw

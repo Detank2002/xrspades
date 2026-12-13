@@ -325,6 +325,10 @@ namespace spades {
 				std::function<bool(VkCommandBuffer, VulkanImage*, VulkanImage*)> run;
 			};
 			std::vector<PostStep> BuildPostSteps(bool eyePass);
+			/** Ends one of the scene's passes (the scene, its continue, the mirror's);
+			 * `eye`: one that may finish the eyes, which then get the grade in the
+			 * pass when no filter can follow them (GradesInPass) */
+			void EndScenePass(VkCommandBuffer commandBuffer, bool eye);
 			/** Multiview: the chain for both eyes, ending in each eye's output. */
 			void RecordMultiviewPostChain(VkCommandBuffer cmd);
 			/** Multiview: make eye `eye` the one being recorded (its view, slot). */

@@ -33,6 +33,7 @@ prompt; newer ones show them and a See all changes button for the rest.
 - New: Ping Size and Ping Opacity settings
 - Fixed: demo replays show team pings and marks in the world, not just on the minimap
 - Fixed: the Linux version starts on Arch and other non-Ubuntu systems
+- Improved: Color Correction now works on Quest with Foveated Rendering on
 - Fixed: no stutter when an explosion takes out a crowd of zombies
 - Fixed: the core alarm stops once the core has fallen
 - Changed: turrets hit harder, and the tank shrugs off less of each hit

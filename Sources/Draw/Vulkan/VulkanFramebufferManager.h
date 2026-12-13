@@ -99,6 +99,9 @@ namespace spades {
 			VkSampleCountFlagBits sampleCount;
 			bool useMSAA;
 			bool resolveInPass = false;
+			// The scene's passes have a second subpass, which may grade the
+			// colour before it is resolved (GradesInPass)
+			bool gradeInPass = false;
 			// Whether the 1x depth copies hold the depth as it is now: set by a
 			// copy, cleared by `InvalidateDepthSamples`
 			bool sceneDepthSampleCurrent = false;
@@ -282,6 +285,14 @@ namespace spades {
 			 * (VulkanRenderer::SceneResolvesInPass): there is no resolved depth or
 			 * stencil, and ResolveScene only makes the pass's resolve visible. */
 			bool ResolvesInPass() const { return resolveInPass; }
+			/** Whether the scene's passes (the scene, its continue, the mirror's)
+			 * have a second subpass, in which the colour correction can grade the
+			 * multisampled colour on chip before the subpass resolves it: when the
+			 * eyes can go straight into the headset's images, which no filter can
+			 * follow. Every instance of these passes has to move on to it
+			 * (vkCmdNextSubpass) before it ends; one that draws nothing there only
+			 * resolves, as before. */
+			bool GradesInPass() const { return gradeInPass; }
 			/** Tells the depth copies below the depth may have changed since they
 			 * last ran (a new frame, or a draw writing depth after the pre-pass),
 			 * so that each copies again; until then a repeated copy is skipped */

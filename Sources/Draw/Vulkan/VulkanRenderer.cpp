@@ -1413,7 +1413,7 @@ namespace spades {
 			if (withModels && modelRenderer)
 				modelRenderer->Prerender(commandBuffer, false);
 
-			vkCmdEndRenderPass(commandBuffer);
+			EndScenePass(commandBuffer, false);
 		}
 
 		uint32_t VulkanRenderer::AcquireFrameImage() {
@@ -2760,7 +2760,7 @@ namespace spades {
 				modelRenderer->RenderSunlightPass(commandBuffer, false);
 			}
 
-			vkCmdEndRenderPass(commandBuffer);
+			EndScenePass(commandBuffer, false);
 
 			// Restore original matrices
 			viewMatrix = originalViewMatrix;
@@ -2954,7 +2954,7 @@ namespace spades {
 			}
 
 			// End offscreen render pass (scene without water is now complete)
-			vkCmdEndRenderPass(commandBuffer);
+			EndScenePass(commandBuffer, true);
 
 			Handle<VulkanImage> offscreenColor = framebufferManager->GetColorImage();
 			Handle<VulkanImage> offscreenDepth = framebufferManager->GetDepthImage();
@@ -3152,7 +3152,7 @@ namespace spades {
 						debugLines.clear();
 				}
 
-				vkCmdEndRenderPass(commandBuffer);
+				EndScenePass(commandBuffer, true);
 
 				// Clear the deferred transparent buffers now that they've been drawn.
 				if (!useSoftParticles && spriteRenderer && !keepSceneLists)
@@ -3580,6 +3580,26 @@ namespace spades {
 		vkCmdEndRenderPass(commandBuffer);
 
 			vkEndCommandBuffer(commandBuffer);
+		}
+
+		void VulkanRenderer::EndScenePass(VkCommandBuffer commandBuffer, bool eye) {
+			// The scene's passes may have the grade's subpass (GradesInPass), which
+			// every one of them moves on to; it resolves, and when the eyes go
+			// straight into the headset's images (no filter can follow them) it
+			// first grades the colour as the colour correction would after them.
+			// Not the mirror's, nor a frame drawn the copied way (its filters
+			// grade it), nor the scope's own targets.
+			if (framebufferManager->GradesInPass()) {
+				vkCmdNextSubpass(commandBuffer, VK_SUBPASS_CONTENTS_INLINE);
+				if (eye && (int)r_colorCorrection && colorCorrectionFilter &&
+				    framebufferManager->GetDirectTarget() >= 0)
+					colorCorrectionFilter->GradeInPass(
+					  commandBuffer, framebufferManager->GetRenderPass(),
+					  framebufferManager->GetColorImage()->GetImageView(),
+					  framebufferManager->GetSampleCount(), static_cast<uint32_t>(renderWidth),
+					  static_cast<uint32_t>(renderHeight));
+			}
+			vkCmdEndRenderPass(commandBuffer);
 		}
 
 		std::vector<VulkanRenderer::PostStep> VulkanRenderer::BuildPostSteps(bool eyePass) {
