@@ -61,7 +61,7 @@ DEFINE_SPADES_SETTING(vr_refreshRate, "0");
 // the asymmetric path, and a way back if a runtime mishandles it.
 DEFINE_SPADES_SETTING(vr_symmetricFrustum, "0");
 // Foveated rendering, by the headset's runtime (XR_FB_foveation): each eye's
-// edges shaded at lower density, 0 off, 1 low, 2 medium, 3 high, 4 high top
+// edges shaded at lower density, 0 off, 1 low, 2 medium, 3 high
 // (high, and more off the top of each eye, which a player seldom looks at; Meta's
 // runtime knows it, though OpenXR's headers stop at high). Whether it is
 // on at all is read at start (the renderer's passes are made for it or not);
@@ -1592,7 +1592,9 @@ namespace spades {
 			const XRSwapchain& sc = eyeSwapchains[0];
 			if (sc.handle == XR_NULL_HANDLE || sc.densityImages.empty())
 				return;
-			const int level = std::max(0, std::min(4, (int)vr_foveation));
+			// High (3) at most: Meta's High Top (4) is refused by the Quest's runtime
+			// now ("level 4 unsupported, using level 3"), so it was High anyway
+			const int level = std::max(0, std::min(3, (int)vr_foveation));
 			const bool dynamic = level > 0 && (bool)vr_foveationDynamic;
 			const int want = level + (dynamic ? 8 : 0);
 			if (want == appliedFoveation)
@@ -1608,12 +1610,9 @@ namespace spades {
 			}
 			if (!pfnCreateFoveationProfile || !pfnDestroyFoveationProfile || !pfnUpdateSwapchain)
 				return;
-			// High top: Meta's XR_FOVEATION_LEVEL_HIGH_TOP_FB, not in OpenXR's
-			// headers. A runtime that does not know it refuses the profile, and
-			// the level before stays.
 			static const XrFoveationLevelFB kLevels[] = {
 			  XR_FOVEATION_LEVEL_NONE_FB, XR_FOVEATION_LEVEL_LOW_FB, XR_FOVEATION_LEVEL_MEDIUM_FB,
-			  XR_FOVEATION_LEVEL_HIGH_FB, static_cast<XrFoveationLevelFB>(4)};
+			  XR_FOVEATION_LEVEL_HIGH_FB};
 			XrFoveationLevelProfileCreateInfoFB li{XR_TYPE_FOVEATION_LEVEL_PROFILE_CREATE_INFO_FB};
 			li.level = kLevels[level];
 			li.verticalOffset = 0.0F;

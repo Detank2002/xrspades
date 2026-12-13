@@ -974,6 +974,11 @@ namespace spades {
 				// The rifle scope (vr_scope), while an eye is behind its lens this
 				// frame: where the lens is, for drawing it into each eye.
 				bool scopeActive = false;
+				// Whether the VR system was told this frame to hold the wrist
+				// panel in the hand for the big map: what the panel is drawn with,
+				// so a map closed later in the frame does not put the wrist's HUD
+				// in the hand for a frame
+				bool heldMapPlaced = false;
 				// The lens is through a wall: drawn black, never the far side.
 				bool scopeBlocked = false;
 				Vector3 scopeLensPos{0.0F, 0.0F, 0.0F};

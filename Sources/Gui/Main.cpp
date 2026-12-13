@@ -954,6 +954,9 @@ int main(int argc, char** argv) {
 				vr_foveation = 2;
 			cl_zsFoveationDefaulted = 1;
 		}
+		// High Top (4) is gone: the Quest's runtime gave High in its place
+		if ((int)vr_foveation > 3)
+			vr_foveation = 3;
 		if (!static_cast<bool>(cl_zsFoveationSteady)) {
 			vr_foveationDynamic = 0;
 			cl_zsFoveationSteady = 1;

@@ -81,6 +81,10 @@ namespace spades {
 				bgcolor.w = 0.15F;
 			}
 
+			// A dark backing under every row: the menu's map is behind the list, and
+			// white names vanished against a snowy one
+			SetColorNP(r, MakeVector4(0.0F, 0.0F, 0.0F, 0.55F));
+			r.DrawImage(nullptr, AABB2(pos.x + 1.0F, pos.y + 1.0F, sz.x, sz.y));
 			SetColorNP(r, bgcolor);
 			r.DrawImage(nullptr, AABB2(pos.x + 1.0F, pos.y + 1.0F, sz.x, sz.y));
 

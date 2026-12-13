@@ -3591,7 +3591,10 @@ namespace spades {
 					bool largeMap = largeMapView->IsZoomed();
 					// In a headset the big map is held in the off hand, on the wrist
 					// panel's image (the VR system put the panel there this frame).
-					const bool heldMap = onWrist && largeMap && (int)vr_heldMap;
+					// As the panel was placed this frame (a button may have
+					// opened or closed the map since): the wrist's HUD must not
+					// show for a frame where the map is held, nor the map on the wrist
+					const bool heldMap = onWrist && vrRig.heldMapPlaced;
 
 					if (!onWrist || (!wristIsKeyboard && renderer->SetVRCanvas(1))) {
 						vrWristPass = onWrist;

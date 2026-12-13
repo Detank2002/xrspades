@@ -1470,8 +1470,9 @@ namespace spades {
 					}
 				}
 			}
-			vr->SetHeldMap((int)vr_heldMap && (int)vr_wristHud && largeMapView &&
-			               largeMapView->IsZoomed());
+			vrRig.heldMapPlaced = (int)vr_heldMap && (int)vr_wristHud && largeMapView &&
+			                      largeMapView->IsZoomed();
+			vr->SetHeldMap(vrRig.heldMapPlaced);
 			if (dt > 0.0F)
 				vrRig.fps = vrRig.fps <= 0.0F ? 1.0F / dt : Mix(vrRig.fps, 1.0F / dt, 0.05F);
 			UpdateVRComfortCamera(dt);

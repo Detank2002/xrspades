@@ -34,6 +34,9 @@ prompt; newer ones show them and a See all changes button for the rest.
 - Fixed: demo replays show team pings and marks in the world, not just on the minimap
 - Fixed: the Linux version starts on Arch and other non-Ubuntu systems
 - Improved: Color Correction now works on Quest with Foveated Rendering on
+- Changed: Foveated Rendering tops out at High; High Top was always High on Quest
+- Fixed: server names are readable over a bright menu background
+- Fixed: closing the held map no longer flashes the wrist HUD in your hand
 - Fixed: no stutter when an explosion takes out a crowd of zombies
 - Fixed: the core alarm stops once the core has fallen
 - Changed: turrets hit harder, and the tank shrugs off less of each hit
