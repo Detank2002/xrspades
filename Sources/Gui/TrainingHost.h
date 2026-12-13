@@ -49,6 +49,8 @@ namespace spades {
 			training::Scenario scenario = training::Scenario::Gridshot;
 			int weapon = 0;
 			bool highlight = false;
+			/** Friends may join by a room code (Tower Defense). */
+			bool friends = false;
 		};
 
 		class TrainingHost {
@@ -88,6 +90,8 @@ namespace spades {
 			/** Why it failed, in the server's own words. */
 			std::string GetError();
 			int GetPort() const { return port; }
+			/** The room code friends join this course with, "" when it is not open to them. */
+			std::string GetJoinCode();
 
 			/** True while the course is up: the client then plays it (joins at
 			 * once outside the tower defense, which waits on the team

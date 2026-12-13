@@ -75,6 +75,10 @@ namespace spades {
 			return (ui && ui->client) ? ui->client->GetTime() : 0.0F;
 		}
 		
+		std::string ClientUIHelper::GetRoomCode() const {
+			return (ui && ui->client) ? ui->client->GetRoomCode() : std::string();
+		}
+
 		std::string ClientUIHelper::GetServerName() const {
 			return (ui && ui->client) ? ui->client->GetServerName() : std::string();
 		}

@@ -18,6 +18,7 @@
 
  */
 
+#include <Gui/TrainingHost.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdarg>
@@ -374,6 +375,9 @@ namespace spades {
 				const std::string server =
 				  serverName.empty() ? hostname.ToString(false) : serverName;
 				addLine("Server: " + server, white);
+				const std::string roomCode = GetRoomCode();
+				if (!roomCode.empty())
+					addLine("Room code: " + roomCode, white);
 				if (!gameMode.empty())
 					addLine("Mode: " + gameMode + (world->IsModeFFA() ? " (FFA)" : ""), white);
 
@@ -532,6 +536,15 @@ namespace spades {
 						ray.startSolid ? " (inside a block)" : ""), white);
 				}
 			}
+		}
+
+		std::string Client::GetRoomCode() const {
+			// the room this client joined, or the one this course is open to friends under
+			if (hostname.IsRoom())
+				return hostname.GetRoomCode();
+			if (gui::TrainingHost::Get().IsActive())
+				return gui::TrainingHost::Get().GetJoinCode();
+			return std::string();
 		}
 
 		void Client::DrawDebugScreen() {

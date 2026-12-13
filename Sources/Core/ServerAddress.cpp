@@ -61,6 +61,8 @@ namespace spades {
 	}
 
 	std::string ServerAddress::StripProtocol(const std::string& address) {
+		if (address.find("atyha://") == 0)
+			return address.substr(8);
 		if (address.find("aos:///") == 0)
 			return address.substr(7);
 		else if (address.find("aos://") == 0)
@@ -68,7 +70,38 @@ namespace spades {
 		return address;
 	}
 
+	namespace {
+		// "HK4M-7TRW" with an optional "/password"; the hyphen keeps hostnames and the
+		// integer addresses of the classic protocol from being taken for a code.
+		std::regex const roomRegex{"[A-Za-z0-9]{4}-[A-Za-z0-9]{4}(/.*)?"};
+	} // namespace
+
+	bool ServerAddress::IsRoom() const {
+		if (mAddress.find("atyha://") == 0)
+			return true;
+		// also behind "aos://", which is all the command line takes
+		return std::regex_match(StripProtocol(mAddress), roomRegex);
+	}
+
+	std::string ServerAddress::GetRoomCode() const {
+		std::string body = StripProtocol(mAddress);
+		return body.substr(0, body.find('/'));
+	}
+
+	std::string ServerAddress::GetRoomPassword() const {
+		std::string body = StripProtocol(mAddress);
+		size_t pos = body.find('/');
+		return pos == std::string::npos ? std::string() : body.substr(pos + 1);
+	}
+
 	ENetAddress ServerAddress::GetENetAddress() const {
+		if (IsRoom()) {
+			// no address: the room is reached through its code
+			ENetAddress none;
+			none.host = 0;
+			none.port = 0;
+			return none;
+		}
 		std::string address = StripProtocol(mAddress);
 
 		ENetAddress addr;
@@ -96,6 +129,8 @@ namespace spades {
 	}
 
 	std::string ServerAddress::GetIPString() const {
+		if (IsRoom())
+			return GetRoomCode();
 		ENetAddress addr = GetENetAddress();
 		char buf[64];
 		if (enet_address_get_host_ip(&addr, buf, sizeof(buf)) == 0)
@@ -104,6 +139,8 @@ namespace spades {
 	}
 	
 	std::string ServerAddress::GetDisplayName() const {
+		if (IsRoom())
+			return _Tr("ServerAddress", "Room {0}", GetRoomCode());
 		std::string address = StripProtocol(mAddress);
 
 		size_t pos = address.find(':');
