@@ -65,6 +65,8 @@
 // window, and drawn at vr_uiSupersample times that before being filtered down.
 DEFINE_SPADES_SETTING(vr_uiWidth, "1280");
 SPADES_SETTING(vr_debugScope);
+// Tests: Hold The Frame Rate acts as if the GPU took this many times as long
+DEFINE_SPADES_SETTING(vr_debugGpuSlowdown, "1");
 // Which eye the monitor shows (0 left, 1 right).
 DEFINE_SPADES_SETTING(vr_mirrorEye, "0");
 DEFINE_SPADES_SETTING(vr_uiSupersample, "2");
@@ -251,7 +253,8 @@ namespace spades {
 			return true;
 		}
 
-		void VulkanRenderer::RecordVRTimestamp(VkCommandBuffer cmd, bool start) {
+		void VulkanRenderer::RecordVRTimestamp(VkCommandBuffer cmd, bool start,
+		                                       bool bothEyesDone) {
 			if (!vrTimestampsOk)
 				return;
 			// A span opens where an eye's command buffer starts and closes where
@@ -271,7 +274,7 @@ namespace spades {
 				vrTimestampOpen = vrEyeIndex;
 				vrTimestampSpans[vrTimestampSet] |= 1u << vrEyeIndex;
 			} else if (vrTimestampOpen >= 0 && (vrEyeIndex == vrTimestampOpen || vrEyeIndex == 1)) {
-				if (multiview && vrEyeIndex != 1)
+				if (multiview && vrEyeIndex != 1 && !bothEyesDone)
 					return; // the left eye's output, half way through the one buffer
 				const uint32_t q = set + static_cast<uint32_t>(vrTimestampOpen) * 2u + 1u;
 				vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, vrTimestampPool, q);
@@ -307,10 +310,9 @@ namespace spades {
 				}
 			}
 
-			// Foveated, the eyes stay the headset's size: drawn smaller they could
-			// not go straight into its images (PrepareDirectEyes), and the
-			// runtime's dynamic foveation holds the frame rate instead
-			if (!(int)vr_dynamicResolution || foveation > 0 || !vrTimestampsOk ||
+			// Foveated, the headset's eye images themselves are made smaller
+			// (VulkanRenderer::BeginScene), so the eyes still go straight into them
+			if (!(int)vr_dynamicResolution || !vrTimestampsOk ||
 			    vrGpuMs <= 0.0F || budgetMs <= 0.0F) {
 				vrResolutionLevel = 0;
 				return;
@@ -323,14 +325,15 @@ namespace spades {
 			// targets, which is a stall.
 			vrHoldTime += dt;
 			const int top = 4;
-			vrOverTime = vrGpuMs > budgetMs * 0.85F ? vrOverTime + dt : 0.0F;
+			const float gpuMs = vrGpuMs * std::max(1.0F, (float)vr_debugGpuSlowdown);
+			vrOverTime = gpuMs > budgetMs * 0.85F ? vrOverTime + dt : 0.0F;
 			bool roomToGrow = false;
 			if (vrResolutionLevel > 0) {
 				const float now = VRResolutionScale();
 				--vrResolutionLevel;
 				const float bigger = VRResolutionScale();
 				++vrResolutionLevel;
-				const float predicted = vrGpuMs * (bigger * bigger) / (now * now);
+				const float predicted = gpuMs * (bigger * bigger) / (now * now);
 				roomToGrow = predicted < budgetMs * 0.72F;
 			}
 			vrUnderTime = roomToGrow ? vrUnderTime + dt : 0.0F;
@@ -345,7 +348,7 @@ namespace spades {
 				return;
 			}
 			vrHoldTime = vrOverTime = vrUnderTime = 0.0F;
-			SPLog("[VR] GPU %.1fms of a %.1fms frame: eyes now drawn at %d%%", vrGpuMs, budgetMs,
+			SPLog("[VR] GPU %.1fms of a %.1fms frame: eyes now drawn at %d%%", gpuMs, budgetMs,
 			      static_cast<int>(VRResolutionScale() * 100.0F + 0.5F));
 		}
 

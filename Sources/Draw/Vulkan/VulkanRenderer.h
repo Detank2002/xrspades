@@ -274,6 +274,8 @@ namespace spades {
 			// none: every scene target set (the eyes', the scope's) is made with
 			// a density map in its passes, the runtime's for the direct eyes.
 			int foveation = 0;
+			// The scale the headset's eye images were last made at (foveated)
+			float lastEyeScale = 1.0F;
 			// Direct eyes: the scene pass resolves straight into the headset's
 			// eye images (one two-layer swapchain, an eye a layer) and the eyes'
 			// labels are drawn onto them there, with no copies; the runtime's
@@ -410,7 +412,7 @@ namespace spades {
 			float vrOverTime = 0.0F, vrUnderTime = 0.0F, vrHoldTime = 0.0F;
 			int vrResolutionLevel = 0; // 0: full size
 			float VRResolutionScale() const;
-			void RecordVRTimestamp(VkCommandBuffer cmd, bool start);
+			void RecordVRTimestamp(VkCommandBuffer cmd, bool start, bool bothEyesDone = false);
 			void UpdateVRResolution(float budgetMs, float dt);
 			/** The 2D layout of an eye's overlay: half the eye's pixels, drawn at
 			 * 2x, so text there is the size and sharpness of the panels'. */

@@ -891,7 +891,7 @@ namespace spades {
 				growY = std::max(growY, (2.0F * ty) / (u + d));
 			}
 
-			float scale = std::max(0.25F, std::min((float)vr_renderScale, 2.0F));
+			float scale = std::max(0.25F, std::min((float)vr_renderScale, 2.0F)) * eyeScale;
 			auto size = [&](uint32_t rec, uint32_t max, float grow) {
 				uint32_t s = static_cast<uint32_t>(rec * scale * grow + 0.5F);
 				s = std::min(std::max(s, 64U), max);
@@ -1567,6 +1567,16 @@ namespace spades {
 				frameState.handTracked[h] = true;
 			}
 #endif
+		}
+
+		bool OpenXRSystem::SetEyeScale(float scale) {
+			if (std::fabs(scale - eyeScale) < 0.001F)
+				return false;
+			eyeScale = scale;
+			if (eyeSwapchains[0].handle == XR_NULL_HANDLE)
+				return false;
+			CreateEyeSwapchains();
+			return true;
 		}
 
 		void OpenXRSystem::SetEyeLayout(bool layered, bool foveated) {

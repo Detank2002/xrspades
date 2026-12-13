@@ -148,6 +148,12 @@ namespace spades {
 			const XRSwapchain& GetEyeSwapchain() const { return eyeSwapchains[0]; }
 			/** Counts up each time the eye images are made again. */
 			uint32_t GetEyeSwapchainGeneration() const { return eyeSwapchainGeneration; }
+			/** Makes the eye images again at `scale` of their size (Hold The
+			 * Frame Rate with foveation: the eyes go straight into these images,
+			 * and the runtime's density map is laid out for the whole image, so
+			 * the images themselves shrink). The caller has the GPU idle. True if
+			 * they were made again. */
+			bool SetEyeScale(float scale);
 
 			/** The HUD panel's image, `width` x `height`; the swapchain is
 			 * (re)created to match. Same layout rules as the eye images. */
@@ -260,6 +266,7 @@ namespace spades {
 			bool eyesFoveated = false;
 			// The level (and 8 if dynamic) last given to the runtime: -1 none yet
 			int appliedFoveation = -1;
+			float eyeScale = 1.0F;
 			XrFoveationProfileFB foveationProfile = XR_NULL_HANDLE;
 			PFN_xrCreateFoveationProfileFB pfnCreateFoveationProfile = nullptr;
 			PFN_xrDestroyFoveationProfileFB pfnDestroyFoveationProfile = nullptr;

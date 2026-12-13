@@ -1227,7 +1227,19 @@ namespace spades {
 					vrEyesWanted = true;
 					// Drawn smaller when the GPU cannot keep up; scaled up to the
 					// headset's image in Flip.
-					const float scale = VRResolutionScale();
+					float scale = VRResolutionScale();
+					// Foveated, the eyes go straight into the headset's images:
+					// those are made smaller instead (their density map is laid
+					// out for the whole image), and the scene matches them
+					if (foveation > 0) {
+						auto* xr = vr::GetOpenXRSystem();
+						if (std::fabs(scale - lastEyeScale) > 0.001F) {
+							vkDeviceWaitIdle(device->GetDevice());
+							xr->SetEyeScale(scale);
+							lastEyeScale = scale;
+						}
+						scale = 1.0F;
+					}
 					EnsureRenderSize(std::max(16, static_cast<int>(fs.eyeWidth * scale)),
 					                 std::max(16, static_cast<int>(fs.eyeHeight * scale)));
 				}
@@ -3852,7 +3864,9 @@ namespace spades {
 			}
 			// The direct eyes: the scene is already in the headset's image
 			if (framebufferManager->GetDirectTarget() >= 0) {
-				RecordVRTimestamp(cmd, false);
+				// Both eyes are done here: the frame's GPU time closes (it never
+				// did, so Hold The Frame Rate had no time to go by)
+				RecordVRTimestamp(cmd, false, true);
 				return;
 			}
 			// Each eye's picture goes on from where the chain left it: a layer of

@@ -820,9 +820,8 @@ namespace spades {
 				"anyway, so the headset has more time for the rest. Turning it on or "
 				"off takes effect at the next start; the level changes at once. Needs "
 				"both eyes in one pass, and not the Quality preset. While it is on, "
-				"the eyes stay at full resolution (Hold The Frame Rate does not lower "
-				"it) and filters such as FXAA are not used in the headset (colour "
-				"correction still is)."));
+				"filters such as FXAA are not used in the headset (colour correction "
+				"still is)."));
 			l.AddSliderField(_Tr("Preferences", "Eye Resolution"), "vr_renderScale", 0.5F, 1.5F,
 			                 0.05F, NumberFormatter(0, "%" + restart, "", 100));
 			l.AddSliderField(_Tr("Preferences", "Text Sharpness"), "vr_uiSupersample", 1, 3, 1,
