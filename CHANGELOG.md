@@ -38,6 +38,8 @@ prompt; newer ones show them and a See all changes button for the rest.
 - Fixed: server names are readable over a bright menu background
 - Fixed: closing the held map no longer flashes the wrist HUD in your hand
 - Fixed: Hold The Frame Rate now works with Foveated Rendering on
+- New: Very Low graphics preset for weak laptops
+- New: the startup window has the quality presets, render scale and block outlines
 - Fixed: no stutter when an explosion takes out a crowd of zombies
 - Fixed: the core alarm stops once the core has fallen
 - Changed: turrets hit harder, and the tank shrugs off less of each hit

@@ -31,6 +31,7 @@
 #include <Gui/Utils/DisplayUtils.h>
 #include <Gui/StartupScreenHelper.h>
 #include <Gui/UI/Framework/UIManager.h>
+#include <Gui/UI/Settings/QualityPresets.h>
 
 namespace spades {
 	namespace gui {
@@ -165,7 +166,44 @@ namespace spades {
 				Handle<StartupScreenConfigView> cfg =
 				    Handle<StartupScreenConfigView>::New(manager);
 
-				// TODO: Add r_temporalAA when it's more complete
+				// The game's own presets (Settings > Graphics), so the two agree
+				cfg->AddRow(
+				    Handle<StartupScreenConfigSelectItemEditor>::New(
+				        ui,
+				        Handle<StartupScreenGraphicsPresetConfig>::New()
+				            .Cast<StartupScreenGenericConfig>(),
+				        "custom|0|1|2|3|4",
+				        _Tr("StartupScreen",
+				            "Quality Preset:Sets the anti-aliasing, shadows, water, particles, "
+				            "lighting, effects and render scale together, as Settings > "
+				            "Graphics does in the game. Very Low is for weak laptops: it "
+				            "draws at 75% of the screen with fewer, smaller particles. High "
+				            "is the defaults. Changing a setting by hand makes it Custom.|"
+				            "Custom|Very Low|Low|Medium|High|Ultra"))
+				        .Cast<UIElement>());
+
+				cfg->AddRow(
+				    Handle<StartupScreenConfigSelectItemEditor>::New(
+				        ui,
+				        Handle<StartupScreenConfig>::New(ui, "r_scale")
+				            .Cast<StartupScreenGenericConfig>(),
+				        "0.5|0.75|1|1.25|1.5|2",
+				        _Tr("StartupScreen",
+				            "Render Scale:Draws the 3D at this size of the screen. Below "
+				            "100% is faster and softer; above it smooths edges like "
+				            "anti-aliasing, at a cost.|"
+				            "50%|75%|100%|125%|150%|200%"))
+				        .Cast<UIElement>());
+
+				cfg->AddRow(Handle<StartupScreenConfigCheckItemEditor>::New(
+				                ui,
+				                Handle<StartupScreenConfig>::New(ui, "r_outlines")
+				                    .Cast<StartupScreenGenericConfig>(),
+				                "0", "1", _Tr("StartupScreen", "Block Outlines"),
+				                _Tr("StartupScreen",
+				                    "Draws a thin line along the edges of blocks."))
+				                .Cast<UIElement>());
+
 				cfg->AddRow(
 				    Handle<StartupScreenConfigSelectItemEditor>::New(
 				        ui,
@@ -772,6 +810,23 @@ namespace spades {
 				return helper.CheckConfigCapability("r_multisamples", v) +
 				       helper.CheckConfigCapability("r_fxaa", "0");
 			}
+		}
+
+		std::string StartupScreenGraphicsPresetConfig::GetValue() {
+			const auto& presets = GetPCQualityPresets();
+			for (size_t i = 0; i < presets.size(); i++)
+				if (MatchesQualityPreset(presets[i]))
+					return std::to_string(i);
+			return "custom";
+		}
+
+		void StartupScreenGraphicsPresetConfig::SetValue(const std::string& v) {
+			const auto& presets = GetPCQualityPresets();
+			if (v == "custom")
+				return;
+			const size_t i = static_cast<size_t>(std::atoi(v.c_str()));
+			if (i < presets.size())
+				ApplyQualityPreset(presets[i]);
 		}
 
 		// -- StartupScreenAudioTab --

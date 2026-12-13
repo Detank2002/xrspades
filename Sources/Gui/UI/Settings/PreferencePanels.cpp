@@ -539,8 +539,9 @@ namespace spades {
 				"tab: Performance is what it starts with."));
 #else
 			l.AddQualityPresetField(_Tr("Preferences", "Quality Preset"), GetPCQualityPresets(),
-			                        {_Tr("Preferences", "Low"), _Tr("Preferences", "Medium"),
-			                         _Tr("Preferences", "High"), _Tr("Preferences", "Ultra")},
+			                        {_Tr("Preferences", "Very Low"), _Tr("Preferences", "Low"),
+			                         _Tr("Preferences", "Medium"), _Tr("Preferences", "High"),
+			                         _Tr("Preferences", "Ultra")},
 			                        _Tr("Preferences", "Custom"));
 			l.AddHelp(_Tr("Preferences",
 				"Sets the anti-aliasing, shadows, water, particles, lighting and "

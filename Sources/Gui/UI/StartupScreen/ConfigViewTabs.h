@@ -116,6 +116,15 @@ namespace spades {
 			std::string CheckValueCapability(const std::string& v) override;
 		};
 
+		/** The game's quality presets (Settings > Graphics), Very Low to
+		 * Ultra: the preset's index, or "custom" when none matches. */
+		class StartupScreenGraphicsPresetConfig : public StartupScreenGenericConfig {
+		public:
+			std::string GetValue() override;
+			void SetValue(const std::string& v) override;
+			std::string CheckValueCapability(const std::string&) override { return ""; }
+		};
+
 		/** The Audio tab: backend selection + OpenAL settings. */
 		class StartupScreenAudioTab : public ui::UIElement {
 			StartupScreenHelper* helper; // weak

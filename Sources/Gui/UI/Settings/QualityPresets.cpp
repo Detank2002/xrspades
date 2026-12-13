@@ -62,20 +62,30 @@ namespace spades {
 			  "r_lensFlareDynamic", "r_colorCorrection", "r_softParticles", "r_fogShadow",
 			  "r_ssao",         "r_water",    "r_maxAnisotropy",  "r_shadowMapSize",
 			  "r_dlights",      "r_modelShadows", "r_radiosity",  "r_physicalLighting",
-			  "r_scale"};
+			  "r_scale",
+			  "cg_particles", "cg_particlesGrenadeNum", "cg_particlesBloodNum",
+			  "cg_particleSize"};
+			// Very Low, for weak laptops: Low drawn at 75% (scaled up to the
+			// screen), smaller shadows, and the headset's fewer, smaller particles.
+			// The headset's other savings (both eyes in one pass, the pass
+			// resolving itself, the water in the scene's pass) are for its tiled
+			// GPU and do nothing on a laptop's.
 			static const std::vector<QualityPreset> presets = {
+			  Level("Very Low", keys,
+			        {"0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "1", "512", "0", "0", "0",
+			         "0", "0.75", "1", "24", "2", "0.6"}),
 			  Level("Low", keys,
 			        {"0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "1", "1024", "0", "0", "0",
-			         "0", "1"}),
+			         "0", "1", "2", "64", "4", "1"}),
 			  Level("Medium", keys,
 			        {"0", "0", "0", "1", "0", "0", "1", "0", "0", "1", "4", "1024", "1", "1", "0",
-			         "0", "1"}),
+			         "0", "1", "2", "64", "4", "1"}),
 			  Level("High", keys,
 			        {"0", "0", "1", "1", "1", "0", "1", "0", "0", "2", "8", "2048", "1", "1", "0",
-			         "0", "1.25"}),
+			         "0", "1.25", "2", "64", "4", "1"}),
 			  Level("Ultra", keys,
 			        {"4", "0", "1", "1", "1", "0", "1", "1", "1", "3", "16", "4096", "1", "1", "1",
-			         "1", "1.5"}),
+			         "1", "1.5", "2", "64", "4", "1"}),
 			};
 			return presets;
 		}
