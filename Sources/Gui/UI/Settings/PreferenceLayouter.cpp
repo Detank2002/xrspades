@@ -263,13 +263,18 @@ namespace spades {
 		    bool enabled) {
 			UIElement* container = CreateBasicLabel(caption, enabled);
 
+			// More than four buttons go on two rows (the second row has no
+			// caption): six in one row squashed their names
 			const size_t count = presets.size() + 1;
-			float width = (fieldWidth - (count - 1)) / count;
+			const size_t perRow = count > 4 ? (count + 1) / 2 : count;
+			float width = (fieldWidth - (perRow - 1)) / perRow;
+			UIElement* secondRow = count > perRow ? CreateItem() : nullptr;
 			auto place = [&](Handle<ConfigToggleButtonBase> button, size_t i) {
+				const size_t col = i % perRow;
 				button->SetBounds(
-				    AABB2(fieldX + static_cast<float>(i) * (width + 1.0F), 2.0F, width, 28.0F));
+				    AABB2(fieldX + static_cast<float>(col) * (width + 1.0F), 2.0F, width, 28.0F));
 				button->enable = enabled;
-				container->AddChild(button.GetPointerOrNull());
+				(i < perRow ? container : secondRow)->AddChild(button.GetPointerOrNull());
 			};
 			for (size_t i = 0; i < presets.size(); ++i)
 				place(Handle<QualityPresetButton>::New(&parent->GetManager(), labels[i], caption,
