@@ -358,6 +358,7 @@ jobs:
             zlib1g-dev \
             libvulkan-dev \
             glslang-tools \
+            libspirv-cross-c-shared-dev \
             libopenxr-dev \
             libjsoncpp-dev
 

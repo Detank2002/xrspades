@@ -3609,7 +3609,8 @@ namespace spades {
 					  commandBuffer, framebufferManager->GetRenderPass(),
 					  framebufferManager->GetColorImage()->GetImageView(),
 					  framebufferManager->GetSampleCount(), static_cast<uint32_t>(renderWidth),
-					  static_cast<uint32_t>(renderHeight));
+					  static_cast<uint32_t>(renderHeight),
+					  framebufferManager->GetTargetGeneration());
 			}
 			vkCmdEndRenderPass(commandBuffer);
 		}

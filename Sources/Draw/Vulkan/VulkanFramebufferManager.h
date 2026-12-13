@@ -293,6 +293,9 @@ namespace spades {
 			 * (vkCmdNextSubpass) before it ends; one that draws nothing there only
 			 * resolves, as before. */
 			bool GradesInPass() const { return gradeInPass; }
+			/** Counts up each time the scene's targets are made (a handle's
+			 * value may come back for a new object, so it cannot say this). */
+			uint32_t GetTargetGeneration() const { return targetGeneration; }
 			/** Tells the depth copies below the depth may have changed since they
 			 * last ran (a new frame, or a draw writing depth after the pre-pass),
 			 * so that each copies again; until then a repeated copy is skipped */
@@ -317,6 +320,9 @@ namespace spades {
 				return useMSAA ? mirrorDepthResolveImage : mirrorDepthSampleImage;
 			}
 			VkSampleCountFlagBits GetSampleCount() const { return sampleCount; }
+		private:
+			uint32_t targetGeneration = 0;
+		public:
 
 			// Resolves the multisampled scene colour into renderColorResolveImage
 			// (single-sample), which the post-process chain then samples. No-op when

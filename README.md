@@ -148,16 +148,12 @@ cd build && ./bin/zerospades
 On an older Arch without `sdl2-compat`, use `sdl2` instead.
 
 ### Linux — Ubuntu 24.04
-Ubuntu doesn't package the SPIRV-Cross library the Vulkan renderer needs,
-so get it from LunarG's Vulkan SDK repository (it also brings `glslang`):
 ```bash
-sudo apt-get install -y build-essential cmake ninja-build git wget \
+sudo apt-get install -y build-essential cmake ninja-build git \
   libsdl2-dev libsdl2-image-dev libglew-dev libfreetype6-dev \
   libcurl4-openssl-dev libogg-dev libopus-dev libopusfile-dev zlib1g-dev \
+  libvulkan-dev glslang-tools libspirv-cross-c-shared-dev \
   libopenxr-dev libjsoncpp-dev
-wget -qO- https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo tee /etc/apt/trusted.gpg.d/lunarg.asc
-sudo wget -qO /etc/apt/sources.list.d/lunarg-vulkan-noble.list https://packages.lunarg.com/vulkan/lunarg-vulkan-noble.list
-sudo apt-get update && sudo apt-get install -y vulkan-sdk
 cmake -S . -B build -G Ninja -D CMAKE_BUILD_TYPE=Release
 cmake --build build
 cd build && ./bin/zerospades
@@ -206,9 +202,9 @@ On an Intel Mac, use `-D VCPKG_TARGET_TRIPLET=x64-osx` and
 
 ### If the build stops
 * **`spirv-cross not found`**: install SPIRV-Cross (Arch: `spirv-cross`;
-  Ubuntu: the Vulkan SDK, as above). The Vulkan renderer can't run
+  Ubuntu: `libspirv-cross-c-shared-dev`). The Vulkan renderer can't run
   without it.
-* **`glslangValidator not found`**: install `glslang` (Arch) or the Vulkan SDK.
+* **`glslangValidator not found`**: install `glslang` (Arch) or `glslang-tools` (Ubuntu).
 * **`OpenXR VR: DISABLED`**: not an error. Install `openxr` and `jsoncpp`
   (Ubuntu: `libopenxr-dev libjsoncpp-dev`) if you want VR.
 * **Anything about `openal-soft` or `vcpkg` missing**: the submodules weren't

@@ -461,7 +461,7 @@ namespace spades {
 		void VulkanColorCorrectionFilter::GradeInPass(VkCommandBuffer cmd, VkRenderPass pass,
 		                                              VkImageView sceneColor,
 		                                              VkSampleCountFlagBits samples,
-		                                              uint32_t width, uint32_t height) {
+		                                              uint32_t width, uint32_t height, uint32_t generation) {
 			SPADES_MARK_FUNCTION();
 			VkDevice dev = device->GetDevice();
 
@@ -502,14 +502,17 @@ namespace spades {
 			// The scene's targets are made again (a resize): a pipeline for the new
 			// pass, and the set onto the new colour. Nothing in flight still uses
 			// the old ones: the targets' remaking waited for the device.
-			if (inPassMadeFor != pass) {
+			// Handles alone may match a new pass or view after a remaking
+			const bool remade = inPassGeneration != generation;
+			inPassGeneration = generation;
+			if (remade || inPassMadeFor != pass) {
 				if (inPassPipeline != VK_NULL_HANDLE)
 					vkDestroyPipeline(dev, inPassPipeline, nullptr);
 				inPassPipeline = BuildPipeline("Shaders/Vulkan/PostFilters/GradeInPass.vk.fs.spv",
 				                               inPassLayout, pass, samples, 1);
 				inPassMadeFor = pass;
 			}
-			if (inPassView != sceneColor) {
+			if (remade || inPassView != sceneColor) {
 				vkResetDescriptorPool(dev, inPassPool, 0);
 				VkDescriptorSetAllocateInfo ai{};
 				ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;

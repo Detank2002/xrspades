@@ -76,6 +76,7 @@ namespace spades {
 			VkDescriptorSet inPassSet = VK_NULL_HANDLE;
 			VkRenderPass inPassMadeFor = VK_NULL_HANDLE;
 			VkImageView inPassView = VK_NULL_HANDLE;
+			uint32_t inPassGeneration = 0xFFFFFFFFu;
 			// The frame slot the fog colour was last eased in, so a frame with
 			// two scene passes eases it once
 			int easedInSlot = -1;
@@ -123,7 +124,8 @@ namespace spades {
 			 * and moved on to its second subpass, `sceneColor` the multisampled
 			 * colour its first one drew. */
 			void GradeInPass(VkCommandBuffer cmd, VkRenderPass pass, VkImageView sceneColor,
-			                 VkSampleCountFlagBits samples, uint32_t width, uint32_t height);
+			                 VkSampleCountFlagBits samples, uint32_t width, uint32_t height,
+			                 uint32_t generation);
 		};
 
 	} // namespace draw

@@ -42,7 +42,7 @@
 
             buildInputs = with pkgs;
               ([
-                freetype SDL2 SDL2_image libGL zlib curl glew opusfile libogg openal vulkan-loader vulkan-headers
+                freetype SDL2 SDL2_image libGL zlib curl glew opusfile libogg openal vulkan-loader vulkan-headers spirv-cross
               ] ++ lib.optionals stdenv.hostPlatform.isDarwin [
                 darwin.apple_sdk.frameworks.Cocoa
               ]);

@@ -144,6 +144,7 @@ namespace spades {
 
 			// Create main render framebuffer
 			SPLog("Creating main render framebuffer");
+			targetGeneration++;
 			renderColorImage = Handle<VulkanImage>::New(
 			    device, renderWidth, renderHeight, fbColorFormat,
 			    VK_IMAGE_TILING_OPTIMAL,
