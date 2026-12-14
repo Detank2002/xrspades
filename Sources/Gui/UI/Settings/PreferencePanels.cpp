@@ -123,7 +123,9 @@ namespace spades {
 				l.AddHelp(_Tr("Preferences",
 					"Draws the edges of each eye in less detail, where the lenses blur "
 					"anyway, so the middle can be drawn sharper. Turning it on or off "
-					"takes effect at the next start; the level changes at once."));
+					"takes effect at the next start; the level changes at once. Needs "
+					"anti-aliasing (2x or 4x, in Advanced): with it off, there is no "
+					"foveation."));
 				l.AddButtonField(_Tr("Preferences", "Reset Graphics Settings"),
 				                 _Tr("Preferences", "Reset"), [](ui::UIElement&) {
 					                 const auto& levels = GetQuestPresets();
