@@ -42,6 +42,7 @@ prompt; newer ones show them and a See all changes button for the rest.
 - New: Quest 2 and Quest 3 graphics, picked at the first start (Settings, Graphics)
 - Improved: on a Quest the eyes get sharper when the headset has time to spare
 - New: Reset Graphics Settings on a Quest
+- Fixed: flickering shorelines and blue lines between blocks with foveation on
 - Changed: settings always open in Simple; Exposure moved to Advanced
 - New: Very Low graphics preset for weak laptops
 - New: the startup window has the quality presets, render scale and block outlines

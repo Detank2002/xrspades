@@ -1339,7 +1339,14 @@ void VulkanWaterRenderer::UpdateUniformBuffers(uint32_t frameIndex) {
 		Vector3 skyCol = renderer.GetFogColor();
 		skyCol *= skyCol; // linearize
 
-		float waterLevel = 63.0f;
+		// Drawn in the scene's pass (level 1), the plane sits a fiftieth of a
+		// block above the shore blocks' tops (z is down) instead of exactly on
+		// them: its big triangles and their small ones gave slightly different
+		// depths, so which won flickered, and foveation's coarse pixels at the
+		// edges of the eyes turned that into fog-coloured flicker along the
+		// shore and lines between blocks (Atelsa, Quest 2). A step above, the
+		// water wins every time, as LEQUAL meant it to.
+		float waterLevel = inScene ? 62.98f : 63.0f;
 		float waterRange = 128.0f;
 
 		// Build model matrix (translate to view origin, scale by water range)
