@@ -39,6 +39,10 @@ prompt; newer ones show them and a See all changes button for the rest.
 - Fixed: closing the held map no longer flashes the wrist HUD in your hand
 - Fixed: Hold The Frame Rate now works with Foveated Rendering on
 - Fixed: the boss's acid bolts leave a green pool and smoke where they land
+- New: Quest 2 and Quest 3 graphics, picked at the first start (Settings, Graphics)
+- Improved: on a Quest the eyes get sharper when the headset has time to spare
+- New: Reset Graphics Settings on a Quest
+- Changed: settings always open in Simple; Exposure moved to Advanced
 - New: Very Low graphics preset for weak laptops
 - New: the startup window has the quality presets, render scale and block outlines
 - Fixed: no stutter when an explosion takes out a crowd of zombies

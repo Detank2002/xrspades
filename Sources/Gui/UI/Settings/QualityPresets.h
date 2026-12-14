@@ -34,6 +34,9 @@ namespace spades {
 		struct QualityPreset {
 			std::string name; // untranslated; the menus translate it
 			std::vector<std::pair<std::string, std::string>> values;
+			/** Also set by the level, but not part of whether it is chosen (the
+			 * player may change them and keep the level) */
+			std::vector<std::pair<std::string, std::string>> extras;
 		};
 
 		/** The Graphics tab's levels: Low, Medium, High (the defaults), Ultra. */
@@ -45,6 +48,24 @@ namespace spades {
 		 * Quality.
 		 */
 		const std::vector<QualityPreset>& GetHeadsetQualityPresets();
+
+		/**
+		 * A standalone headset's levels, one for each model: Quest 2 (testers'
+		 * own, from days of trying), Quest 3 (also the 3S and newer). Both let
+		 * the eye resolution follow the frame rate, up to 150%.
+		 */
+		const std::vector<QualityPreset>& GetQuestPresets();
+
+		/** The Quest level for the headset the game runs in: 1 for a Quest 3
+		 * or newer, 0 for a Quest 2 or anything not known. */
+		int DetectedQuestPreset();
+
+		/** The Quest level the player chose (vr_questPreset), or -1 for none yet. */
+		int ChosenQuestPreset();
+
+		/** Puts the Quest level back, with the refresh rate, foveation and
+		 * exposure: Settings, Graphics, Reset Graphics Settings. */
+		void ResetQuestGraphics(int level);
 
 		/** Writes the level's values into the config. */
 		void ApplyQualityPreset(const QualityPreset&);

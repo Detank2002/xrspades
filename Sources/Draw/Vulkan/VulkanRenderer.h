@@ -411,7 +411,9 @@ namespace spades {
 			float vrGpuMs = 0.0F;
 			float vrOverTime = 0.0F, vrUnderTime = 0.0F, vrHoldTime = 0.0F;
 			int vrResolutionLevel = 0; // 0: full size
+			bool vrResolutionStarted = false; // its first level is set
 			float VRResolutionScale() const;
+			int VRResolutionLevels() const; // the lowest level's number
 			void RecordVRTimestamp(VkCommandBuffer cmd, bool start, bool bothEyesDone = false);
 			void UpdateVRResolution(float budgetMs, float dt);
 			/** The 2D layout of an eye's overlay: half the eye's pixels, drawn at

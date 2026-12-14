@@ -30,6 +30,7 @@
 #include <Gui/UI/Widgets/Button.h>
 #include <Gui/UI/Widgets/DialogChrome.h>
 #include <Gui/UI/Widgets/Label.h>
+#include <Gui/UI/Settings/QualityPresets.h>
 
 // Set once the first-time VR setup has been seen (Settings, VR, to see it again)
 DEFINE_SPADES_SETTING(vr_setupDone, "0");
@@ -44,11 +45,22 @@ namespace spades {
 			const float kRowHeight = 40.0F;
 			const float kLabelWidth = 260.0F;
 			const float kWidth = 700.0F;
+#if defined(__ANDROID__)
+			const int kRows = 5; // and the headset
+#else
 			const int kRows = 4;
+#endif
 		} // namespace
 
 		bool VRSetupScreen::IsDue() {
-			return client::GetVRSystem() != nullptr && !(bool)vr_setupDone;
+			if (client::GetVRSystem() == nullptr)
+				return false;
+#if defined(__ANDROID__)
+			// Asked once of a Quest set up before the headset levels too
+			if (ChosenQuestPreset() < 0)
+				return true;
+#endif
+			return !(bool)vr_setupDone;
 		}
 
 		VRSetupScreen::VRSetupScreen(ui::UIManager* manager) : UIElement(manager) {
@@ -75,6 +87,15 @@ namespace spades {
 			}
 
 			float y = contents.GetMinY() + introH;
+#if defined(__ANDROID__)
+			// The headset's graphics (QualityPresets.cpp), the one it is lit
+			if (ChosenQuestPreset() < 0)
+				Settings::ItemHandle("vr_questPreset", nullptr) =
+				  DetectedQuestPreset() == 1 ? "quest3" : "quest2";
+			AddRow(y, _Tr("Client", "Your headset"), "vr_questPreset",
+			       {{"Quest 2", "quest2"}, {"Quest 3", "quest3"}});
+			y += kRowHeight;
+#endif
 			AddRow(y, _Tr("Client", "Your dominant hand"), "vr_leftHanded",
 			       {{_Tr("Client", "Right"), "0"}, {_Tr("Client", "Left"), "1"}});
 			y += kRowHeight;
@@ -95,6 +116,13 @@ namespace spades {
 				b->caption = _Tr("Client", "Done");
 				b->SetBounds(DialogChrome::ButtonSlot(contents, 0));
 				b->activated = [this](UIElement&) {
+#if defined(__ANDROID__)
+					{
+						const int level = ChosenQuestPreset();
+						ApplyQualityPreset(GetQuestPresets()[level == 1 ? 1 : 0]);
+						Settings::GetInstance()->Flush();
+					}
+#endif
 					Settings::ItemHandle("vr_setupDone", nullptr) = 1;
 					if (done)
 						done();
@@ -137,7 +165,12 @@ namespace spades {
 			// "0.50" lights "0.5"); a setting matching none lights none
 			for (Choice& c : choices) {
 				Settings::ItemHandle h(c.setting, nullptr);
-				const float current = std::atof(std::string(h).c_str());
+				const std::string text = h;
+				if (!c.value.empty() && !(c.value[0] >= '0' && c.value[0] <= '9')) {
+					c.button->toggled = text == c.value; // a word, not a number
+					continue;
+				}
+				const float current = std::atof(text.c_str());
 				const float mine = std::atof(c.value.c_str());
 				c.button->toggled = std::abs(current - mine) < 1.0E-3F;
 			}

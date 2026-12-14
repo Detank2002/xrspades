@@ -72,6 +72,7 @@ DEFINE_SPADES_SETTING(vr_mirrorEye, "0");
 DEFINE_SPADES_SETTING(vr_uiSupersample, "2");
 // Draw the eyes smaller when the GPU cannot keep up with the headset.
 DEFINE_SPADES_SETTING(vr_dynamicResolution, "1");
+SPADES_SETTING(vr_renderScale);
 // The brightest a lit block or model gets in the headset, 0.5 to 1 (1: as on a
 // monitor, clipping at white). See GetVRVoxelPeak.
 DEFINE_SPADES_SETTING(vr_brightness, "0.75");
@@ -240,9 +241,18 @@ namespace spades {
 			  new VulkanImageWrapper(scopeImage, static_cast<float>(s), static_cast<float>(s)), false);
 		}
 
+		// Steps of 5% of the Eye Resolution, down to 60% of the headset's own
+		// size: with Eye Resolution at 150% (the Quest levels), from 150% to
+		// 60%, so a fast frame is drawn sharper than the headset asks for
+		int VulkanRenderer::VRResolutionLevels() const {
+			const float top = std::max(0.25F, std::min((float)vr_renderScale, 2.0F));
+			const float lowest = std::min(1.0F, std::max(0.3F, 0.6F / top));
+			return std::max(0, static_cast<int>((1.0F - lowest) / 0.05F + 0.001F));
+		}
+
 		float VulkanRenderer::VRResolutionScale() const {
-			static const float levels[] = {1.0F, 0.9F, 0.8F, 0.7F, 0.6F};
-			return levels[std::max(0, std::min(4, vrResolutionLevel))];
+			const int level = std::max(0, std::min(VRResolutionLevels(), vrResolutionLevel));
+			return 1.0F - 0.05F * static_cast<float>(level);
 		}
 
 		bool VulkanRenderer::GetVRFrameStats(float& gpuMilliseconds, float& resolutionScale) {
@@ -312,19 +322,31 @@ namespace spades {
 
 			// Foveated, the headset's eye images themselves are made smaller
 			// (VulkanRenderer::BeginScene), so the eyes still go straight into them
-			if (!(int)vr_dynamicResolution || !vrTimestampsOk ||
-			    vrGpuMs <= 0.0F || budgetMs <= 0.0F) {
+			if (!(int)vr_dynamicResolution || !vrTimestampsOk) {
 				vrResolutionLevel = 0;
+				vrResolutionStarted = false;
 				return;
 			}
+			const int top = VRResolutionLevels();
+			// Starts near the headset's own size, not at the top: from there it
+			// finds its level in a step or two. Kept while there is no timing
+			// (a menu, a load), not put back to the top.
+			if (!vrResolutionStarted) {
+				vrResolutionStarted = true;
+				const float eyeTop = std::max(0.25F, std::min((float)vr_renderScale, 2.0F));
+				vrResolutionLevel = 0;
+				while (vrResolutionLevel < top && eyeTop * VRResolutionScale() > 1.1F)
+					++vrResolutionLevel;
+			}
+			if (vrGpuMs <= 0.0F || budgetMs <= 0.0F)
+				return;
 
-			// Down a step after half a second over 85% of the budget (the 2D layer
+			// Down after half a second over 85% of the budget (the 2D layer
 			// and the runtime want the rest); up a step after four seconds in which
 			// the bigger size would have fitted in 72% of it (its cost goes with its
 			// pixels). At least two seconds between steps: each rebuilds the render
 			// targets, which is a stall.
 			vrHoldTime += dt;
-			const int top = 4;
 			const float gpuMs = vrGpuMs * std::max(1.0F, (float)vr_debugGpuSlowdown);
 			vrOverTime = gpuMs > budgetMs * 0.85F ? vrOverTime + dt : 0.0F;
 			bool roomToGrow = false;
@@ -341,7 +363,13 @@ namespace spades {
 			if (vrHoldTime < 2.0F)
 				return;
 			if (vrOverTime > 0.5F && vrResolutionLevel < top) {
+				// Straight to the size that fits 80% of the budget (cost goes
+				// with the pixels): one rebuild, not several
+				const float want =
+				  VRResolutionScale() * std::sqrt(budgetMs * 0.8F / gpuMs);
 				++vrResolutionLevel;
+				while (vrResolutionLevel < top && VRResolutionScale() > want)
+					++vrResolutionLevel;
 			} else if (vrUnderTime > 4.0F && vrResolutionLevel > 0) {
 				--vrResolutionLevel;
 			} else {

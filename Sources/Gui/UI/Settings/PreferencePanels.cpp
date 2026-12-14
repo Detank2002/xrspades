@@ -86,6 +86,80 @@ namespace spades {
 				};
 				return f;
 			}
+
+#if defined(__ANDROID__)
+			// A Quest's graphics, at the top of its Graphics tab: the headset's
+			// level, the refresh rate and the foveation (what a player should
+			// choose between), a way back; the rest in Advanced (Atelsa)
+			void AddQuestGraphics(StandardPreferenceLayouter& l) {
+				const std::string restart = _Tr("Preferences", " (restart)");
+				l.Simple();
+				l.AddHeading(_Tr("Preferences", "Headset"));
+				l.AddHelp(_Tr("Preferences",
+					"On a Quest 2, set Foveated Rendering as high as it goes: the time "
+					"it saves goes into a sharper picture. The more detail the graphics "
+					"have, the less sharp the picture: the eye resolution follows the "
+					"frame rate."));
+				l.AddQualityPresetField(_Tr("Preferences", "Headset Graphics"), GetQuestPresets(),
+				                        {_Tr("Preferences", "Quest 2"),
+				                         _Tr("Preferences", "Quest 3")},
+				                        _Tr("Preferences", "Custom"));
+				l.AddHelp(_Tr("Preferences",
+					"The graphics made for each headset. Anti-aliasing takes effect at "
+					"the next start, the rest at the next map."));
+				l.AddChoiceField(_Tr("Preferences", "Refresh Rate"), "vr_refreshRate",
+				                 {_Tr("Preferences", "Headset's Own"), "72 Hz", "80 Hz", "90 Hz",
+				                  "120 Hz"},
+				                 {0, 72, 80, 90, 120});
+				l.AddHelp(_Tr("Preferences",
+					"How many pictures a second the headset shows. 72 Hz leaves the most "
+					"time for each, so the picture is sharper; 90 Hz is smoother and a "
+					"little softer. A rate the headset does not offer takes the nearest "
+					"below it."));
+				l.AddChoiceField(_Tr("Preferences", "Foveated Rendering"), "vr_foveation",
+				                 {_Tr("Preferences", "OFF"), _Tr("Preferences", "LOW"),
+				                  _Tr("Preferences", "MEDIUM"), _Tr("Preferences", "HIGH")},
+				                 {0, 1, 2, 3});
+				l.AddHelp(_Tr("Preferences",
+					"Draws the edges of each eye in less detail, where the lenses blur "
+					"anyway, so the middle can be drawn sharper. Turning it on or off "
+					"takes effect at the next start; the level changes at once."));
+				l.AddButtonField(_Tr("Preferences", "Reset Graphics Settings"),
+				                 _Tr("Preferences", "Reset"), [](ui::UIElement&) {
+					                 const auto& levels = GetQuestPresets();
+					                 int level = -1;
+					                 for (size_t i = 0; i < levels.size(); i++)
+						                 if (MatchesQualityPreset(levels[i]))
+							                 level = static_cast<int>(i);
+					                 if (level < 0)
+						                 level = ChosenQuestPreset();
+					                 ResetQuestGraphics(level);
+				                 });
+				l.AddHelp(_Tr("Preferences",
+					"Puts this headset's graphics, refresh rate and foveation back as "
+					"they were made."));
+
+				l.Advanced();
+				l.AddToggleField(_Tr("Preferences", "Hold The Frame Rate"), "vr_dynamicResolution");
+				l.AddHelp(_Tr("Preferences",
+					"Draws the eyes smaller when the headset falls behind and bigger "
+					"when it has time to spare, up to Eye Resolution."));
+				l.AddSliderField(_Tr("Preferences", "Eye Resolution"), "vr_renderScale", 0.5F, 1.5F,
+				                 0.05F, NumberFormatter(0, "%" + restart, "", 100));
+				l.AddHelp(_Tr("Preferences",
+					"The size each eye is drawn at, against the headset's own. With Hold "
+					"The Frame Rate on, the most it is drawn at."));
+				l.AddToggleField(_Tr("Preferences", "Extra Processing Power"), "vr_performanceBoost");
+				l.AddHelp(_Tr("Preferences",
+					"Asks the headset to keep its processor and graphics at higher "
+					"speeds. Smoother in busy scenes; the battery runs down sooner and "
+					"the headset gets warmer."));
+				l.AddToggleField(_Tr("Preferences", "Both Eyes In One Pass (Next Start)"),
+				                 "vr_multiview");
+				l.AddSliderField(_Tr("Preferences", "Text Sharpness"), "vr_uiSupersample", 1, 3, 1,
+				                 NumberFormatter(0, "x" + restart));
+			}
+#endif
 		} // namespace
 
 		// -- GameOptionsPanel (Gameplay) --
@@ -529,14 +603,10 @@ namespace spades {
 			StandardPreferenceLayouter& l = *layouter;
 			l.headingNav = nav;
 
-			l.AddHeading(_Tr("Preferences", "General"));
 #if defined(__ANDROID__)
-			// A standalone headset's levels are the VR tab's Headset Quality: the
-			// PC's High and Ultra made a Quest too slow to use, menus and all
-			// (testers).
-			l.AddHelp(_Tr("Preferences",
-				"On this headset, set the graphics with Headset Quality, in the VR "
-				"tab: Performance is what it starts with."));
+			AddQuestGraphics(l);
+			l.Simple();
+			l.AddHeading(_Tr("Preferences", "General"));
 #else
 			l.AddQualityPresetField(_Tr("Preferences", "Quality Preset"), GetPCQualityPresets(),
 			                        {_Tr("Preferences", "Very Low"), _Tr("Preferences", "Low"),
@@ -568,10 +638,10 @@ namespace spades {
 				fpsSlider->mapper = [](float v) { return (v < 20) ? 0.0F : v; };
 			}
 			l.SetPlatform(PlatformBoth);
-			l.AddSliderField(_Tr("Preferences", "Exposure"), "r_exposureValue", -18, 18, 0.1F,
-			                 NumberFormatter(1, "EV"));
 
 			l.Advanced();
+			l.AddSliderField(_Tr("Preferences", "Exposure"), "r_exposureValue", -18, 18, 0.1F,
+			                 NumberFormatter(1, "EV"));
 			l.SetPlatform(PlatformFlat);
 #if !defined(__ANDROID__) // a headset has only Vulkan
 			l.AddChoiceField(_Tr("Preferences", "Renderer (Next Start)"), "r_vulkan",
@@ -781,6 +851,7 @@ namespace spades {
 			l.AddSliderField(_Tr("Preferences", "Brightest Blocks"), "vr_brightness", 0.5F, 1.0F,
 			                 0.05F, NumberFormatter(0, "%" + _Tr("Preferences", " (next map)"), "", 100));
 
+#if !defined(__ANDROID__) // a Quest has these at the top of Graphics
 			l.Simple();
 			l.AddHeading(_Tr("Preferences", "Performance"));
 			l.AddQualityPresetField(_Tr("Preferences", "Headset Quality"),
@@ -827,6 +898,8 @@ namespace spades {
 			                 0.05F, NumberFormatter(0, "%" + restart, "", 100));
 			l.AddSliderField(_Tr("Preferences", "Text Sharpness"), "vr_uiSupersample", 1, 3, 1,
 			                 NumberFormatter(0, "x" + restart));
+
+#endif
 
 			l.FinishLayout();
 		}

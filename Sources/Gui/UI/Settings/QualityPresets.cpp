@@ -22,7 +22,12 @@
 
 #include <cstdlib>
 
+#include <Client/VRState.h>
 #include <Core/Settings.h>
+
+// The Quest level chosen at the first-time setup or in Settings: "quest2",
+// "quest3", empty until chosen
+DEFINE_SPADES_SETTING(vr_questPreset, "");
 
 namespace spades {
 	namespace gui {
@@ -132,7 +137,81 @@ namespace spades {
 			return presets;
 		}
 
+		const std::vector<QualityPreset>& GetQuestPresets() {
+			// Quest 2: Atelsa's, from five days of trying everything on one:
+			// 2x MSAA, 1024 shadows, 4x filtering, the plain water, no model
+			// shadows or dynamic lights (frames, for little to see), the colour
+			// correction (worth its cost), the eye resolution following the
+			// frame rate (about 110% at 90 Hz, 135% at 72 Hz on the usual maps),
+			// no body, whole arms. The rest is the old Performance level.
+			// Quest 3: about twice the GPU, so 4x MSAA, 2048 shadows, 8x
+			// filtering, model shadows and dynamic lights, and the Balanced
+			// particles; the eye resolution again follows the frame rate.
+			static const std::vector<std::string> keys = {
+			  "r_multisamples", "r_fxaa",          "r_bloom",        "r_hdr",
+			  "r_fogShadow",    "r_softParticles", "r_outlines",     "r_lensFlare",
+			  "r_colorCorrection", "r_depthOfField", "r_cameraBlur", "r_ssao",
+			  "r_temporalAA",   "r_water",         "r_maxAnisotropy", "r_shadowMapSize",
+			  "r_modelShadows", "r_dlights",
+			  "vr_multiview",   "r_waterInScene",  "r_resolveInPass",
+			  "vr_dynamicResolution", "vr_renderScale",
+			  "cg_particles", "cg_particlesGrenadeNum", "cg_particlesBloodNum",
+			  "cg_particleSize"};
+			static const std::vector<QualityPreset> presets = [] {
+				std::vector<QualityPreset> p = {
+				  Level("Quest 2", keys,
+				        {"2", "0", "0", "0", "0", "0", "0", "0", "1", "0", "0", "0", "0", "1", "4",
+				         "1024", "0", "0", "1", "1", "1", "1", "1.5", "1", "24", "2", "0.6"}),
+				  Level("Quest 3", keys,
+				        {"4", "0", "0", "0", "0", "0", "0", "0", "1", "0", "0", "0", "0", "1", "8",
+				         "2048", "1", "1", "1", "1", "1", "1", "1.5", "1", "32", "3", "0.7"}),
+				};
+				p[0].extras = {{"vr_showBody", "0"}, {"vr_showArms", "2"}};
+				p[1].extras = {{"vr_showBody", "1"}, {"vr_showArms", "2"}};
+				return p;
+			}();
+			return presets;
+		}
+
+		int DetectedQuestPreset() {
+			client::IVRSystem* vr = client::GetVRSystem();
+			const std::string name = vr ? vr->GetHeadsetName() : std::string();
+			// "Oculus Quest2", "Meta Quest 3", "Meta Quest 3S"; a Pro has a
+			// Quest 2's class of chip
+			const auto q = name.find("Quest");
+			if (q == std::string::npos)
+				return 0;
+			for (size_t i = q + 5; i < name.size(); i++) {
+				const char c = name[i];
+				if (c == ' ')
+					continue;
+				return (c >= '3' && c <= '9') ? 1 : 0;
+			}
+			return 0;
+		}
+
+		int ChosenQuestPreset() {
+			const std::string v = Settings::ItemHandle("vr_questPreset", nullptr);
+			return v == "quest2" ? 0 : v == "quest3" ? 1 : -1;
+		}
+
+		void ResetQuestGraphics(int level) {
+			if (level < 0 || level > 1)
+				level = DetectedQuestPreset();
+			ApplyQualityPreset(GetQuestPresets()[static_cast<size_t>(level)]);
+			Settings::ItemHandle("vr_questPreset", nullptr) = level == 1 ? "quest3" : "quest2";
+			Settings::ItemHandle("vr_refreshRate", nullptr) = 0;
+			Settings::ItemHandle("vr_foveation", nullptr) = level == 0 ? 3 : 2;
+			Settings::ItemHandle("r_exposureValue", nullptr) = 0;
+			Settings::ItemHandle("vr_performanceBoost", nullptr) = 0;
+			Settings::ItemHandle("vr_uiSupersample", nullptr) = 2;
+		}
+
 		void ApplyQualityPreset(const QualityPreset& preset) {
+			for (const auto& v : preset.extras) {
+				Settings::ItemHandle item(v.first, nullptr);
+				item = v.second;
+			}
 			for (const auto& v : preset.values) {
 				Settings::ItemHandle item(v.first, nullptr);
 				item = v.second;

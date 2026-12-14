@@ -250,7 +250,9 @@ namespace spades {
 			}
 
 			RestorePersistedState();
-			SetAdvanced((bool)cl_settingsAdvanced);
+			// Always opens in Simple: Advanced is there to be asked for, not
+			// left on for whoever opens the settings next (testers)
+			SetAdvanced(false);
 		}
 
 		void PreferenceView::SetAdvanced(bool advanced) {
