@@ -63,10 +63,17 @@ MapVertex DecodeMapVertex() {
 	const uint corner = mapPositionAttribute.w >> 3u;
 	const float cu = float(corner & 1u), cv = float(corner >> 1u);
 	v.position = vec3(mapPositionAttribute.xyz);
+	// Each face a five-hundredth of a block bigger than its block, so a face
+	// overlaps its neighbours: no hairline gap between them, where the sky
+	// showed through as blue dots and lines on a Quest with foveation (its
+	// coarse pixels made a gap's odd sample a whole block of pixels;
+	// Atelsa). The pre-pass decodes the same, so the depths still match.
+	v.position += ((cu * 2.0 - 1.0) * kMapFaceU[face] + (cv * 2.0 - 1.0) * kMapFaceV[face]) *
+	              0.002;
 	v.normal = kMapFaceNormal[face];
 	v.shading = kMapFaceShading[face];
 	// The first corner's position * 2 + u + v (EmitVertex's sx, sy, sz)
-	v.fixedPosition = v.position * 2.0 - (cu * 2.0 - 1.0) * kMapFaceU[face] -
+	v.fixedPosition = vec3(mapPositionAttribute.xyz) * 2.0 - (cu * 2.0 - 1.0) * kMapFaceU[face] -
 	                  (cv * 2.0 - 1.0) * kMapFaceV[face];
 	const uint ao = mapSurfaceAttribute.w;
 	v.aoCoord = uvec2((ao & 15u) * 16u + (corner & 1u) * 15u, (ao >> 4u) * 16u + (corner >> 1u) * 15u);
