@@ -38,6 +38,7 @@ prompt; newer ones show them and a See all changes button for the rest.
 - Fixed: server names are readable over a bright menu background
 - Fixed: closing the held map no longer flashes the wrist HUD in your hand
 - Fixed: Hold The Frame Rate now works with Foveated Rendering on
+- Fixed: the boss's acid bolts leave a green pool and smoke where they land
 - New: Very Low graphics preset for weak laptops
 - New: the startup window has the quality presets, render scale and block outlines
 - Fixed: no stutter when an explosion takes out a crowd of zombies

@@ -2408,8 +2408,13 @@ uint32_t Zombies::brute_flare(int brute) {
 // feet or their stand, and a step out of the paint walks the
 // peril off. The core column it does not touch.
 void Zombies::acid_explode(const Grenade& g) {
-    Player* owner = w.players[static_cast<size_t>(g.owner)].get();
-    if (!owner || !owner->named || owner->team != g.team) return;
+    // The ball's own bolt has no hand (owner -1): it lands all the same,
+    // the pool and its hurt charged to no one. A spitter's spit needs its
+    // spitter still in the game, on the side that spat it.
+    Player* owner = nullptr;
+    if (g.owner >= 0 && static_cast<size_t>(g.owner) < w.players.size())
+        owner = w.players[static_cast<size_t>(g.owner)].get();
+    if (!g.boss && (!owner || !owner->named || owner->team != g.team)) return;
     const Vec3& pos = g.pos;
     if (pos.x < 0 || pos.x > 512 || pos.y < 0 || pos.y > 512 ||
         pos.z < 0 || pos.z > 63) return;
