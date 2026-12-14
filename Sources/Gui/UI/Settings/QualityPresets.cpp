@@ -166,8 +166,11 @@ namespace spades {
 				        {"4", "0", "0", "0", "0", "0", "0", "0", "1", "0", "0", "0", "0", "1", "8",
 				         "2048", "1", "1", "1", "1", "1", "1", "1.5", "1", "32", "3", "0.7"}),
 				};
-				p[0].extras = {{"vr_showBody", "0"}, {"vr_showArms", "2"}};
-				p[1].extras = {{"vr_showBody", "1"}, {"vr_showArms", "2"}};
+				// Foveation High on a Quest 2: without it the picture is
+				// blurry there (Atelsa); not part of the level, so lowering
+				// it keeps the level
+				p[0].extras = {{"vr_showBody", "0"}, {"vr_showArms", "2"}, {"vr_foveation", "3"}};
+				p[1].extras = {{"vr_showBody", "1"}, {"vr_showArms", "2"}, {"vr_foveation", "2"}};
 				return p;
 			}();
 			return presets;

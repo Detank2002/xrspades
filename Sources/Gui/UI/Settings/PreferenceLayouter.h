@@ -159,6 +159,8 @@ namespace spades {
 			                       bool enabled = true);
 			void AddButtonField(const std::string& caption, const std::string& btnCaption,
 			                    ui::EventHandler handler, bool enabled = true);
+			/** A row of text, not a setting: a note that must be seen, not hovered. */
+			void AddNote(const std::string& text, const Vector4& color);
 			void AddTargetPreview();
 			void AddScopePreview();
 

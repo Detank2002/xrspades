@@ -95,11 +95,11 @@ namespace spades {
 				const std::string restart = _Tr("Preferences", " (restart)");
 				l.Simple();
 				l.AddHeading(_Tr("Preferences", "Headset"));
-				l.AddHelp(_Tr("Preferences",
-					"On a Quest 2, set Foveated Rendering as high as it goes: the time "
-					"it saves goes into a sharper picture. The more detail the graphics "
-					"have, the less sharp the picture: the eye resolution follows the "
-					"frame rate."));
+				// Seen, not hovered: without foveation a Quest 2 is blurry (Atelsa)
+				l.AddNote(_Tr("Preferences", "Quest 2: keep Foveated Rendering on HIGH for a sharp picture."),
+				          MakeVector4(1.0F, 0.8F, 0.3F, 1.0F));
+				l.AddNote(_Tr("Preferences", "More detail means a softer picture: the resolution follows the frame rate."),
+				          MakeVector4(1.0F, 1.0F, 1.0F, 0.6F));
 				l.AddQualityPresetField(_Tr("Preferences", "Headset Graphics"), GetQuestPresets(),
 				                        {_Tr("Preferences", "Quest 2"),
 				                         _Tr("Preferences", "Quest 3")},

@@ -340,12 +340,20 @@ namespace spades {
 			}
 			if (vrGpuMs <= 0.0F || budgetMs <= 0.0F)
 				return;
+			// A new refresh rate: what was measured was for another budget
+			// (Atelsa: back from 120 Hz it crept up for a long time). Start
+			// counting afresh, and let it move at once.
+			if (std::fabs(budgetMs - vrLastBudgetMs) > 0.5F) {
+				vrLastBudgetMs = budgetMs;
+				vrOverTime = vrUnderTime = 0.0F;
+				vrHoldTime = 1.5F;
+			}
 
 			// As sharp as the frame rate allows (Atelsa: it sat far below what
 			// the headset could hold). Down after a third of a second over 90%
-			// of the budget (the 2D layer and the runtime want the rest); up a
-			// step after two seconds in which the bigger size would have fitted
-			// in 85% of it (its cost goes with its pixels). At least a second and
+			// of the budget (the 2D layer and the runtime want the rest); up
+			// after a second in which the next size would have fitted in 85% of
+			// it (its cost goes with its pixels), as far as fits. At least a second and
 			// a half between steps: each rebuilds the render targets, a stall.
 			vrHoldTime += dt;
 			const float gpuMs = vrGpuMs * std::max(1.0F, (float)vr_debugGpuSlowdown);
@@ -371,8 +379,18 @@ namespace spades {
 				++vrResolutionLevel;
 				while (vrResolutionLevel < top && VRResolutionScale() > want)
 					++vrResolutionLevel;
-			} else if (vrUnderTime > 2.0F && vrResolutionLevel > 0) {
+			} else if (vrUnderTime > 1.0F && vrResolutionLevel > 0) {
+				// Up as down: straight to the biggest size that fits 85%
+				const float want =
+				  VRResolutionScale() * std::sqrt(budgetMs * 0.85F / gpuMs);
 				--vrResolutionLevel;
+				while (vrResolutionLevel > 0) {
+					--vrResolutionLevel;
+					if (VRResolutionScale() > want) {
+						++vrResolutionLevel;
+						break;
+					}
+				}
 			} else {
 				return;
 			}

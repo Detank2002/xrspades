@@ -127,6 +127,16 @@ namespace spades {
 			container->AddChild(label.GetPointerOrNull());
 		}
 
+		void StandardPreferenceLayouter::AddNote(const std::string& text, const Vector4& color) {
+			UIElement* container = CreateItem();
+			Handle<Label> label = Handle<Label>::New(&parent->GetManager());
+			label->text = text;
+			label->textColor = color;
+			label->alignment = MakeVector2(0.0F, 0.5F);
+			label->SetBounds(AABB2(listX + 8.0F, 0.0F, listWidth - 8.0F, 32.0F));
+			container->AddChild(label.GetPointerOrNull());
+		}
+
 		ConfigField* StandardPreferenceLayouter::AddInputField(const std::string& caption,
 		                                                       const std::string& configName,
 		                                                       bool enabled, bool compact) {

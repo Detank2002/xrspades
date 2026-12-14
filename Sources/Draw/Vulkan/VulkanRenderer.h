@@ -412,6 +412,7 @@ namespace spades {
 			float vrOverTime = 0.0F, vrUnderTime = 0.0F, vrHoldTime = 0.0F;
 			int vrResolutionLevel = 0; // 0: full size
 			bool vrResolutionStarted = false; // its first level is set
+			float vrLastBudgetMs = 0.0F; // the frame time it last measured against
 			float VRResolutionScale() const;
 			int VRResolutionLevels() const; // the lowest level's number
 			void RecordVRTimestamp(VkCommandBuffer cmd, bool start, bool bothEyesDone = false);
