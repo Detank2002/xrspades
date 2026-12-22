@@ -312,6 +312,14 @@ namespace spades {
 				y += guiFont.Measure(serverStr).y;
 			}
 
+			// the code friends type to join this match
+			std::string roomCode = helper->GetRoomCode();
+			if (!roomCode.empty()) {
+				std::string roomStr = _Tr("Client", "Room code: {0}", roomCode);
+				guiFont.DrawShadow(roomStr, MakeVector2(x, y), 1.0F, white, shadow);
+				y += guiFont.Measure(roomStr).y;
+			}
+
 			// draw game mode announced by the server list
 			std::string gameMode = GetGameModeDisplayName(helper->GetGameMode());
 			if (!gameMode.empty()) {

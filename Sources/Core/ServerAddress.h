@@ -39,6 +39,12 @@ namespace spades {
 		                       ProtocolVersion version = ProtocolVersion::Unknown);
 
 		ENetAddress GetENetAddress() const;
+
+		/** A friend's room, joined by its code over WebRTC (Atyha) instead of an address:
+		 *  "HK4M-7TRW", "atyha://HK4M-7TRW" or, with a password, "HK4M-7TRW/secret". */
+		bool IsRoom() const;
+		std::string GetRoomCode() const;
+		std::string GetRoomPassword() const;
 		ProtocolVersion GetProtocolVersion() const { return mVersion; }
 		std::string ToString(bool includeProtocol = true) const;
 
