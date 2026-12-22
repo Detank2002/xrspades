@@ -42,6 +42,7 @@
 
 #include "GameMap.h"
 #include "Weapon.h"
+#include "TrailPath.h"
 #include "World.h"
 
 #include "NetClient.h"
@@ -55,6 +56,11 @@ DEFINE_SPADES_SETTING(cg_blood, "2");
 // Master switch for the gore: the headshot burst (cg_headshotGore), blood
 // (cg_blood) and the body burst (cg_bodyBurstGore) each run only while this is on.
 DEFINE_SPADES_SETTING(cg_gore, "1");
+// A bullet hitting a player: its blood, and the red flash and the marks round the
+// screen when the player is you. Each still needs its own setting on. Off at Very
+// Low: they are layers over most of the screen, up to twenty at once for a second and
+// a half, which a weak laptop stutters at (Atelsa).
+DEFINE_SPADES_SETTING(cg_playerHitEffects, "1");
 DEFINE_SPADES_SETTING(cg_particles, "2");
 DEFINE_SPADES_SETTING(cg_particlesBloodNum, "4");
 DEFINE_SPADES_SETTING(cg_particlesGrenadeNum, "64");
@@ -182,7 +188,7 @@ namespace spades {
 		void Client::Bleed(spades::Vector3 pos, bool bounce) {
 			SPADES_MARK_FUNCTION();
 
-			if (!cg_gore || !cg_blood)
+			if (!cg_gore || !cg_blood || !cg_playerHitEffects)
 				return;
 
 			int particleLevel = cg_particles;
@@ -520,25 +526,6 @@ namespace spades {
 				  *this, pos, MakeVector3(0.0F, 0.0F, -1.0F)));
 		}
 
-		namespace {
-			// The floor a crumb of a way in runs over: the nearest solid
-			// top about the height the line itself was drawn at, so the
-			// crumbs sit on the ground the waypoints cross rather than on
-			// the straight slope drawn between them - the waypoints are
-			// the turns, and the ground between turns wanders. Nothing
-			// solid near, and the line's own height stands.
-			int TrailFloor(const GameMap& map, int x, int y, int z) {
-				static const int kSweep[7] = {0, -1, 1, -2, 2, -3, 3};
-				for (int k = 0; k < 7; k++) {
-					const int b = z + kSweep[k];
-					if (b >= 0 && b < map.Depth() &&
-					    map.IsSolidWrapped(x, y, b) && !map.IsSolidWrapped(x, y, b - 1))
-						return b;
-				}
-				return z;
-			}
-		} // namespace
-
 		void Client::SetTrailPath(std::uint8_t front, const Vector3& color,
 		                          std::vector<Vector3> points) {
 			SPADES_MARK_FUNCTION();
@@ -559,99 +546,14 @@ namespace spades {
 					return;
 			}
 
-			// The waypoints opened into crumbs, a block of way between
-			// them: the crumb a defender reads the line by is the dot at
-			// the eye's own spacing, and the way is never a gap if a
-			// client's setting did not thin it. The two ends of the way
-			// are crumbs whatever the length falls on: the walk's own
-			// front and the core's doorstep both stand marked even on a
-			// short line that rounds to no crumb between them.
-			std::vector<Vector3> crumbs;
-			crumbs.reserve(points.size() * 2 + 2);
-
-			// One way's own side of the road. Ways that share a corridor -
-			// fronts funnelled through one door, most of their way walked
-			// over another's - would lay crumb upon crumb, the one colour
-			// lost in the other along all they share. So every front
-			// keeps its own side of the way it walks, held off the line's
-			// centre by its own hand's breadth, always the same side, the
-			// left of the walk: two fronts through one corridor stand as
-			// two lines side by side, both read, and where ways cross they
-			// cross with a knot of two colours, not a fight over pixels.
-			// The breadth comes off the front's own number, no two fronts
-			// on one side among the first dozen, and the half-block into
-			// the cell keeps the crumb of a way near its centre to its
-			// own column's floor (the cell it is pushed into is the cell
-			// it stands on).
-			const float lat =
+			// Each way keeps to its own side of the road, up to six tenths of a
+			// block off its middle, so ways through one door lie side by side.
+			const float lateral =
 			  (static_cast<float>((front * 7U + 3U) % 13U) - 6.0F) * 0.1F;
-			// The side kept over one stretch of the way: always the left
-			// of the walk, so bends bend the side with them and a side
-			// stays a side however the way turns. A stretch walked
-			// straight up or down has no left worth speaking of; its
-			// crumbs keep the centre, one way through a stair standing
-			// where the stair is.
-			auto sideOf = [&](const Vector3& a, const Vector3& b, float& px, float& py) {
-				px = a.y - b.y;
-				py = b.x - a.x;
-				const float len = std::sqrt(px * px + py * py);
-				if (len < 1.0e-4F) {
-					px = 0.0F;
-					py = 0.0F;
-					return;
-				}
-				const float k = lat / len;
-				px *= k;
-				py *= k;
-			};
-			auto add = [&](const Vector3& c, float px, float py) {
-				const int x = static_cast<int>(c.x + px);
-				const int y = static_cast<int>(c.y + py);
-				const int z = TrailFloor(*map, x, y, static_cast<int>(c.z + 0.5F));
-				// A half-block into the cell, a little above the floor:
-				// the crumb stands on the way it marks, half in it, not
-				// buried in the ground it runs over.
-				crumbs.push_back(MakeVector3(c.x + px + 0.5F, c.y + py + 0.5F,
-				                             static_cast<float>(z) - 0.35F));
-			};
-			if (!points.empty()) {
-				if (points.size() > 1) {
-					float px, py;
-					// The two ends of the way are crumbs whatever the
-					// length falls on: the walk's own front and the
-					// core's doorstep both stand marked even on a short
-					// line that rounds to no crumb between them.
-					sideOf(points[0], points[1], px, py);
-					add(points.front(), px, py);
-					// Where the next crumb falls, in blocks of the way
-					// walked since the last one.
-					float toNext = 1.0F;
-					for (size_t s = 0; s + 1 < points.size(); s++) {
-						const Vector3& a = points[s];
-						const Vector3& b = points[s + 1];
-						const float seg = (b - a).GetLength();
-						sideOf(a, b, px, py);
-						float walked = 0.0F;
-						while (walked + toNext <= seg) {
-							walked += toNext;
-							toNext = 1.0F;
-							add(a + (b - a) * (walked / seg), px, py);
-						}
-						toNext -= seg - walked;
-						// A float's own dust, after a hundred turns of the
-						// way: a step that lands a hair before the last
-						// crumb would draw its crumb before the walk's
-						// own line, back along the way it came.
-						if (toNext < 0.0F)
-							toNext = 0.0F;
-					}
-					sideOf(points[points.size() - 2], points.back(), px, py);
-					add(points.back(), px, py);
-				} else {
-					// A way stood on one spot: no walk, no side to keep.
-					add(points.front(), 0.0F, 0.0F);
-				}
-			}
+			const GameMap& m = *map;
+			std::vector<Vector3> crumbs = trailpath::Build(points, lateral, [&m](int x, int y, int z) {
+				return z >= m.Depth() || (z >= 0 && m.IsSolidWrapped(x, y, z));
+			});
 			if (crumbs.empty())
 				trails.Forget(front);
 			else

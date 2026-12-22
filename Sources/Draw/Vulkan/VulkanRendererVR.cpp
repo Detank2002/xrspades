@@ -335,21 +335,20 @@ namespace spades {
 				vrResolutionStarted = true;
 				const float eyeTop = std::max(0.25F, std::min((float)vr_renderScale, 2.0F));
 				vrResolutionLevel = 0;
-				while (vrResolutionLevel < top && eyeTop * VRResolutionScale() > 1.25F)
+				while (vrResolutionLevel < top && eyeTop * VRResolutionScale() > 1.1F)
 					++vrResolutionLevel;
 			}
 			if (vrGpuMs <= 0.0F || budgetMs <= 0.0F)
 				return;
 
-			// As sharp as the frame rate allows (Atelsa: it sat far below what
-			// the headset could hold). Down after a third of a second over 90%
-			// of the budget (the 2D layer and the runtime want the rest); up a
-			// step after two seconds in which the bigger size would have fitted
-			// in 85% of it (its cost goes with its pixels). At least a second and
-			// a half between steps: each rebuilds the render targets, a stall.
+			// Down after half a second over 85% of the budget (the 2D layer
+			// and the runtime want the rest); up a step after four seconds in which
+			// the bigger size would have fitted in 72% of it (its cost goes with its
+			// pixels). At least two seconds between steps: each rebuilds the render
+			// targets, which is a stall.
 			vrHoldTime += dt;
 			const float gpuMs = vrGpuMs * std::max(1.0F, (float)vr_debugGpuSlowdown);
-			vrOverTime = gpuMs > budgetMs * 0.9F ? vrOverTime + dt : 0.0F;
+			vrOverTime = gpuMs > budgetMs * 0.85F ? vrOverTime + dt : 0.0F;
 			bool roomToGrow = false;
 			if (vrResolutionLevel > 0) {
 				const float now = VRResolutionScale();
@@ -357,21 +356,21 @@ namespace spades {
 				const float bigger = VRResolutionScale();
 				++vrResolutionLevel;
 				const float predicted = gpuMs * (bigger * bigger) / (now * now);
-				roomToGrow = predicted < budgetMs * 0.85F;
+				roomToGrow = predicted < budgetMs * 0.72F;
 			}
 			vrUnderTime = roomToGrow ? vrUnderTime + dt : 0.0F;
 
-			if (vrHoldTime < 1.5F)
+			if (vrHoldTime < 2.0F)
 				return;
-			if (vrOverTime > 0.33F && vrResolutionLevel < top) {
-				// Straight to the size that fits 85% of the budget (cost goes
+			if (vrOverTime > 0.5F && vrResolutionLevel < top) {
+				// Straight to the size that fits 80% of the budget (cost goes
 				// with the pixels): one rebuild, not several
 				const float want =
-				  VRResolutionScale() * std::sqrt(budgetMs * 0.85F / gpuMs);
+				  VRResolutionScale() * std::sqrt(budgetMs * 0.8F / gpuMs);
 				++vrResolutionLevel;
 				while (vrResolutionLevel < top && VRResolutionScale() > want)
 					++vrResolutionLevel;
-			} else if (vrUnderTime > 2.0F && vrResolutionLevel > 0) {
+			} else if (vrUnderTime > 4.0F && vrResolutionLevel > 0) {
 				--vrResolutionLevel;
 			} else {
 				return;

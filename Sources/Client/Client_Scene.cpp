@@ -75,6 +75,7 @@ static constexpr float kSpitScale = 4.0F;
 
 SPADES_SETTING(cg_ragdoll);
 SPADES_SETTING(cg_hurtScreenEffects);
+SPADES_SETTING(cg_playerHitEffects);
 SPADES_SETTING(cg_orientationSmoothing);
 
 DEFINE_SPADES_SETTING(cg_fogColorOverride, "");
@@ -358,7 +359,7 @@ namespace spades {
 
 						// hurt effect. Not in a headset: the whole view losing its
 						// colour and blurring at each hit made testers sick
-						if (cg_hurtScreenEffects && !IsVRFrameActive()) {
+						if (cg_hurtScreenEffects && cg_playerHitEffects && !IsVRFrameActive()) {
 							float hpper = p.GetHealth() / 100.0F;
 							float timeSinceLastHurt = time - lastHurtTime;
 							if (time >= lastHurtTime && timeSinceLastHurt < 0.15F) {

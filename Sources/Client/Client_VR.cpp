@@ -154,6 +154,7 @@ DEFINE_SPADES_SETTING(vr_toolCollision, "0");
 // from, and a heartbeat at low health. 0: off (the rumble stays).
 DEFINE_SPADES_SETTING(vr_hurtEdge, "1");
 SPADES_SETTING(cg_hurtScreenEffects);
+SPADES_SETTING(cg_playerHitEffects);
 
 SPADES_SETTING(cg_keyAttack);
 SPADES_SETTING(cg_keyAltAttack);
@@ -1198,7 +1199,7 @@ namespace spades {
 		void Client::DrawVRHurtEdge() {
 			// Per eye, as the vignette: a red ring, its clear middle pushed away
 			// from the hit's side so that edge is thicker.
-			if (!(bool)vr_hurtEdge || !(bool)cg_hurtScreenEffects)
+			if (!(bool)vr_hurtEdge || !(bool)cg_hurtScreenEffects || !(bool)cg_playerHitEffects)
 				return;
 			if (!world)
 				return;

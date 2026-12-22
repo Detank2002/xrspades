@@ -177,7 +177,8 @@ namespace spades {
 				            "Quality Preset:Sets the anti-aliasing, shadows, water, particles, "
 				            "lighting, effects and render scale together, as Settings > "
 				            "Graphics does in the game. Very Low is for weak laptops: it "
-				            "draws at 75% of the screen with fewer, smaller particles. High "
+				            "draws at 75% of the screen with fewer, smaller particles and no "
+				            "effects when players are hit. High "
 				            "is the defaults. Changing a setting by hand makes it Custom.|"
 				            "Custom|Very Low|Low|Medium|High|Ultra"))
 				        .Cast<UIElement>());

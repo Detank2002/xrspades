@@ -255,6 +255,10 @@ namespace spades {
 			                 {_Tr("Preferences", "MARKS"), _Tr("Preferences", "NORMAL"),
 			                  _Tr("Preferences", "OFF")},
 			                 {2, 1, 0});
+			l.AddToggleField(_Tr("Preferences", "Player Hit Effects"), "cg_playerHitEffects");
+			l.AddHelp(_Tr("Preferences",
+				"The blood when a bullet hits a player, and the red flash when you are "
+				"hit. Turn it off if the game stutters at hits; Very Low does."));
 			l.AddQualityPresetField(_Tr("Preferences", "Ragdoll Corpses"), RagdollPresets(),
 			                        {_Tr("Preferences", "Off"), _Tr("Preferences", "Simple"),
 			                         _Tr("Preferences", "Full")},
