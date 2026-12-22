@@ -96,9 +96,9 @@ namespace spades {
 				l.Simple();
 				l.AddHeading(_Tr("Preferences", "Headset"));
 				// Seen, not hovered: without foveation a Quest 2 is blurry (Atelsa)
-				l.AddNote(_Tr("Preferences", "Quest 2: keep Foveated Rendering on HIGH for a sharp picture."),
+				l.AddNote(_Tr("Preferences", "Quest 2: set Foveated Rendering to HIGH and Refresh Rate to 72 Hz."),
 				          MakeVector4(1.0F, 0.8F, 0.3F, 1.0F));
-				l.AddNote(_Tr("Preferences", "More detail means a softer picture: the resolution follows the frame rate."),
+				l.AddNote(_Tr("Preferences", "Turning settings up makes the picture blurrier, to keep the frame rate."),
 				          MakeVector4(1.0F, 1.0F, 1.0F, 0.6F));
 				l.AddQualityPresetField(_Tr("Preferences", "Headset Graphics"), GetQuestPresets(),
 				                        {_Tr("Preferences", "Quest 2"),
@@ -138,8 +138,9 @@ namespace spades {
 					                 ResetQuestGraphics(level);
 				                 });
 				l.AddHelp(_Tr("Preferences",
-					"Puts this headset's graphics, refresh rate and foveation back as "
-					"they were made."));
+					"Puts every graphics setting back as this headset's were made: this "
+					"tab, the Effects in Gameplay (gore, blood, bullet holes, bodies), "
+					"72 Hz and the foveation. Controls, HUD and sound stay as they are."));
 
 				l.Advanced();
 				l.AddToggleField(_Tr("Preferences", "Hold The Frame Rate"), "vr_dynamicResolution");

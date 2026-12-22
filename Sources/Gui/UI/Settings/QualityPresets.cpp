@@ -203,11 +203,24 @@ namespace spades {
 				level = DetectedQuestPreset();
 			ApplyQualityPreset(GetQuestPresets()[static_cast<size_t>(level)]);
 			Settings::ItemHandle("vr_questPreset", nullptr) = level == 1 ? "quest3" : "quest2";
-			Settings::ItemHandle("vr_refreshRate", nullptr) = 0;
+			Settings::ItemHandle("vr_refreshRate", nullptr) = 72;
 			Settings::ItemHandle("vr_foveation", nullptr) = level == 0 ? 3 : 2;
-			Settings::ItemHandle("r_exposureValue", nullptr) = 0;
-			Settings::ItemHandle("vr_performanceBoost", nullptr) = 0;
-			Settings::ItemHandle("vr_uiSupersample", nullptr) = 2;
+			// What the level leaves alone, in Graphics and in Gameplay's Effects:
+			// back to how the game comes (a Quest's own defaults, where it has some)
+			for (const char* name :
+			     {"r_exposureValue", "r_physicalLighting", "r_radiosity", "r_outlinesStrength",
+			      "r_outlinesDepthThreshold", "r_sharpen", "r_saturation", "vr_brightness",
+			      "vr_performanceBoost", "vr_uiSupersample", "cg_tracerLights", "cg_gore",
+			      "cg_headshotGore", "cg_impactMarks", "cg_blood", "cg_ragdoll",
+			      "cg_corpseLineCollision", "cg_corpseClearOnRespawn", "cg_corpseHardLimit",
+			      "cg_hurtScreenEffects", "cg_healScreenEffects", "cg_shake", "cg_tracers",
+			      "cg_muzzleFire", "cg_ejectBrass", "cg_waterImpact"}) {
+				Settings::ItemHandle item(name, nullptr);
+				if (!item.IsUnknown())
+					item = item.GetDescriptor().defaultValue;
+			}
+			// With the lens flare off, this on would show as Custom
+			Settings::ItemHandle("r_lensFlareDynamic", nullptr) = 0;
 		}
 
 		void ApplyQualityPreset(const QualityPreset& preset) {

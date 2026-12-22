@@ -273,6 +273,16 @@ namespace spades {
 				AddChild(button.GetPointerOrNull());
 			}
 
+			{
+				// For players who never downloaded them from the main menu. On both
+				// pages: Skins is the one shown first, and is empty without them.
+				Handle<Button> button = Handle<Button>::New(manager);
+				button->caption = _Tr("Client", "Download skins and mods...");
+				button->SetBounds(AABB2(winX, footerY, 250.0F, 30.0F));
+				button->activated = [this](UIElement& s) { OnDownload(s); };
+				AddChild(button.GetPointerOrNull());
+			}
+
 			// -- Skins: the tools down the left, the cards beside them
 			{
 				Handle<UIElement> page = Handle<UIElement>::New(manager);
@@ -324,14 +334,6 @@ namespace spades {
 				listPage->AddChild(list);
 
 				{
-					// For players who never downloaded them from the main menu.
-					Handle<Button> button = Handle<Button>::New(manager);
-					button->caption = _Tr("MainScreen", "Download official mods...");
-					button->SetBounds(AABB2(winX, footerY, 220.0F, 30.0F));
-					button->activated = [this](UIElement& s) { OnDownload(s); };
-					listPage->AddChild(button.GetPointerOrNull());
-				}
-				{
 					Handle<Button> button = Handle<Button>::New(manager);
 					button->caption = _Tr("MainScreen", "Disable all");
 					button->SetBounds(AABB2(winX + winW - 400.0F, footerY, 130.0F, 30.0F));
@@ -357,7 +359,14 @@ namespace spades {
 			listPage->visible = page == 1;
 			for (int i = 0; i < 2; i++)
 				pageButtons[i]->toggled = i == page;
+			if (downloading)
+				return; // CheckDownload keeps the line
 			statusLabel->text.clear();
+			if (page == 0)
+				statusLabel->text =
+				  helper->GetModNames().empty()
+				    ? _Tr("Client", "No skins yet: press Download skins and mods, below.")
+				    : _Tr("Client", "Click a skin to use it.");
 		}
 
 		void ModsWindow::SetFilter(int slot) {
@@ -594,10 +603,13 @@ namespace spades {
 				LoadModList();
 				LoadSkins();
 				std::string err = helper->GetRefreshMessage();
-				statusLabel->text = err.empty()
-				                      ? _Tr("Client", "Mods downloaded. Pick some, then press "
-				                                      "'Apply changes'.")
-				                      : _Tr("MainScreen", "Mod download failed:") + " " + err;
+				if (!err.empty())
+					statusLabel->text = _Tr("MainScreen", "Mod download failed:") + " " + err;
+				else if (skinsPage->visible)
+					statusLabel->text = _Tr("Client", "Downloaded. Click a skin to use it.");
+				else
+					statusLabel->text =
+					  _Tr("Client", "Mods downloaded. Pick some, then press 'Apply changes'.");
 				return;
 			}
 			// As the main screen's Mods page shows it: the step, and how far

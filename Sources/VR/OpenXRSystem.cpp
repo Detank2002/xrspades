@@ -980,7 +980,8 @@ namespace spades {
 		void OpenXRSystem::ApplyRefreshRate() {
 			// The rate asked for, or the nearest the headset offers under it
 			// (over it if none is under). 0, until asked otherwise, is the
-			// headset's own; asked back to 0, its lowest. The frame's time
+			// headset's own; asked back to 0, 72 Hz (its lowest is 60 on a Quest 2,
+			// a video's rate). The frame's time
 			// (displayPeriod, and so Hold The Frame Rate's budget) follows.
 			if (!pfnRequestDisplayRefreshRate || !pfnEnumerateDisplayRefreshRates ||
 			    session == XR_NULL_HANDLE)
@@ -1002,11 +1003,10 @@ namespace spades {
 			}
 			std::sort(rates.begin(), rates.end());
 			float pick = rates.front();
-			if (want > 0) {
-				for (float r : rates)
-					if (r <= static_cast<float>(want) + 0.5F)
-						pick = r;
-			}
+			const float target = want > 0 ? static_cast<float>(want) : 72.0F;
+			for (float r : rates)
+				if (r <= target + 0.5F)
+					pick = r;
 			const bool ok = Check(pfnRequestDisplayRefreshRate(session, pick),
 			                      "xrRequestDisplayRefreshRateFB");
 			appliedRefreshRate = want;

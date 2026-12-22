@@ -2270,8 +2270,10 @@ namespace spades {
 			// Off hand grip shows the scores (unless it is holding the gun or a
 			// magazine, or switching the headlamp). Its trigger, held while it holds
 			// the gun's barrel, braces the gun on the shoulder (UpdateVRAimAssist);
-			// otherwise it opens and closes the big map, as Y does (Vive and WMR
-			// controllers have no Y). (It used to pick a
+			// otherwise it closes the big map, and opens it only where Y does not
+			// (Vive and WMR controllers have no Y; with vr_toolButtons Y steps the
+			// tools): reaching for the barrel to aim, it opened the map in the
+			// player's face (Atelsa). (It used to pick a
 			// block's colour while blocks were held, so a map opened before taking
 			// blocks could not be closed: a tester could not find the way out of
 			// it. The colour is X's now.)
@@ -2281,9 +2283,15 @@ namespace spades {
 			const bool onBarrel = p.IsToolWeapon() && vrRig.twoHanded;
 			vrRig.braceHeld = offTrigger && onBarrel;
 			if (offTrigger && !vrRig.triggerHeld[offHand] && !onBarrel) {
-				if (toolButtons && p.IsToolBlock() && !(largeMapView && largeMapView->IsZoomed()))
+				const bool mapOpen = largeMapView && largeMapView->IsZoomed();
+				IVRSystem* vr = GetVRSystem();
+				const std::string profile = vr ? vr->GetControllerProfile() : std::string();
+				const bool noY = profile.find("/htc/vive_controller") != std::string::npos ||
+				                 profile.find("/microsoft/motion_controller") != std::string::npos ||
+				                 profile.find("/khr/simple_controller") != std::string::npos;
+				if (toolButtons && p.IsToolBlock() && !mapOpen)
 					CaptureColor(); // X steps tools here: the trigger keeps the colour
-				else
+				else if (mapOpen || toolButtons || noY)
 					toggleMap();
 			}
 			vrRig.triggerHeld[offHand] = offTrigger;

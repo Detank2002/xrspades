@@ -41,8 +41,10 @@ prompt; newer ones show them and a See all changes button for the rest.
 - Fixed: the boss's acid bolts leave a green pool and smoke where they land
 - New: Quest 2 and Quest 3 graphics, picked at the first start (Settings, Graphics)
 - Improved: on a Quest the eyes get sharper when the headset has time to spare
-- New: Reset Graphics Settings on a Quest
-- Fixed: flickering shorelines and blue lines between blocks with foveation on
+- New: Reset Graphics Settings on a Quest, for every graphics and effects setting
+- Fixed: Headset's Own refresh rate no longer drops a Quest 2 to 60 Hz
+- Changed: in VR the big map opens with Y only, not when you reach to aim with both hands
+- Improved: skins can be downloaded right from the Skins page in the game's menu
 - Changed: settings always open in Simple; Exposure moved to Advanced
 - New: Very Low graphics preset for weak laptops
 - New: the startup window has the quality presets, render scale and block outlines

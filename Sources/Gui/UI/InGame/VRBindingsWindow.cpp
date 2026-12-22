@@ -69,7 +69,7 @@ namespace spades {
 			  {VRRoleOff, VRInput::Secondary, "Big map"},
 			  {VRRoleTool, VRInput::Grip, "Dig / build a line / holsters"},
 			  {VRRoleOff, VRInput::Grip, "Hold the barrel / lamp / scoreboard"},
-			  {VRRoleOff, VRInput::Trigger, "Brace the gun / big map"},
+			  {VRRoleOff, VRInput::Trigger, "Brace the gun / close the map"},
 			  {VRRoleOff, VRInput::Primary, "Copy a block's colour"},
 			  {VRRoleOff, VRInput::Menu, "Game menu"},
 			  {VRRoleTool, VRInput::Menu, "(gun hand's menu: unused)"},

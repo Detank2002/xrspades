@@ -1429,9 +1429,12 @@ namespace spades {
 					break;
 				case OfficialModsChecker::State::UpToDate:
 					modsStatusLabel->text =
-					  _Tr("MainScreen", "Official mods {0} (up to date).", installed);
+					  _Tr("MainScreen", "Official mods {0} (up to date).", installed) + " " + _Tr("MainScreen", "To pick skins with a click: in a game, open the menu, Mods.");
 					break;
-				default: modsStatusLabel->text = _Tr("MainScreen", "Official mods {0}.", installed);
+				default:
+					modsStatusLabel->text =
+					  _Tr("MainScreen", "Official mods {0}.", installed) + " " +
+					  _Tr("MainScreen", "To pick skins with a click: in a game, open the menu, Mods.");
 			}
 		}
 
