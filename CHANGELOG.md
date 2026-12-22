@@ -10,6 +10,10 @@ player would care about, each at most 90 characters (the release workflow
 checks). Older versions of the game show only those six in their update
 prompt; newer ones show them and a See all changes button for the rest.
 
+## 0.5.4
+
+- Fixed: Tower Defense path cubes no longer twitch or sink into steps and walls
+
 ## 0.5.3
 
 - Changed: on Quest, the sharpness changes less often, to avoid stutters

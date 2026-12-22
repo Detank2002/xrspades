@@ -42,9 +42,8 @@ namespace spades {
 		 * marker - nothing the client simulates follows from it.
 		 *
 		 * Every way is laid out as crumbs, small coloured knots along the
-		 * line at the spacing the settings say; the spacing stretches with
-		 * distance, since a crumb the eye can no longer tell from its
-		 * neighbour is one not worth drawing, and a headset that must
+		 * line at the spacing the settings say; far off, every other one is
+		 * left out (TrailPath.h says where each goes). A headset that must
 		 * draw the world twice can thin its ways to a hint or turn them
 		 * off whole.
 		 */

@@ -56,6 +56,11 @@ zs_test_executable(horde_test
 target_include_directories(horde_test PRIVATE "${ZS_TEST_SOURCES}/Training")
 add_test(NAME horde COMMAND horde_test)
 
+# Tower Defense's way-in markers: over steps, out of walls, never jumping
+zs_test_executable(trail_path_test
+	"${CMAKE_CURRENT_SOURCE_DIR}/trail_path_test.cpp")
+add_test(NAME trail_path COMMAND trail_path_test)
+
 # The training server's features (Sources/Training/Feature.h): the money and
 # the record book, each on its own.
 zs_test_executable(feature_test
@@ -77,5 +82,5 @@ endif()
 
 add_custom_target(zs_tests DEPENDS
 	vr_state_test xr_caps_test vr_pose_fixture update_package_test training_server_test
-	server_extension_key_test horde_test feature_test
+	server_extension_key_test horde_test trail_path_test feature_test
 	store_catalog_test store_server_test)
