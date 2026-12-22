@@ -81,6 +81,9 @@ namespace spades {
 
 		std::string SaveScreenShot(IRenderer& renderer) {
 			Handle<Bitmap> bmp = renderer.ReadBitmap();
+			// A headset frame leaves nothing to read (VulkanRenderer::EndScene)
+			if (!bmp)
+				SPRaise("No picture to save: this frame was drawn for the headset");
 			std::string name = ScreenShotPath();
 			bmp->Save(name);
 			return name;
