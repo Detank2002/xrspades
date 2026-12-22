@@ -12,7 +12,7 @@ prompt; newer ones show them and a See all changes button for the rest.
 
 ## 0.5.3
 
-- Fixed: far fewer stutters on Quest, as the sharpness changes less often
+- Changed: on Quest, the sharpness changes less often, to avoid stutters
 - New: a Player Hit Effects setting turns off the blood and red flash of bullet hits
 - Changed: Very Low turns the player hit effects off, so weak laptops stutter less
 
