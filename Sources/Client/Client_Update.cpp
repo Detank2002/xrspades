@@ -65,6 +65,7 @@ SPADES_SETTING(cg_gore);
 
 DEFINE_SPADES_SETTING(cg_ragdoll, "1");
 SPADES_SETTING(cg_blood);
+SPADES_SETTING(cg_playerHitEffects);
 DEFINE_SPADES_SETTING(cg_ejectBrass, "1");
 DEFINE_SPADES_SETTING(cg_ejectBrassLifetime, "1");
 DEFINE_SPADES_SETTING(cg_throwWeapon, "1");
@@ -1767,7 +1768,7 @@ namespace spades {
 				VRPulse(VRToolHand(), isMeleeHit ? 0.6F : 0.3F, isMeleeHit ? 0.05F : 0.025F);
 
 			// spatter blood
-			if ((bool)cg_gore && (int)cg_blood >= 2) {
+			if ((bool)cg_gore && (int)cg_blood >= 2 && (bool)cg_playerHitEffects) {
 				Vector3 dir = by.GetEye() - hitPos;
 				float distSqr = dir.GetSquaredLength();
 				dir = dir.Normalize();

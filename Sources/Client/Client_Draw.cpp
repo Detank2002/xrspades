@@ -122,6 +122,7 @@ DEFINE_SPADES_SETTING(cg_damageIndicators, "1");
 SPADES_SETTING(vr_reloadGesture);
 SPADES_SETTING(vr_toolButtons);
 DEFINE_SPADES_SETTING(cg_hurtScreenEffects, "1");
+SPADES_SETTING(cg_playerHitEffects);
 DEFINE_SPADES_SETTING(cg_healScreenEffects, "1");
 
 SPADES_SETTING(cg_keyToolSpade);
@@ -3538,7 +3539,7 @@ namespace spades {
 					if (!localPlayerIsSpectator) {
 						// (Not in a headset: a full-screen effect on a panel in the
 						// air is a tinted rectangle.)
-						if (cg_hurtScreenEffects && !vrFrame) {
+						if (cg_hurtScreenEffects && cg_playerHitEffects && !vrFrame) {
 							DrawHurtSprites();
 							DrawScreenEffect(true);
 						}

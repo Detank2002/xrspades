@@ -55,6 +55,11 @@ DEFINE_SPADES_SETTING(cg_blood, "2");
 // Master switch for the gore: the headshot burst (cg_headshotGore), blood
 // (cg_blood) and the body burst (cg_bodyBurstGore) each run only while this is on.
 DEFINE_SPADES_SETTING(cg_gore, "1");
+// A bullet hitting a player: its blood, and the red flash and the marks round the
+// screen when the player is you. Each still needs its own setting on. Off at Very
+// Low: they are layers over most of the screen, up to twenty at once for a second and
+// a half, which a weak laptop stutters at (Atelsa).
+DEFINE_SPADES_SETTING(cg_playerHitEffects, "1");
 DEFINE_SPADES_SETTING(cg_particles, "2");
 DEFINE_SPADES_SETTING(cg_particlesBloodNum, "4");
 DEFINE_SPADES_SETTING(cg_particlesGrenadeNum, "64");
@@ -182,7 +187,7 @@ namespace spades {
 		void Client::Bleed(spades::Vector3 pos, bool bounce) {
 			SPADES_MARK_FUNCTION();
 
-			if (!cg_gore || !cg_blood)
+			if (!cg_gore || !cg_blood || !cg_playerHitEffects)
 				return;
 
 			int particleLevel = cg_particles;

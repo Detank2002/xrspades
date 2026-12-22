@@ -69,28 +69,29 @@ namespace spades {
 			  "r_dlights",      "r_modelShadows", "r_radiosity",  "r_physicalLighting",
 			  "r_scale",
 			  "cg_particles", "cg_particlesGrenadeNum", "cg_particlesBloodNum",
-			  "cg_particleSize"};
+			  "cg_particleSize", "cg_playerHitEffects"};
 			// Very Low, for weak laptops: Low drawn at 75% (scaled up to the
-			// screen), smaller shadows, and the headset's fewer, smaller particles.
+			// screen), smaller shadows, the headset's fewer, smaller particles, and no effects
+			// when a bullet hits a player.
 			// The headset's other savings (both eyes in one pass, the pass
 			// resolving itself, the water in the scene's pass) are for its tiled
 			// GPU and do nothing on a laptop's.
 			static const std::vector<QualityPreset> presets = {
 			  Level("Very Low", keys,
 			        {"0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "1", "512", "0", "0", "0",
-			         "0", "0.75", "1", "24", "2", "0.6"}),
+			         "0", "0.75", "1", "24", "2", "0.6", "0"}),
 			  Level("Low", keys,
 			        {"0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "1", "1024", "0", "0", "0",
-			         "0", "1", "2", "64", "4", "1"}),
+			         "0", "1", "2", "64", "4", "1", "1"}),
 			  Level("Medium", keys,
 			        {"0", "0", "0", "1", "0", "0", "1", "0", "0", "1", "4", "1024", "1", "1", "0",
-			         "0", "1", "2", "64", "4", "1"}),
+			         "0", "1", "2", "64", "4", "1", "1"}),
 			  Level("High", keys,
 			        {"0", "0", "1", "1", "1", "0", "1", "0", "0", "2", "8", "2048", "1", "1", "0",
-			         "0", "1.25", "2", "64", "4", "1"}),
+			         "0", "1.25", "2", "64", "4", "1", "1"}),
 			  Level("Ultra", keys,
 			        {"4", "0", "1", "1", "1", "0", "1", "1", "1", "3", "16", "4096", "1", "1", "1",
-			         "1", "1.5", "2", "64", "4", "1"}),
+			         "1", "1.5", "2", "64", "4", "1", "1"}),
 			};
 			return presets;
 		}
@@ -211,7 +212,7 @@ namespace spades {
 			     {"r_exposureValue", "r_physicalLighting", "r_radiosity", "r_outlinesStrength",
 			      "r_outlinesDepthThreshold", "r_sharpen", "r_saturation", "vr_brightness",
 			      "vr_performanceBoost", "vr_uiSupersample", "cg_tracerLights", "cg_gore",
-			      "cg_headshotGore", "cg_impactMarks", "cg_blood", "cg_ragdoll",
+			      "cg_headshotGore", "cg_impactMarks", "cg_blood", "cg_playerHitEffects", "cg_ragdoll",
 			      "cg_corpseLineCollision", "cg_corpseClearOnRespawn", "cg_corpseHardLimit",
 			      "cg_hurtScreenEffects", "cg_healScreenEffects", "cg_shake", "cg_tracers",
 			      "cg_muzzleFire", "cg_ejectBrass", "cg_waterImpact"}) {

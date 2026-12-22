@@ -10,6 +10,12 @@ player would care about, each at most 90 characters (the release workflow
 checks). Older versions of the game show only those six in their update
 prompt; newer ones show them and a See all changes button for the rest.
 
+## 0.5.3
+
+- Fixed: far fewer stutters on Quest, as the sharpness changes less often
+- New: a Player Hit Effects setting turns off the blood and red flash of bullet hits
+- Changed: Very Low turns the player hit effects off, so weak laptops stutter less
+
 ## 0.5.2
 
 - New: Tower Defense, hold the core against waves of zombies (Singleplayer)
