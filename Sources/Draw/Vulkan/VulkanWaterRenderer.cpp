@@ -614,7 +614,8 @@ namespace spades {
 		gameMap = map;
 
 		// If we now have a valid map and textures don't exist, create them
-		if (gameMap && !textureImage) {
+		// (or are for a map of another size)
+		if (gameMap && (!textureImage || w != gameMap->Width() || h != gameMap->Height())) {
 			SPLog("SetGameMap: Creating water resources for new map");
 			CreateMapResources();
 

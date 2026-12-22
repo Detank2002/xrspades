@@ -25,11 +25,13 @@
 #include <functional>
 #include <list>
 #include <mutex>
+#include <vector>
 
 #include <Core/Debug.h>
 #include <Core/Math.h>
 
 #include "IGameMapListener.h"
+#include "SparseMapColors.h"
 #include <Core/RefCountedObject.h>
 
 namespace spades {
@@ -40,13 +42,22 @@ namespace spades {
 			~GameMap();
 
 		public:
-			// fixed for now
 			enum {
 				DefaultWidth = 512,
 				DefaultHeight = 512,
-				DefaultDepth = 64 // should be <= 64
+				DefaultDepth = 64, // should be <= 64
+				/** The largest width and height a map may have */
+				MaxSize = 2048,
+				/** The columns along each side of a tile (`LoadTile`) */
+				TileSize = 64
 			};
-			GameMap();
+			GameMap() : GameMap(DefaultWidth) {}
+			/** A map of `size` x `size` columns: 512, 1024 or 2048. */
+			explicit GameMap(int size);
+
+			static bool IsValidSize(int size) {
+				return size == 512 || size == 1024 || size == 2048;
+			}
 
 			/**
 			 * Construct a `GameMap` from VOXLAP5 terrain data supplied by the specified stream.
@@ -60,8 +71,20 @@ namespace spades {
 
 			void Save(IStream*);
 
-			int Width() const { return DefaultWidth; }
-			int Height() const { return DefaultHeight; }
+			/**
+			 * Reads the columns of one 64x64 tile, in the format of `Load`'s data, x
+			 * first. Raises an exception if `data` is not exactly one tile.
+			 */
+			void LoadTile(int tileX, int tileY, const std::uint8_t* data, std::size_t size);
+			/** Appends to `out` what `LoadTile` reads. */
+			void SaveTile(int tileX, int tileY, std::vector<char>& out) const;
+
+			int Width() const { return width; }
+			int Height() const { return height; }
+			/** Whether it is larger than the maps of 512x512 every client knows. */
+			bool IsLarge() const { return width > DefaultWidth; }
+			/** The bytes its blocks take, for the log. */
+			std::size_t GetMemoryUsage() const;
 			int Depth() const { return DefaultDepth; }
 			int GroundDepth() const { return DefaultDepth - 2; }
 			int GetTop(int x, int y) const;
@@ -73,7 +96,7 @@ namespace spades {
 				return IsValidMapCoord(v.x, v.y, v.z) && v.z < GroundDepth();
 			}
 
-			inline uint64_t GetSolidMap(int x, int y) const { return solidMap[x][y]; }
+			inline uint64_t GetSolidMap(int x, int y) const { return solidMap[ColumnIndex(x, y)]; }
 			inline uint64_t GetSolidMapWrapped(int x, int y) const {
 				return GetSolidMap(x & (Width() - 1), y & (Height() - 1));
 			}
@@ -86,7 +109,9 @@ namespace spades {
 			 * is all that is drawn while the world still collides with the
 			 * pillar it stands for.
 			 */
-			inline uint64_t GetHiddenMap(int x, int y) const { return hiddenMap[x][y]; }
+			inline uint64_t GetHiddenMap(int x, int y) const {
+				return hiddenMap.empty() ? 0 : hiddenMap[ColumnIndex(x, y)];
+			}
 			inline bool IsHidden(int x, int y, int z) const {
 				SPAssert(IsValidMapCoord(x, y, z));
 				return ((GetHiddenMap(x, y) >> (uint64_t)z) & 1ULL) != 0ULL;
@@ -141,11 +166,14 @@ namespace spades {
 			/** @return 0xHHBBGGRR where HH is health (up to 100) */
 			inline uint32_t GetColor(int x, int y, int z) const {
 				SPAssert(IsValidMapCoord(x, y, z));
-				return colorMap[x][y][z];
+				if (!colorMap.empty())
+					return colorMap[ColumnIndex(x, y) * DefaultDepth + z];
+				const uint32_t* color = sparseColors.Find(x, y, z);
+				return color ? *color : GetUnsetColor(x, y, z);
 			}
 
 			inline uint32_t GetColorWrapped(int x, int y, int z) const {
-				return colorMap[x & (Width() - 1)][y & (Height() - 1)][z & (Depth() - 1)];
+				return GetColor(x & (Width() - 1), y & (Height() - 1), z & (Depth() - 1));
 			}
 
 			inline void Set(int x, int y, int z, bool solid, uint32_t color, bool unsafe = false) {
@@ -160,12 +188,15 @@ namespace spades {
 					value &= ~mask;
 					if (solid)
 						value |= mask;
-					solidMap[x][y] = value;
+					solidMap[ColumnIndex(x, y)] = value;
 				}
 
-				if (solid && color != colorMap[x][y][z]) {
+				if (solid && color != GetColor(x, y, z)) {
 					changed = true;
-					colorMap[x][y][z] = color;
+					if (!colorMap.empty())
+						colorMap[ColumnIndex(x, y) * DefaultDepth + z] = color;
+					else
+						sparseColors.Set(x, y, z, color);
 				}
 
 				if (!unsafe && changed) {
@@ -206,12 +237,13 @@ namespace spades {
 
 			// adapted from GAME.C by Ken Silverman <https://advsys.net/ken/>
 			// https://github.com/Ericson2314/Voxlap/blob/no-asm/source/game.cpp#L329
-			uint32_t groundColors[9] = {
+			static constexpr uint32_t groundColors[9] = {
 				0x506050, 0x605848, 0x705040,
 				0x804838, 0x704030, 0x603828,
 				0x503020, 0x402818, 0x302010
 			};
-			inline uint32_t GetDirtColor(int x, int y, int z) {
+			/** @param noise the brightness to add, 0 to 7 */
+			static inline uint32_t GetDirtColor(int x, int y, int z, uint32_t noise) {
 				const int layer = z >> 3; // vertical layer
 				uint32_t i = groundColors[layer];
 				uint32_t j = groundColors[layer + 1];
@@ -229,7 +261,7 @@ namespace spades {
 				i += 4 * ((dx << 16) + (dy << 8) + dz);
 
 				// add subtle noise
-				i += 0x10101 * static_cast<uint32_t>(SampleRandom() & 7);
+				i += 0x10101 * (noise & 7);
 
 				return i;
 			}
@@ -241,12 +273,27 @@ namespace spades {
 
 		private:
 			struct NoInit {};
-			explicit GameMap(NoInit) {}
+			GameMap(NoInit, int width, int height) : width(width), height(height) {}
 
-			uint64_t solidMap[DefaultWidth][DefaultHeight];
-			// one bit per z of the column: see IsHidden
-			uint64_t hiddenMap[DefaultWidth][DefaultHeight];
-			uint32_t colorMap[DefaultWidth][DefaultHeight][DefaultDepth];
+			struct DecodedColumn;
+			template <class Reader> static DecodedColumn DecodeColumn(Reader&, size_t& pos);
+			void SetColumn(int x, int y, const DecodedColumn&);
+			void SaveColumn(int x, int y, std::vector<char>& buffer) const;
+
+			/** The colour of a block of a large map that was never given one: one
+			 * inside the ground, seen once it is dug out. Always the same. */
+			static uint32_t GetUnsetColor(int x, int y, int z);
+
+			size_t ColumnIndex(int x, int y) const { return static_cast<size_t>(x) * height + y; }
+
+			int width, height;
+			std::vector<uint64_t> solidMap;
+			// one bit per z of the column: see IsHidden. Empty until one is hidden.
+			std::vector<uint64_t> hiddenMap;
+			// Every block's colour on a map of 512x512. A larger one leaves this empty
+			// and keeps only the colours that were set, in `sparseColors`.
+			std::vector<uint32_t> colorMap;
+			SparseMapColors sparseColors;
 			std::list<IGameMapListener*> listeners;
 			std::mutex listenersMutex;
 		};

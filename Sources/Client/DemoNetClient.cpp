@@ -171,6 +171,14 @@ namespace spades {
 			}
 
 			try {
+				if (reader.GetType() == PacketTypeLargeMap) {
+					if (!SupportsLargeMaps(client->GetRenderer()))
+						SPRaise("Maps larger than 512x512 need the Vulkan renderer");
+					const bool receiving = status == NetClientStatusReceivingMap;
+					receivedMapBytes +=
+					  largeMap.HandlePacket(reader, receiving ? mapLoader.get() : nullptr);
+					return;
+				}
 				if (status == NetClientStatusConnecting) {
 					int type = reader.GetType();
 					if (type == PacketTypeMapStart) {
@@ -180,7 +188,7 @@ namespace spades {
 						receivedMapBytes = 0;
 						SPLog("Demo map size: %lu", (unsigned long)mapSize);
 
-						mapLoader.reset(new GameMapLoader());
+						mapLoader = largeMap.StartMap();
 						status = NetClientStatusReceivingMap;
 						statusString = _Tr("NetClient", "Loading map from demo");
 					}

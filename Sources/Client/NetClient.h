@@ -36,6 +36,7 @@
 #include "NetProtocol.h"
 #include "Player.h"
 #include "VRNetProtocol.h"
+#include "LargeMap.h"
 #include <Core/Debug.h>
 #include <Core/Math.h>
 #include <Core/ServerAddress.h>
@@ -94,6 +95,7 @@ namespace spades {
 
 			/** Only valid in the `NetClientStatusReceivingMap` state */
 			std::unique_ptr<GameMapLoader> mapLoader;
+			LargeMapReceiver largeMap;
 			/** Only valid in the `NetClientStatusReceivingMap` state */
 			std::unique_ptr<MapDownloadMonitor> mapLoadMonitor;
 
@@ -121,6 +123,8 @@ namespace spades {
 			  {ExtensionTypePieMenu, 1},
 			  {ExtensionTypePlayerOutfit, 1},
 			  {ExtensionTypeEditMode, 1},
+			  // Taken out again where the renderer cannot draw them
+			  {ExtensionTypeLargeMaps, 1},
 			  {ExtensionTypeCompactWorldUpdate, 1},
 			  // Version 4 adds the Rocket sub packet: the launch said
 			  // by the server, the flight drawn by this client. Version

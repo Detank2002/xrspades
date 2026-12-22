@@ -103,6 +103,7 @@ namespace spades {
 			void RealizeChunks(Vector3 eye);
 
 			void DrawColumn(VkCommandBuffer commandBuffer, int cx, int cy, int cz);
+			std::vector<int> realizedChunks; // those near enough to be drawn
 			std::vector<int> dirtyChunks; // RealizeChunks' scratch
 			unsigned debugRebuildFrame = 0; // r_debugMapRebuild 2
 

@@ -20,6 +20,7 @@
 
 #include <atomic>
 #include <memory>
+#include <vector>
 
 #include <Core/IStream.h>
 #include <Core/TMPUtils.h>
@@ -37,7 +38,10 @@ namespace spades {
 		 */
 		class GameMapLoader {
 		public:
+			/** Loads a map of 512x512, given with `AddRawChunk`. */
 			GameMapLoader();
+			/** Loads a map of `size` x `size`, given in tiles with `AddTile`. */
+			explicit GameMapLoader(int size);
 			~GameMapLoader();
 
 			GameMapLoader(const GameMapLoader&) = delete;
@@ -47,6 +51,15 @@ namespace spades {
 			 * Adds undecoded data to the internal buffer for decoding.
 			 */
 			void AddRawChunk(const char* bytes, std::size_t numBytes);
+
+			/**
+			 * Adds a compressed 64x64 tile. Raises an exception if it is outside the
+			 * map or already there.
+			 */
+			void AddTile(int tileX, int tileY, const char* bytes, std::size_t numBytes);
+
+			/** Whether it is given tiles rather than one stream. */
+			bool IsTiled() const { return numTiles != 0; }
 
 			/**
 			 * Notifies the decoder that there is no more undecoded data to process.
@@ -83,7 +96,15 @@ namespace spades {
 
 		private:
 			struct Decoder;
+			struct TileDecoder;
 			struct Result;
+
+			/** The tiles the map is made of, or 0 when it comes in one stream. */
+			std::uint32_t numTiles = 0;
+			std::uint32_t tilesPerSide = 0;
+			std::vector<bool> tilesAdded;
+			/** The thread's own when loading tiles; otherwise null. */
+			TileDecoder* tileDecoder = nullptr;
 
 			/** A writable stream used to send undecoded data to the decoding thread. */
 			std::unique_ptr<IStream> rawDataWriter;

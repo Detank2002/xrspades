@@ -19,6 +19,9 @@
 
  */
 
+#include <atomic>
+#include <future>
+#include <thread>
 #include <algorithm>
 #include <limits>
 #include <math.h>
@@ -260,6 +263,9 @@ namespace spades {
 
 			lastPlayerInput = 0;
 			lastWeaponInput = 0;
+
+			if (!SupportsLargeMaps(c->GetRenderer()))
+				implementedExtensions.erase(ExtensionTypeLargeMaps);
 
 			const int slots = NumPlayerSlots;
 			savedPlayerPos.resize(slots);
@@ -515,7 +521,7 @@ namespace spades {
 						auto mapSize = reader.ReadInt();
 						SPLog("Map size advertised by the server: %lu", (unsigned long)mapSize);
 
-						mapLoader.reset(new GameMapLoader());
+						mapLoader = largeMap.StartMap();
 						mapLoadMonitor.reset(new MapDownloadMonitor(*mapLoader));
 
 						status = NetClientStatusReceivingMap;
@@ -532,6 +538,11 @@ namespace spades {
 							// The map transfer is over; everything waits with StateData.
 							packetsAwaitingSky.push_back(reader.GetData());
 						} else if (type == PacketTypeMapChunk) {
+							if (mapLoader->IsTiled()) {
+								Disconnect();
+								statusString = _Tr("NetClient", "Error");
+								SPRaise("Unexpected: received Map Chunk for a large map");
+							}
 							std::vector<char> dt = reader.GetData();
 
 							mapLoader->AddRawChunk(dt.data() + 1, dt.size() - 1);
@@ -699,6 +710,7 @@ namespace spades {
 				case ExtensionTypeCompactWorldUpdate: return "Compact World Update";
 				case ExtensionTypeSmoke: return "Smoke";
 				case ExtensionTypeEditMode: return "Edit Mode";
+				case ExtensionTypeLargeMaps: return "Large Maps";
 				default: return _Tr("NetClient", "Unknown (ID {0})", ToString(id));
 			}
 		}
@@ -709,6 +721,23 @@ namespace spades {
 			switch (r.GetType()) {
 				case PacketTypeHandShakeInit: SendHandShakeValid(r.ReadInt()); return true;
 				case PacketTypeExtensionInfo: HandleExtensionPacket(r); return true;
+				case PacketTypeLargeMap: {
+					if (!HasExtension(ExtensionTypeLargeMaps))
+						return true;
+					const bool receiving = status == NetClientStatusReceivingMap;
+					std::size_t bytes;
+					try {
+						bytes = largeMap.HandlePacket(r, receiving ? mapLoader.get() : nullptr);
+					} catch (...) {
+						// Playing on would be in another map than everyone else's
+						Disconnect();
+						statusString = _Tr("NetClient", "Error");
+						throw;
+					}
+					if (bytes)
+						mapLoadMonitor->AccumulateBytes(static_cast<unsigned int>(bytes));
+					return true;
+				}
 				case PacketTypeDamageMarker:
 					// Until the world exists, a marker has no victim to float over: on the
 					// first connect there is no world yet, and on a map change the hit
@@ -1750,7 +1779,7 @@ namespace spades {
 					auto mapSize = r.ReadInt();
 					SPLog("Map size advertised by the server: %lu", (unsigned long)mapSize);
 
-					mapLoader.reset(new GameMapLoader());
+					mapLoader = largeMap.StartMap();
 					mapLoadMonitor.reset(new MapDownloadMonitor(*mapLoader));
 
 					status = NetClientStatusReceivingMap;
@@ -2376,11 +2405,12 @@ namespace spades {
 
 			status = NetClientStatusConnected;
 			statusString = _Tr("NetClient", "Connected");
+			const bool tiled = mapLoader && mapLoader->IsTiled();
 
 			try {
 				MapLoaded();
 			} catch (const std::exception& ex) {
-				if (strstr(ex.what(), "File truncated") || strstr(ex.what(), "EOF reached")) {
+				if (tiled || strstr(ex.what(), "File truncated") || strstr(ex.what(), "EOF reached")) {
 					SPLog("Map decoder returned error:\n%s", ex.what());
 					Disconnect();
 					statusString = _Tr("NetClient", "Error");
@@ -2537,6 +2567,8 @@ namespace spades {
 		void NetClient::WriteInitialDemoState() {
 			SPADES_MARK_FUNCTION();
 
+			Stopwatch writing;
+
 			if (!demoRecorder || !demoRecorder->IsRecording())
 				return;
 
@@ -2555,7 +2587,53 @@ namespace spades {
 			SPLog("Writing initial demo state...");
 
 			// compress and write map data
-			{
+			if (map->IsLarge()) {
+				const int tiles = map->Width() / GameMap::TileSize;
+				{
+					NetPacketWriter w(PacketTypeLargeMap);
+					w.WriteByte(LargeMapSubSize);
+					w.WriteShort(static_cast<std::uint16_t>(map->Width()));
+					w.WriteInt(0);
+					const auto& data = w.GetData();
+					demoRecorder->RecordPacket(data.data(), data.size());
+				}
+				{
+					NetPacketWriter w(PacketTypeMapStart);
+					w.WriteInt(1);
+					const auto& data = w.GetData();
+					demoRecorder->RecordPacket(data.data(), data.size());
+				}
+				// On every core, as the game waits for it
+				std::vector<std::vector<char>> packets(static_cast<std::size_t>(tiles) * tiles);
+				std::atomic<int> next{0};
+				auto encode = [&] {
+					std::vector<char> columns;
+					for (int i; (i = next++) < static_cast<int>(packets.size());) {
+						const int x = i % tiles, y = i / tiles;
+						columns.clear();
+						map->SaveTile(x, y, columns);
+						const std::vector<char> compressed = CompressMapTile(columns);
+						std::vector<char>& packet = packets[i];
+						packet = {static_cast<char>(PacketTypeLargeMap),
+						          static_cast<char>(LargeMapSubTile), static_cast<char>(x),
+						          static_cast<char>(y)};
+						packet.insert(packet.end(), compressed.begin(), compressed.end());
+					}
+				};
+				std::vector<std::future<void>> workers;
+				for (unsigned int i = 1; i < std::thread::hardware_concurrency(); i++)
+					workers.push_back(std::async(std::launch::async, encode));
+				encode();
+				for (auto& worker : workers)
+					worker.get();
+				for (const auto& packet : packets) {
+					// TODO: a demo's packets are at most 65535 bytes, so a tile that
+					// compresses worse than that is lost, and the demo with it
+					if (packet.size() > 65535)
+						SPLog("A map tile is too large for the demo (%d bytes)", (int)packet.size());
+					demoRecorder->RecordPacket(packet.data(), packet.size());
+				}
+			} else {
 				// Save map to memory stream
 				DynamicMemoryStream rawMapStream;
 				map->Save(&rawMapStream);
@@ -2697,7 +2775,7 @@ namespace spades {
 			WriteInitialPlayerOutfitDemoState();
 			WriteInitialDaytimeWeatherDemoState();
 
-			SPLog("Initial demo state written successfully");
+			SPLog("Initial demo state written in %.0f ms", writing.GetTime() * 1000.0);
 		}
 
 		void NetClient::WriteInitialDaytimeWeatherDemoState() {

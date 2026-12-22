@@ -1080,8 +1080,11 @@ namespace spades {
 				radiosityRenderer = stmp::make_unique<VulkanRadiosityRenderer>(*this, *map, radiosity);
 				// A frame in flight's staging each, and one each for a headset's eye
 				// and scope passes (VulkanFramesInFlight.h)
-				mapOccupancy = stmp::make_unique<VulkanMapOccupancy>(
-				  *this, *map, GetFrameSlotCount());
+				// Not on a large map, where it would take 256 MB: dynamic lights pass
+				// through its walls. TODO: a part around the eye, as the volumes above
+				if (!map->IsLarge())
+					mapOccupancy = stmp::make_unique<VulkanMapOccupancy>(
+					  *this, *map, GetFrameSlotCount());
 			}
 
 			// Initialize shadow map renderer first: the map/model sunlight pipeline
@@ -2652,7 +2655,7 @@ namespace spades {
 
 		// Update map shadow heightmap texture (incremental updates from block changes)
 		if (sceneUsedInThisFrame && mapShadowRenderer && frameWork) {
-			mapShadowRenderer->Update(commandBuffer, currentFrameSlot);
+			mapShadowRenderer->Update(commandBuffer, currentFrameSlot, sceneDef.viewOrigin);
 		}
 
 		// Upload any per-block ambient occlusion chunks that the background

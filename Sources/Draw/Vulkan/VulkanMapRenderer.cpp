@@ -40,6 +40,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <vector>
 
 // How long, in ms a frame, changed map chunks may take to build again: the
@@ -223,19 +224,42 @@ namespace spades {
 			const bool whole = renderer.GetSceneDef().wholeMap;
 
 			// Calculate distance and realize/unrealize chunks based on distance
-			for (int i = 0; i < numChunks; i++) {
-				VulkanMapChunk* chunk = chunks[i];
-				if (chunk) {
-					float dist = chunk->DistanceFromEye(eye);
-					chunkInfos[i].distance = dist;
+			// (a large map has 65536, so only those realized and those around the eye
+			// are looked at)
+			std::size_t kept = 0;
+			for (int i : realizedChunks) {
+				chunkInfos[i].distance = chunks[i]->DistanceFromEye(eye);
+				if (!whole && chunkInfos[i].distance > releaseDistance)
+					chunks[i]->SetRealized(false);
+				else
+					realizedChunks[kept++] = i;
+			}
+			realizedChunks.resize(kept);
 
-					// Frustum culling via distance-based LOD
-					if (whole || dist < cullDistance) {
+			auto realize = [&](int cx, int cy) {
+				for (int cz = 0; cz < numChunkDepth; cz++) {
+					const int i = GetChunkIndex(cx, cy, cz);
+					VulkanMapChunk* chunk = chunks[i];
+					if (chunk->IsRealized())
+						continue;
+					chunkInfos[i].distance = chunk->DistanceFromEye(eye);
+					if (whole || chunkInfos[i].distance < cullDistance) {
 						chunk->SetRealized(true);
-					} else if (dist > releaseDistance) {
-						chunk->SetRealized(false);
+						realizedChunks.push_back(i);
 					}
 				}
+			};
+			if (whole) {
+				for (int cx = 0; cx < numChunkWidth; cx++)
+					for (int cy = 0; cy < numChunkHeight; cy++)
+						realize(cx, cy);
+			} else {
+				const int range = (int)cullDistance / VulkanMapChunk::Size + 1;
+				const int ex = (int)std::floor(eye.x) >> VulkanMapChunk::SizeBits;
+				const int ey = (int)std::floor(eye.y) >> VulkanMapChunk::SizeBits;
+				for (int cx = ex - range; cx <= ex + range; cx++)
+					for (int cy = ey - range; cy <= ey + range; cy++)
+						realize(cx & (numChunkWidth - 1), cy & (numChunkHeight - 1));
 			}
 
 			// Build again the realized chunks that changed (outside render passes),
@@ -260,9 +284,9 @@ namespace spades {
 						}
 			}
 			dirtyChunks.clear();
-			for (int i = 0; i < numChunks; i++) {
+			for (int i : realizedChunks) {
 				VulkanMapChunk* chunk = chunks[i];
-				if (chunk && chunk->NeedsUpdate())
+				if (chunk->NeedsUpdate())
 					dirtyChunks.push_back(i);
 			}
 			if (dirtyChunks.empty())
@@ -391,12 +415,8 @@ namespace spades {
 			// Render all visible chunks for shadow mapping
 			// This is called from within the shadow map render pass set up by VulkanShadowMapRenderer
 			// Simply render all realized chunks
-			for (int i = 0; i < numChunks; i++) {
-				VulkanMapChunk* chunk = chunks[i];
-				if (chunk && chunk->IsRealized()) {
-					chunk->RenderShadowMapPass(commandBuffer, shadowPipelineLayout);
-				}
-			}
+			for (int i : realizedChunks)
+				chunks[i]->RenderShadowMapPass(commandBuffer, shadowPipelineLayout);
 		}
 
 		void VulkanMapRenderer::DrawColumn(VkCommandBuffer commandBuffer, int cx, int cy, int cz) {

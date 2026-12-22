@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <vector>
 #include <vulkan/vulkan.h>
+#include <Core/Math.h>
 #include <Core/RefCountedObject.h>
 
 namespace spades {
@@ -65,6 +66,19 @@ namespace spades {
 
 			int w, h, d;
 
+			// The textures: the map, or the 512x512 of a larger one around the eye. A
+			// texel of the map goes to its position modulo 512, where the shaders,
+			// whose coordinates repeat every 512 blocks, look for it.
+			int texW, texH;
+			int windowX = -1, windowY = -1; // the block of texels the eye was in
+			std::vector<uint32_t> window, coarseWindow;
+			bool IsWindowed() const { return texW != w || texH != h; }
+			/** Copies the part of the map around block (`windowX`, `windowY`) */
+			void FillWindow();
+			void UpdateWindow(VkCommandBuffer commandBuffer, std::size_t frameSlot,
+			                  const Vector3& eye);
+			bool changed = false; // since the last Update
+
 			size_t updateBitmapPitch;
 			std::vector<uint32_t> updateBitmap;
 			std::vector<uint32_t> bitmap;
@@ -80,7 +94,7 @@ namespace spades {
 			void GameMapChanged(int x, int y, int z, client::GameMap*);
 			/** Uploads what map edits changed, through frame slot `frameSlot`'s
 			 * staging */
-			void Update(VkCommandBuffer commandBuffer, std::size_t frameSlot);
+			void Update(VkCommandBuffer commandBuffer, std::size_t frameSlot, const Vector3& eye);
 
 			VulkanImage* GetShadowImage() { return shadowImage.GetPointerOrNull(); }
 			VulkanImage* GetCoarseShadowImage() { return coarseShadowImage.GetPointerOrNull(); }

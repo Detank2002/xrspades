@@ -186,7 +186,7 @@ void main() {
 	vec2 diffPos = blurDir * envelope * blurDirSign * 0.5 /*limit blur*/;
 	vec2 subCoord = 1.0 - clamp((vec2(0.5) - startPos) / diffPos, 0.0, 1.0);
 	vec2 sampCoord = integralCoord + subCoord * blurDirSign;
-	vec3 waterColor = texture(mainTexture, sampCoord / 512.0).xyz;
+	vec3 waterColor = texture(mainTexture, sampCoord / vec2(textureSize(mainTexture, 0))).xyz;
 	vec3 diffuseShading = EvaluateAmbientLight(1.0);
 	vec3 sunlightForColor = EvaluateSunLight();
 	// The surface faces up, which is -Z in world space.

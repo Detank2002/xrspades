@@ -66,6 +66,11 @@ zs_test_executable(feature_test
 target_include_directories(feature_test PRIVATE "${ZS_TEST_SOURCES}/Training")
 add_test(NAME feature COMMAND feature_test)
 
+# The colours of a map larger than 512x512
+zs_test_executable(sparse_map_colors_test
+	"${CMAKE_CURRENT_SOURCE_DIR}/sparse_map_colors_test.cpp")
+add_test(NAME sparse_map_colors COMMAND sparse_map_colors_test)
+
 # A VR player's pose, as a client without a headset decodes it (what a macOS
 # build draws other players' VR from)
 find_package(Python3 COMPONENTS Interpreter)
@@ -77,5 +82,5 @@ endif()
 
 add_custom_target(zs_tests DEPENDS
 	vr_state_test xr_caps_test vr_pose_fixture update_package_test training_server_test
-	server_extension_key_test horde_test feature_test
+	server_extension_key_test horde_test feature_test sparse_map_colors_test
 	store_catalog_test store_server_test)

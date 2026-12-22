@@ -91,6 +91,7 @@ namespace spades {
 			PacketTypeDaytimeWeather = 115, // S2C, extension id 0x33 (`64 + extension id`)
 			PacketTypePlayerOutfit = 117,   // S2C, extension id 0x35 (`64 + extension id`); see PlayerOutfit.h
 			PacketTypeEditMode = 118,       // S2C (Block Batch C2S2P), extension id 0x36
+			PacketTypeLargeMap = 121, // S2C, extension id 0x39 (`64 + extension id`); see LargeMap.h
 			PacketTypeVRPresence = 122, // C2S2P, extension id 58; see VRNetProtocol.h
 			PacketTypeSmoke = 127, // S2C, extension id 0x3F (`64 + extension id`); see Smoke.h
 			PacketTypeCompactWorldUpdate = 126, // S2C, extension id 0x3E; see ReadCompactWorldEntry
@@ -107,11 +108,18 @@ namespace spades {
 			ExtensionTypePlayerOutfit = 0x35,
 			ExtensionTypeEditMode = 0x36,
 			ExtensionTypeCompactWorldUpdate = 0x3E, // past ZeroSpades' range (to 0x33) by ten
+			ExtensionTypeLargeMaps = 0x39,
 			ExtensionTypeVRPresence = 58,
 			ExtensionTypeSmoke = 0x3F,
 			ExtensionTypePlayerLimit = 192,
 			ExtensionTypeMessageTypes = 193,
 			ExtensionTypeKickReason = 194,
+		};
+
+		/** Sub packet ids of `PacketTypeLargeMap`. */
+		enum LargeMapSubPacketType : std::uint8_t {
+			LargeMapSubSize = 0, // S2C
+			LargeMapSubTile = 1, // S2C
 		};
 
 		/** Sub packet ids of `PacketTypeTeamplay`. Every extension packet

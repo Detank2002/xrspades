@@ -457,6 +457,7 @@ namespace spades {
 				return;
 			}
 
+			const Handle<GameMap> serverMap = cli.GetWorld()->GetMap();
 			std::vector<std::uint8_t> seen;
 			seen.reserve(list.size());
 
@@ -467,8 +468,8 @@ namespace spades {
 
 				// the anchor: one pillar block within the map's bounds,
 				// its upper partner inside them too
-				if (t.x < 0 || t.x >= GameMap::DefaultWidth || t.y < 0 ||
-				    t.y >= GameMap::DefaultHeight || t.z < 1 ||
+				if (t.x < 0 || t.x >= serverMap->Width() || t.y < 0 ||
+				    t.y >= serverMap->Height() || t.z < 1 ||
 				    t.z >= GameMap::DefaultDepth - 2)
 					continue;
 

@@ -53,6 +53,14 @@ using stmp::optional;
 
 namespace spades {
 	namespace client {
+		/** The name of a column of the map's squares: A to Z, then AA, AB... */
+		static std::string GridColumnName(int column) {
+			std::string name;
+			if (column >= 26)
+				name += char('A' + column / 26 - 1);
+			return name + char('A' + column % 26);
+		}
+
 		namespace {
 			optional<pair<Vector2, Vector2>> ClipLineSegment(
 				const pair<Vector2, Vector2>& inLine, const Plane2& plane) {
@@ -403,6 +411,34 @@ namespace spades {
 			renderer.DrawOutlinedCircle(*scrPos, radius, thickness);
 		}
 
+		void MapView::DrawLargeGridLabels(float gridSize, const Vector2& mapSize,
+		                                  const Vector4& color) {
+			// The map font has only A to H and 1 to 8
+			IFont& font = client->fontManager->GetGuiFont();
+			const Vector4 shadow = MakeVector4(0, 0, 0, color.w);
+			const float cell = gridSize * outRect.GetWidth() / inRect.GetWidth();
+			// Every fourth square's when the whole map is in view
+			const int step = cell < 24.0F ? 4 : 1;
+			for (int i = 0; i * gridSize < mapSize.x; i += step) {
+				const float x = outRect.GetMinX() + ((i + 0.5F) * gridSize - inRect.GetMinX()) *
+				                                      outRect.GetWidth() / inRect.GetWidth();
+				const std::string name = GridColumnName(i);
+				const float half = font.Measure(name).x * 0.5F;
+				if (x - half >= outRect.GetMinX() && x + half <= outRect.GetMaxX())
+					font.DrawShadow(name, MakeVector2(roundf(x - half), outRect.GetMinY() + 2.0F),
+					                1.0F, color, shadow);
+			}
+			for (int i = 0; i * gridSize < mapSize.y; i += step) {
+				const float y = outRect.GetMinY() + ((i + 0.5F) * gridSize - inRect.GetMinY()) *
+				                                      outRect.GetHeight() / inRect.GetHeight();
+				const std::string name = std::to_string(i + 1);
+				const float half = font.Measure(name).y * 0.5F;
+				if (y - half >= outRect.GetMinY() && y + half <= outRect.GetMaxY())
+					font.DrawShadow(name, MakeVector2(outRect.GetMinX() + 3.0F, roundf(y - half)),
+					                1.0F, color, shadow);
+			}
+		}
+
 		void MapView::SwitchScale() {
 			scaleMode = (scaleMode + 1) % 4;
 			lastScale = actualScale;
@@ -410,9 +446,7 @@ namespace spades {
 		}
 
 		std::string MapView::ToGrid(const Vector2& pos) {
-			auto letter = char(int('A') + int(pos.x / 64));
-			auto number = std::to_string(int(pos.y / 64) + 1);
-			return letter + number;
+			return GridColumnName(int(pos.x / 64)) + std::to_string(int(pos.y / 64) + 1);
 		}
 
 		// definite a palette of 32 color in RGB code
@@ -598,7 +632,9 @@ namespace spades {
 			float largeMapAlpha = largeMap ? zoomState : 1.0F;
 			float alpha = largeMap ? largeMapAlpha : Clamp((float)cg_minimapOpacity, 0.1F, 1.0F);
 
-			Vector2 gridSize = mapSize / 8.0F;
+			// 64 blocks a square whatever the map's size, so that a call out means the
+			// same to everyone
+			Vector2 gridSize = {64.0F, 64.0F};
 			Vector4 gridCol = MakeVector4(0, 0, 0, 1) * 0.4F * alpha;
 
 			// draw map
@@ -656,7 +692,9 @@ namespace spades {
 				// draw grid labels
 				Handle<IImage> mapFont = renderer.RegisterImage("Gfx/Fonts/MapFont.png");
 				Vector4 labelCol = MakeVector4(1, 1, 1, 1) * 0.8F * alpha;
-				for (int i = 0; i < 8; i++) {
+				if (map->IsLarge())
+					DrawLargeGridLabels(gridSize.x, mapSize, labelCol);
+				for (int i = 0; i < 8 && !map->IsLarge(); i++) {
 					float startX = (float)i * gridSize.x;
 					float endX = startX + gridSize.x;
 					if (startX > inRect.GetMaxX() || endX < inRect.GetMinX())
@@ -679,7 +717,7 @@ namespace spades {
 					renderer.DrawImage(mapFont, MakeVector2(wx - 4, outRect.GetMinY() + 4),
 									   AABB2(fntX, fntY, 8, 8));
 				}
-				for (int i = 0; i < 8; i++) {
+				for (int i = 0; i < 8 && !map->IsLarge(); i++) {
 					float startY = (float)i * gridSize.y;
 					float endY = startY + gridSize.y;
 					if (startY > inRect.GetMaxY() || endY < inRect.GetMinY())

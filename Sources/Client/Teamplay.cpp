@@ -61,8 +61,8 @@ namespace spades {
 			// rather than trying to say where a ping may be placed.
 			constexpr float kCeilingMargin = static_cast<float>(GameMap::DefaultDepth);
 			return !v.IsNaN() &&
-				   v.x >= 0.0F && v.x <= static_cast<float>(GameMap::DefaultWidth) &&
-				   v.y >= 0.0F && v.y <= static_cast<float>(GameMap::DefaultHeight) &&
+				   v.x >= 0.0F && v.x <= static_cast<float>(GameMap::MaxSize) &&
+				   v.y >= 0.0F && v.y <= static_cast<float>(GameMap::MaxSize) &&
 				   v.z >= -kCeilingMargin && v.z <= static_cast<float>(GameMap::DefaultDepth);
 		}
 

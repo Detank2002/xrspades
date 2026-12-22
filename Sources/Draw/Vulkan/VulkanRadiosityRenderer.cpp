@@ -82,8 +82,8 @@ namespace spades {
 			// texture and a CPU copy of it: the radiosity and ambient shadow
 			// together were about 800MB a map, which on a Quest (where it is all
 			// the same memory) is what got the game killed for running out.
-			w = active ? map->Width() : ChunkSize;
-			h = active ? map->Height() : ChunkSize;
+			w = active ? std::min(map->Width(), (int)client::GameMap::DefaultWidth) : ChunkSize;
+			h = active ? std::min(map->Height(), (int)client::GameMap::DefaultHeight) : ChunkSize;
 			d = active ? map->Depth() : ChunkSize;
 
 			// No chunks at all for the placeholders: chunks.size() is always
@@ -91,6 +91,8 @@ namespace spades {
 			chunkW = active ? w / ChunkSize : 0;
 			chunkH = active ? h / ChunkSize : 0;
 			chunkD = active ? d / ChunkSize : 0;
+			mapChunkW = map->Width() / ChunkSize;
+			mapChunkH = map->Height() / ChunkSize;
 
 			chunks = std::vector<Chunk>(static_cast<std::size_t>(chunkW * chunkH * chunkD));
 			for (Chunk& c : chunks) {
@@ -329,11 +331,13 @@ namespace spades {
 			const std::vector<uint32_t>& bitmap = shadowmap->GetBitmap();
 			int centerX = ipos.x;
 			int centerY = ipos.y - ipos.z;
-			const int yMask = h - 1;
-			const int pitch = w;
+			// The whole map's, however little of it the volume holds
+			const int xMask = shadowmap->GetWidth() - 1;
+			const int yMask = shadowmap->GetHeight() - 1;
+			const int pitch = shadowmap->GetWidth();
 
 			for (int x = -Envelope; x <= Envelope; x++) {
-				const uint32_t* column = bitmap.data() + ((centerX + x) & (w - 1));
+				const uint32_t* column = bitmap.data() + ((centerX + x) & xMask);
 				for (int y = -Envelope; y <= Envelope; y++) {
 					uint32_t pixel = column[pitch * ((centerY + y) & yMask)];
 					int depth = pixel >> 24;
@@ -428,6 +432,10 @@ namespace spades {
 				for (int cy = cy1; cy <= cy2; cy++)
 					for (int cz = cz1; cz <= cz2; cz++) {
 						Chunk& c = GetChunkWrapped(cx, cy, cz);
+						// Another part of the map has its place: it is computed afresh
+						// when the eye comes near
+						if (c.cx != (cx & (mapChunkW - 1)) || c.cy != (cy & (mapChunkH - 1)))
+							continue;
 						int originX = cx * ChunkSize;
 						int originY = cy * ChunkSize;
 						int originZ = cz * ChunkSize;
@@ -456,6 +464,40 @@ namespace spades {
 					}
 		}
 
+		void VulkanRadiosityRenderer::Recenter(const Vector3& eye) {
+			if (mapChunkW == chunkW && mapChunkH == chunkH)
+				return;
+			const int ex = (int)std::floor(eye.x) >> ChunkSizeBits;
+			const int ey = (int)std::floor(eye.y) >> ChunkSizeBits;
+			if (ex == eyeChunkX && ey == eyeChunkY)
+				return;
+			eyeChunkX = ex;
+			eyeChunkY = ey;
+
+			// The map's chunk nearest the eye among those that share a place
+			auto nearest = [](int place, int eye, int size, int mapSize) {
+				return (eye + ((place - eye + size / 2) & (size - 1)) - size / 2) & (mapSize - 1);
+			};
+
+			std::lock_guard<std::mutex> lock(dirtyMutex);
+			for (int x = 0; x < chunkW; x++) {
+				const int cx = nearest(x, ex, chunkW, mapChunkW);
+				for (int y = 0; y < chunkH; y++) {
+					const int cy = nearest(y, ey, chunkH, mapChunkH);
+					for (int z = 0; z < chunkD; z++) {
+						Chunk& c = GetChunk(x, y, z);
+						if (c.cx == cx && c.cy == cy)
+							continue;
+						c.cx = cx;
+						c.cy = cy;
+						c.dirtyMinX = c.dirtyMinY = c.dirtyMinZ = 0;
+						c.dirtyMaxX = c.dirtyMaxY = c.dirtyMaxZ = ChunkSize - 1;
+						c.dirty = true;
+					}
+				}
+			}
+		}
+
 		int VulkanRadiosityRenderer::GetNumAvailableChunks() {
 			std::lock_guard<std::mutex> lock(dirtyMutex);
 			return (int)std::count_if(chunks.begin(), chunks.end(), [](const Chunk& c) {
@@ -467,6 +509,8 @@ namespace spades {
 			SPADES_MARK_FUNCTION();
 			if (!active)
 				return;
+
+			Recenter(renderer.GetSceneDef().viewOrigin);
 
 			// A batch only for chunks the worker can take: those waiting to be
 			// uploaded would have it start and find nothing, every frame
@@ -520,8 +564,8 @@ namespace spades {
 						r.imageSubresource.mipLevel = 0;
 						r.imageSubresource.baseArrayLayer = 0;
 						r.imageSubresource.layerCount = 1;
-						r.imageOffset.x = c.cx * ChunkSize;
-						r.imageOffset.y = c.cy * ChunkSize;
+						r.imageOffset.x = (c.cx * ChunkSize) & (w - 1);
+						r.imageOffset.y = (c.cy * ChunkSize) & (h - 1);
 						r.imageOffset.z = c.cz * ChunkSize;
 						r.imageExtent = {ChunkSize, ChunkSize, ChunkSize};
 						return r;
@@ -701,6 +745,7 @@ namespace spades {
 			// Take what is dirty; an edit landing during the work below marks it
 			// dirty again, for a later batch
 			int minX, minY, minZ, maxX, maxY, maxZ;
+			int originX, originY; // the eye may move it to another part of a large map
 			{
 				std::lock_guard<std::mutex> lock(dirtyMutex);
 				if (!c.dirty)
@@ -709,10 +754,10 @@ namespace spades {
 				minY = c.dirtyMinY; maxY = c.dirtyMaxY;
 				minZ = c.dirtyMinZ; maxZ = c.dirtyMaxZ;
 				c.dirty = false;
+				originX = c.cx * ChunkSize;
+				originY = c.cy * ChunkSize;
 			}
 
-			int originX = c.cx * ChunkSize;
-			int originY = c.cy * ChunkSize;
 			int originZ = c.cz * ChunkSize;
 
 			for (int z = minZ; z <= maxZ; z++)

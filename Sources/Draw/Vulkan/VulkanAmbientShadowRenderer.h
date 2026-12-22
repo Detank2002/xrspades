@@ -84,6 +84,12 @@ namespace spades {
 
 			int w, h, d;
 			int chunkW, chunkH, chunkD;
+			/** The chunks of the whole map. A map larger than the volume has it hold
+			 * the part around the eye: a chunk of the map goes to the place its
+			 * position modulo the volume's size gives, which is also where the
+			 * shaders, whose coordinates repeat every 512 blocks, look for it. */
+			int mapChunkW = 0, mapChunkH = 0;
+			int eyeChunkX = -1, eyeChunkY = -1;
 
 			std::vector<Chunk> chunks;
 
@@ -115,6 +121,9 @@ namespace spades {
 				return GetChunk(cx & (chunkW - 1), cy & (chunkH - 1), cz);
 			}
 
+			/** Gives the chunks that are now nearer `eye` the places of those that
+			 * went out of the volume. */
+			void Recenter(const Vector3& eye);
 			void Invalidate(int minX, int minY, int minZ, int maxX, int maxY, int maxZ);
 
 			/** On the worker: recomputes what is dirty in `chunk`, whose data

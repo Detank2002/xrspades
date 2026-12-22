@@ -18,6 +18,8 @@
 
  */
 
+#include <algorithm>
+#include <cmath>
 #include "VulkanMapShadowRenderer.h"
 #include "VulkanRenderer.h"
 #include "VulkanImage.h"
@@ -53,6 +55,8 @@ namespace spades {
 			w = map->Width();
 			h = map->Height();
 			d = map->Depth();
+			texW = std::min(w, (int)client::GameMap::DefaultWidth);
+			texH = std::min(h, (int)client::GameMap::DefaultHeight);
 
 			updateBitmapPitch = (w + 31) / 32;
 			updateBitmap.resize(updateBitmapPitch * h);
@@ -64,7 +68,7 @@ namespace spades {
 
 			// Create shadow image (512x512 RGBA8)
 			shadowImage = Handle<VulkanImage>::New(
-				device, (uint32_t)w, (uint32_t)h,
+				device, (uint32_t)texW, (uint32_t)texH,
 				VK_FORMAT_R8G8B8A8_UNORM,
 				VK_IMAGE_TILING_OPTIMAL,
 				VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
@@ -75,7 +79,7 @@ namespace spades {
 
 			// Staging buffers, one per frame in flight (512*512*4 = 1MB each)
 			const std::size_t framesInFlight = device->GetMaxFramesInFlight();
-			size_t bufferSize = w * h * 4;
+			size_t bufferSize = (size_t)texW * texH * 4;
 			for (std::size_t i = 0; i < framesInFlight; i++)
 				stagingBuffers.push_back(Handle<VulkanBuffer>::New(
 					device, bufferSize,
@@ -89,7 +93,7 @@ namespace spades {
 			coarseUpdateBitmap.resize(cw * ch, 1u);
 
 			coarseShadowImage = Handle<VulkanImage>::New(
-				device, (uint32_t)cw, (uint32_t)ch,
+				device, (uint32_t)(texW >> CoarseBits), (uint32_t)(texH >> CoarseBits),
 				VK_FORMAT_R8G8B8A8_UNORM,
 				VK_IMAGE_TILING_OPTIMAL,
 				VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
@@ -99,7 +103,7 @@ namespace spades {
 
 			for (std::size_t i = 0; i < framesInFlight; i++)
 				coarseStagingBuffers.push_back(Handle<VulkanBuffer>::New(
-					device, (size_t)cw * ch * 4,
+					device, (size_t)(texW >> CoarseBits) * (texH >> CoarseBits) * 4,
 					VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
 					VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
 
@@ -122,8 +126,14 @@ namespace spades {
 			// Upload initial data via one-time command buffer
 			// Through the first frame slot's staging: this upload is waited for
 			// below, before any frame uses it
-			stagingBuffers[0]->UpdateData(bitmap.data(), w * h * 4);
-			coarseStagingBuffers[0]->UpdateData(coarseBitmap.data(), (size_t)cw * ch * 4);
+			if (IsWindowed()) {
+				windowX = windowY = 0; // moved to the eye by the first Update
+				FillWindow();
+			}
+			stagingBuffers[0]->UpdateData(IsWindowed() ? window.data() : bitmap.data(), bufferSize);
+			coarseStagingBuffers[0]->UpdateData(
+			  IsWindowed() ? coarseWindow.data() : coarseBitmap.data(),
+			  (size_t)(texW >> CoarseBits) * (texH >> CoarseBits) * 4);
 
 			VkCommandBufferAllocateInfo allocInfo{};
 			allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
@@ -207,6 +217,84 @@ namespace spades {
 			int cy = y >> CoarseBits;
 			int cx = x >> CoarseBits;
 			coarseUpdateBitmap[cx + cy * cw] = 1u;
+			changed = true;
+		}
+
+		void VulkanMapShadowRenderer::FillWindow() {
+			// In blocks of 32x32 texels
+			constexpr int BlockBits = 5, Block = 1 << BlockBits;
+			const int side = texW >> BlockBits;
+			auto nearest = [&](int place, int center, int mapSide) {
+				return (center + ((place - center + side / 2) & (side - 1)) - side / 2) &
+				       (mapSide - 1);
+			};
+			const int coarseBlock = Block >> CoarseBits;
+			const int coarseTexW = texW >> CoarseBits, coarseW = w >> CoarseBits;
+
+			window.resize((size_t)texW * texH);
+			coarseWindow.resize((size_t)coarseTexW * (texH >> CoarseBits));
+			for (int ty = 0; ty < side; ty++) {
+				const int my = nearest(ty, windowY, h >> BlockBits);
+				for (int tx = 0; tx < side; tx++) {
+					const int mx = nearest(tx, windowX, w >> BlockBits);
+					for (int row = 0; row < Block; row++)
+						std::copy_n(&bitmap[(size_t)(my * Block + row) * w + mx * Block], Block,
+						            &window[(size_t)(ty * Block + row) * texW + tx * Block]);
+					for (int row = 0; row < coarseBlock; row++)
+						std::copy_n(
+						  &coarseBitmap[(size_t)(my * coarseBlock + row) * coarseW + mx * coarseBlock],
+						  coarseBlock,
+						  &coarseWindow[(size_t)(ty * coarseBlock + row) * coarseTexW +
+						                tx * coarseBlock]);
+				}
+			}
+		}
+
+		void VulkanMapShadowRenderer::UpdateWindow(VkCommandBuffer commandBuffer,
+		                                           std::size_t frameSlot, const Vector3& eye) {
+			const int x = (int)std::floor(eye.x) >> 5;
+			// A block's shadow is looked up at its y less its z: half the depth behind
+			const int y = ((int)std::floor(eye.y) - d / 2) >> 5;
+			if (!changed && x == windowX && y == windowY)
+				return;
+			windowX = x;
+			windowY = y;
+
+			for (size_t i = 0; changed && i < updateBitmap.size(); i++) {
+				if (updateBitmap[i] == 0)
+					continue;
+				const int py = static_cast<int>(i / updateBitmapPitch);
+				const int px = static_cast<int>((i - py * updateBitmapPitch) * 32);
+				for (int j = 0; j < 32; j++)
+					bitmap[i * 32 + j] = GeneratePixel(px + j, py);
+				updateBitmap[i] = 0;
+			}
+			for (size_t i = 0; changed && i < coarseUpdateBitmap.size(); i++) {
+				if (!coarseUpdateBitmap[i])
+					continue;
+				const int cw = w >> CoarseBits;
+				RegenerateCoarseCell((int)i % cw, (int)i / cw);
+				coarseUpdateBitmap[i] = 0;
+			}
+			changed = false;
+			FillWindow();
+
+			// 1 MB, when a block changes or the eye has gone 32 blocks
+			auto upload = [&](VulkanImage& image, VulkanBuffer& staging,
+			                  const std::vector<uint32_t>& pixels) {
+				staging.UpdateData(pixels.data(), pixels.size() * 4);
+				image.TransitionLayout(commandBuffer, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+				                       VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+				                       VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+				                       VK_PIPELINE_STAGE_TRANSFER_BIT);
+				image.CopyFromBuffer(commandBuffer, staging.GetBuffer());
+				image.TransitionLayout(commandBuffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+				                       VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+				                       VK_PIPELINE_STAGE_TRANSFER_BIT,
+				                       VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+			};
+			upload(*shadowImage, *stagingBuffers[frameSlot], window);
+			upload(*coarseShadowImage, *coarseStagingBuffers[frameSlot], coarseWindow);
 		}
 
 		void VulkanMapShadowRenderer::GameMapChanged(int x, int y, int z, client::GameMap* m) {
@@ -240,8 +328,14 @@ namespace spades {
 			coarseBitmap[cx + cy * cw] = packed;
 		}
 
-		void VulkanMapShadowRenderer::Update(VkCommandBuffer commandBuffer, std::size_t frameSlot) {
+		void VulkanMapShadowRenderer::Update(VkCommandBuffer commandBuffer, std::size_t frameSlot,
+		                                     const Vector3& eye) {
 			SPADES_MARK_FUNCTION();
+
+			if (IsWindowed()) {
+				UpdateWindow(commandBuffer, frameSlot, eye);
+				return;
+			}
 
 			VulkanBuffer& stagingBuffer = *stagingBuffers[frameSlot];
 			VulkanBuffer& coarseStagingBuffer = *coarseStagingBuffers[frameSlot];

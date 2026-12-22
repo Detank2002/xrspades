@@ -31,6 +31,7 @@
 #include "GameMap.h"
 #include "INetClient.h"
 #include "Player.h"
+#include "LargeMap.h"
 
 #include <Core/Math.h>
 
@@ -50,6 +51,7 @@ namespace spades {
 			NetClientStatus status;
 			std::unique_ptr<DemoPlayer> demoPlayer;
 			std::unique_ptr<GameMapLoader> mapLoader;
+			LargeMapReceiver largeMap;
 			std::shared_ptr<GameProperties> properties;
 			std::string statusString;
 
