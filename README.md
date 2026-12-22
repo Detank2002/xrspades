@@ -1,7 +1,7 @@
 # XRSpades [![Build status](https://github.com/Detank2002/xrspades/actions/workflows/ci.yml/badge.svg)](https://github.com/Detank2002/xrspades/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/release/Detank2002/xrspades.svg)](https://github.com/Detank2002/xrspades/releases/latest)
 
 XRSpades is [ZeroSpades](https://github.com/Fran6nd/zerospades) with VR:
-play Ace of Spades in a headset on PC (OpenXR) or standalone on a Meta Quest 3,
+play Ace of Spades in a headset on PC (OpenXR) or standalone on a Meta Quest,
 on the same servers as everyone else. Everything else is ZeroSpades as Fran6nd
 makes it; XRSpades follows its `vulkan-2` branch. XRSpades was called
 ZeroSpades X until 0.5.0; ZeroSpades X updates itself to XRSpades.
@@ -12,8 +12,8 @@ ZeroSpades X until 0.5.0; ZeroSpades X updates itself to XRSpades.
 * **VR on PC**: tick **VR Headset** in the launcher's Graphics tab (Vulkan, any
   OpenXR runtime: SteamVR, Meta Link, ...). Tracked head and hands, the gun in
   your hand, a wrist menu. See [VR.md](VR.md).
-* **Meta Quest 3, standalone**: the `quest3.apk` from a release, sideloaded
-  (`adb install -r XRSpades-<version>-quest3.apk`). It installs over the
+* **Meta Quest (2 and newer), standalone**: the `quest.apk` from a release, sideloaded
+  (`adb install -r XRSpades-<version>-quest.apk`). It installs over the
   earlier ZeroSpades VR / XRSpades builds and keeps your settings.
 * **Training**, on your own machine, no server needed:
   * **Tutorial**: a course to learn the controls (VR or not): the range,
@@ -220,7 +220,7 @@ cmake --build build --config Release --target zs_tests
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-### Quest 3 APK
+### Quest APK
 See [VR.md](VR.md), "The Quest build": an Android build of `libmain.so`, then
 `android/build-apk.ps1` (Windows) or `android/build-apk.sh` (Linux, as CI does).
 

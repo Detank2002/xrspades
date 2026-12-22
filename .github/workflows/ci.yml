@@ -370,12 +370,12 @@ jobs:
             -D USE_OPENGL=OFF
           cmake --build build --parallel $(nproc)
 
-  # The Quest 3 APK: libmain.so and the paks for arm64 Android, packaged by
+  # The Quest APK: libmain.so and the paks for arm64 Android, packaged by
   # android/build-apk.sh. A release (release.yml, with a version) signs it with
   # the key every earlier Quest build was signed with, so headsets update in
   # place; anything else signs with a throwaway key, for testing only.
   build-android:
-    name: Build (Quest 3 APK)
+    name: Build (Quest APK)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -467,13 +467,13 @@ jobs:
             --libs "${{ runner.workspace }}/zerospades-android" \
             --paks "${{ runner.workspace }}/zerospades-android/Resources" \
             --sdl-source "$SDL_SOURCE" \
-            --out "$RUNNER_TEMP/XRSpades-quest3.apk" \
+            --out "$RUNNER_TEMP/XRSpades-quest.apk" \
             "${version_args[@]}"
           rm -f "$RUNNER_TEMP/release.keystore"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: XRSpades-quest3-apk
-          path: ${{ runner.temp }}/XRSpades-quest3.apk
+          name: XRSpades-quest-apk
+          path: ${{ runner.temp }}/XRSpades-quest.apk
           if-no-files-found: error

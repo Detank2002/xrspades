@@ -112,10 +112,10 @@ jobs:
           list=""
           while IFS=$'\t' read -r name id; do
             platform="${name#XRSpades-}"
-            if [ "$name" = "XRSpades-quest3-apk" ]; then
+            if [ "$name" = "XRSpades-quest-apk" ]; then
               gh api "repos/${{ github.repository }}/actions/artifacts/${id}/zip" > apk.zip
-              unzip -p apk.zip XRSpades-quest3.apk > "release-assets/XRSpades-${VERSION}-quest3.apk"
-              list+="* **XRSpades-${VERSION}-quest3.apk**: for Meta Quest 3, standalone (sideload; installs over earlier builds, ZeroSpades X's too, and keeps your settings)."$'\n'
+              unzip -p apk.zip XRSpades-quest.apk > "release-assets/XRSpades-${VERSION}-quest.apk"
+              list+="* **XRSpades-${VERSION}-quest.apk**: for Meta Quest headsets (Quest 2 and newer), standalone (sideload; installs over earlier builds, ZeroSpades X's too, and keeps your settings)."$'\n'
               continue
             fi
             asset="XRSpades-${VERSION}-${platform}.zip"
@@ -160,7 +160,7 @@ jobs:
             [ -f "release-assets/XRSpades-${VERSION}-${want}.zip" ] || { echo "::error::no ${want} package"; exit 1; }
             [ -f "release-assets/ZeroSpadesX-${VERSION}-${want}.zip" ] || { echo "::error::no ${want} package under its old name"; exit 1; }
           done
-          [ -s "release-assets/XRSpades-${VERSION}-quest3.apk" ] || { echo "::error::no Quest APK"; exit 1; }
+          [ -s "release-assets/XRSpades-${VERSION}-quest.apk" ] || { echo "::error::no Quest APK"; exit 1; }
 
           (cd release-assets && sha256sum * > SHA256SUMS)
 
