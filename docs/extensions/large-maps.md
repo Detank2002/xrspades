@@ -17,7 +17,7 @@ proposed there as of 22 December 2026.
 | Sub ID | Name     | Direction        | Size  |
 |--------|----------|------------------|-------|
 | 0      | Map Size | Server -> Client | 8     |
-| 1      | Map Tile | Server -> Client | 4 + n |
+| 1      | Map Tile | Server -> Client | 5 + n |
 
 ## Sending a map
 
@@ -29,7 +29,7 @@ For a larger map the server sends, reliably and in this order:
 1. Map Size.
 2. [Map Start](https://www.piqueserver.org/aosprotocol/protocol075.html#map-start-075),
    which replaces the world as usual.
-3. Every Map Tile, each one once, in any order, in place of the [Map Chunks](https://www.piqueserver.org/aosprotocol/protocol075.html#map-chunk).
+3. Every tile, each one once, in any order, in Map Tile packets, in place of the [Map Chunks](https://www.piqueserver.org/aosprotocol/protocol075.html#map-chunk).
 4. [State Data](https://www.piqueserver.org/aosprotocol/protocol075.html#state-data), which ends the transfer as usual.
 
 A Map Size applies to the next Map Start only. A Map Start with no Map Size
@@ -58,22 +58,29 @@ trust Bytes for anything but the loading bar.
 
 A tile is 64x64 columns. A map of 1024 has 16x16 of them, one of 2048 has 32x32.
 
+A tile is sent in one Map Tile, or in several when its data is long: the client
+joins their Data in the order they arrive, and the last one has Last set. A Map
+Tile must not be longer than 65535 bytes, header included, as recordings and some
+network libraries keep a packet's length in 16 bits. Parts of different tiles may
+be mixed.
+
 | Field Name    | Field Type | Example | Notes                                     |
 |---------------|------------|---------|-------------------------------------------|
 | Packet ID     | UByte      | `0x79`  | Always `0x79`.                            |
 | Sub Packet ID | UByte      | `1`     | Always `1` for this sub-packet.           |
 | Tile X        | UByte      | `3`     | Its first column's x is `Tile X * 64`.    |
 | Tile Y        | UByte      | `0`     | Its first column's y is `Tile Y * 64`.    |
+| Last          | UByte      | `1`     | `1` if this ends the tile, `0` if more of it follows. |
 | Data          | UByte[]    |         | To the end of the packet. See below.      |
 
-Data is one complete zlib stream, compressed on its own: no tile needs another
+A tile's Data, once joined, is one complete zlib stream, compressed on its own: no tile needs another
 to be read. It holds the tile's 4096 columns in the same [span format](https://github.com/zerospades/aosprotocol/blob/main/mapformat.md#column-data) as the map
 data of Map Chunk, x first: `(0, 0)`, `(1, 0)` ... `(63, 0)`, `(0, 1)` and so on.
 
 Which blocks are on the surface, and so have a colour, depends on the whole map:
 a block at a tile's edge is judged by its neighbours in the next tile too.
 
-A tile inflates to at most 2 MiB. The client stops inflating there and
+A tile inflates to at most 2 MiB, and is no longer than that compressed. The client stops inflating there and
 disconnects, as it does if the data ends early or runs on past the last column.
 
 A server can keep each compressed tile and compress again only those that
@@ -130,12 +137,6 @@ This is not part of the protocol, but servers will meet both kinds of file.
 * A Voxlap file starts with a 108 byte header: the LE UInt `0x09072000`, the
   width and the height as LE UInts, then 96 bytes of camera position and
   direction. The columns follow. The header is never sent to a client.
-
-## Recordings
-
-XRSpades' demo files keep a packet's length in 16 bits, so a Map Tile of more
-than 65535 bytes would be lost from one. The tiles of ordinary maps are about
-half that at most, but a server should not count on noise-like maps recording.
 
 See [Extensions](https://github.com/zerospades/aosprotocol/blob/main/extensions/extension.md)
 for how extensions are negotiated.

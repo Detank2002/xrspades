@@ -103,7 +103,8 @@ namespace spades {
 			/** Returns a non-null reference to `GameProperties`. */
 			const std::shared_ptr<GameProperties>& GetGameProperties() { return gameProperties; }
 
-			void SetMap(Handle<GameMap>);
+			/** @param wrapper the map's, if already built (`GameMapLoader`) */
+			void SetMap(Handle<GameMap>, std::unique_ptr<GameMapWrapper> wrapper = {});
 
 			IntVector3 GetFogColor() { return fogColor; }
 			void SetFogColor(IntVector3 v) { fogColor = v; }

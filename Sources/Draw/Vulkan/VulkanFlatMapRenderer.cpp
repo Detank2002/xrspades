@@ -27,6 +27,7 @@
 #include <Client/IImage.h>
 #include <Core/Bitmap.h>
 #include <Core/Debug.h>
+#include <Core/ParallelFor.h>
 
 namespace spades {
 	namespace draw {
@@ -56,26 +57,27 @@ namespace spades {
 		Bitmap* VulkanFlatMapRenderer::GenerateBitmap(int mx, int my, int w, int h) {
 			SPADES_MARK_FUNCTION();
 			auto bmp = Handle<Bitmap>::New(w, h);
-			try {
-				uint32_t* pixels = bmp->GetPixels();
-
-				for (int y = 0; y < h; y++) {
+			uint32_t* const pixels = bmp->GetPixels();
+			auto generate = [&](int begin, int end) {
+				for (int y = begin; y < end; y++) {
 					for (int x = 0; x < w; x++) {
 						int px = mx + x, py = my + y;
 						for (int z = 0; z < 64; z++) {
 							if (map->IsSolid(px, py, z)) {
 								uint32_t col = map->GetColor(px, py, z);
 								col |= 0xFF000000UL;
-								*pixels = col;
+								pixels[(size_t)y * w + x] = col;
 								break;
 							}
 						}
-						pixels++;
 					}
 				}
-			} catch (...) {
-				throw;
-			}
+			};
+			// The whole map when it is set, on every core; a changed chunk is small
+			if (h > ChunkSize)
+				ParallelFor(h, generate);
+			else
+				generate(0, h);
 			return std::move(bmp).Unmanage();
 		}
 

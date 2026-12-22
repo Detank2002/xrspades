@@ -27,6 +27,7 @@
 #include <Client/GameMap.h>
 #include <Gui/SDLVulkanDevice.h>
 #include <Core/Debug.h>
+#include <Core/ParallelFor.h>
 #include <cstring>
 
 namespace spades {
@@ -108,19 +109,19 @@ namespace spades {
 					VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
 
 			// Generate all pixels immediately
-			for (int y = 0; y < h; y++) {
-				for (int x = 0; x < w; x++) {
-					bitmap[x + y * w] = GeneratePixel(x, y);
-				}
-			}
+			ParallelFor(h, [&](int begin, int end) {
+				for (int y = begin; y < end; y++)
+					for (int x = 0; x < w; x++)
+						bitmap[x + y * w] = GeneratePixel(x, y);
+			});
 			std::fill(updateBitmap.begin(), updateBitmap.end(), 0);
 
 			// Build the coarse min/max texture from the fresh fine bitmap.
-			for (int cy = 0; cy < ch; cy++) {
-				for (int cx = 0; cx < cw; cx++) {
-					RegenerateCoarseCell(cx, cy);
-				}
-			}
+			ParallelFor(ch, [&](int begin, int end) {
+				for (int cy = begin; cy < end; cy++)
+					for (int cx = 0; cx < cw; cx++)
+						RegenerateCoarseCell(cx, cy);
+			});
 			std::fill(coarseUpdateBitmap.begin(), coarseUpdateBitmap.end(), 0u);
 
 			// Upload initial data via one-time command buffer

@@ -57,6 +57,8 @@ namespace spades {
 
 			// Packet handling state (mirrors NetClient)
 			std::vector<std::vector<char>> preMapPackets;
+			/** StateData and every packet after it, while the map is being decoded. */
+			std::vector<std::vector<char>> packetsAwaitingWorld;
 			std::vector<Vector3> savedPlayerPos;
 			std::vector<Vector3> savedPlayerFront;
 			std::vector<int> savedPlayerTeam;

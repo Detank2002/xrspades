@@ -16,6 +16,8 @@
 
  */
 
+#include <algorithm>
+
 #include <zlib.h>
 
 #include "GameMap.h"
@@ -28,11 +30,6 @@
 
 namespace spades {
 	namespace client {
-		namespace {
-			/** The most a tile may inflate to */
-			constexpr std::size_t kMaxTileBytes = 2 * 1024 * 1024;
-		} // namespace
-
 		bool SupportsLargeMaps(IRenderer& renderer) {
 			return renderer.GetRendererInfo().backend == "Vulkan";
 		}
@@ -48,8 +45,24 @@ namespace spades {
 			return out;
 		}
 
+		std::vector<std::vector<char>> MakeMapTilePackets(int tileX, int tileY,
+		                                                  const std::vector<char>& data) {
+			std::vector<std::vector<char>> packets;
+			for (std::size_t pos = 0; pos < data.size();) {
+				const std::size_t size = std::min(data.size() - pos, kMaxMapTilePartBytes);
+				const bool last = pos + size == data.size();
+				std::vector<char> packet = {
+				  static_cast<char>(PacketTypeLargeMap), static_cast<char>(LargeMapSubTile),
+				  static_cast<char>(tileX), static_cast<char>(tileY), static_cast<char>(last)};
+				packet.insert(packet.end(), data.begin() + pos, data.begin() + pos + size);
+				packets.push_back(std::move(packet));
+				pos += size;
+			}
+			return packets;
+		}
+
 		std::vector<std::uint8_t> DecompressMapTile(const char* data, std::size_t size) {
-			std::vector<std::uint8_t> out(kMaxTileBytes);
+			std::vector<std::uint8_t> out(kMaxMapTileBytes);
 			uLongf outSize = static_cast<uLongf>(out.size());
 			uLong inSize = static_cast<uLong>(size);
 			const int result = uncompress2(out.data(), &outSize,
@@ -81,10 +94,11 @@ namespace spades {
 					const int tileY = r.ReadByte();
 					if (!loader || !loader->IsTiled())
 						SPRaise("Unexpected map tile");
-					// Past the packet type, sub packet and tile position
-					constexpr std::size_t kHeader = 4;
+					const bool last = r.ReadByte() != 0;
+					// Past the packet type, sub packet, tile position and last
+					constexpr std::size_t kHeader = 5;
 					const std::vector<char> data = r.GetData();
-					loader->AddTile(tileX, tileY, data.data() + kHeader, data.size() - kHeader);
+					loader->AddTile(tileX, tileY, last, data.data() + kHeader, data.size() - kHeader);
 					return data.size() - kHeader;
 				}
 				default: SPLog("Ignoring Large Maps sub packet %d", sub); return 0;

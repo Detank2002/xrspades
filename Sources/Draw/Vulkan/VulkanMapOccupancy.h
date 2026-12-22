@@ -23,9 +23,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <utility>
 #include <vector>
 #include <vulkan/vulkan.h>
 
+#include <Core/Math.h>
 #include <Core/RefCountedObject.h>
 #include <Draw/Vulkan/VulkanMemoryAllocator.h>
 
@@ -75,8 +77,13 @@ namespace spades {
 
 			/** Records the uploads of regions changed since the last call into
 			 * `commandBuffer`, outside of a render pass, through frame slot
-			 * `frameSlot`'s staging buffer. */
-			void Update(VkCommandBuffer commandBuffer, std::size_t frameSlot);
+			 * `frameSlot`'s staging buffer.
+			 *
+			 * Of a map larger than the image (512x512), the image holds the part around
+			 * `eye`: a block goes to its position modulo the image's size, which is
+			 * where the shaders look for it. The regions that come into it as the eye
+			 * moves are uploaded like changed ones, the nearest first. */
+			void Update(VkCommandBuffer commandBuffer, std::size_t frameSlot, const Vector3& eye);
 
 			VkImageView GetImageView() const { return imageView; }
 			VkSampler GetSampler() const { return sampler; }
@@ -92,6 +99,14 @@ namespace spades {
 			VkSampler sampler = VK_NULL_HANDLE;
 
 			std::vector<Handle<VulkanBuffer>> staging;
+
+			IntVector3 imageSize;
+			/** The regions along x and y of the image, and, if it holds only a part of
+			 * the map, the map's column of regions each of its columns holds. */
+			int regionsX = 0, regionsY = 0;
+			std::vector<std::pair<int, int>> windowColumns;
+			int eyeRegionX = -1, eyeRegionY = -1;
+			void Recenter(const Vector3& eye);
 
 			void CreateImage(std::uint32_t width, std::uint32_t height, std::uint32_t depth);
 

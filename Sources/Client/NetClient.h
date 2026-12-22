@@ -143,8 +143,9 @@ namespace spades {
 			/** The time of day of the last Sky. It belongs to the connection, not to a
 			 * world, so it lasts through Map Start. */
 			stmp::optional<TimeOfDay> timeOfDay;
-			/** StateData and every packet after it, held while the first Sky is owed. */
-			std::vector<std::vector<char>> packetsAwaitingSky;
+			/** StateData and every packet after it, held while the map is still being
+			 * decoded or the first Sky is owed. */
+			std::vector<std::vector<char>> packetsAwaitingWorld;
 
 			class BandwidthMonitor {
 				ENetHost* host;
@@ -224,8 +225,9 @@ namespace spades {
 				return HasExtension(ExtensionTypeDaytimeWeather) && !timeOfDay;
 			}
 
-			/** Enters the world held back for the first Sky, and handles what followed it. */
-			void ReleasePacketsAwaitingSky();
+			/** Enters the world held back in `packetsAwaitingWorld`, and handles what
+			 * followed it, once there is nothing left to wait for. */
+			void ReleasePacketsAwaitingWorld();
 
 			/** Writes the initial game state to the demo recorder (map, players, etc.) */
 			void WriteInitialDemoState();

@@ -163,6 +163,11 @@ namespace spades {
 			changedRegions.push_back(region);
 		}
 
+		void MapClearance::MarkColumn(int x, int y) {
+			for (int z = 0; z < map.Depth() / RegionSize; z++)
+				MarkRegionChanged(MakeIntVector3(x, y, z));
+		}
+
 		void MapClearance::GameMapChanged(int x, int y, int z) {
 			if (x < 0 || y < 0 || z < 0 || x >= map.Width() || y >= map.Height() ||
 			    z >= map.Depth())
@@ -189,9 +194,18 @@ namespace spades {
 				return;
 
 			// The regions of a column of regions are grown together, at once.
+			const int regionsX = map.Width() / RegionSize, regionsY = map.Height() / RegionSize;
+			auto distance = [&](const IntVector3& r) {
+				if (centerX < 0)
+					return 0;
+				const int dx = Wrap(r.x - centerX + regionsX / 2, regionsX) - regionsX / 2;
+				const int dy = Wrap(r.y - centerY + regionsY / 2, regionsY) - regionsY / 2;
+				return dx * dx + dy * dy;
+			};
 			std::sort(changedRegions.begin(), changedRegions.end(),
-			          [](const IntVector3& a, const IntVector3& b) {
-				          return std::tie(a.y, a.x, a.z) < std::tie(b.y, b.x, b.z);
+			          [&](const IntVector3& a, const IntVector3& b) {
+				          return std::make_tuple(distance(a), a.y, a.x, a.z) <
+				                 std::make_tuple(distance(b), b.y, b.x, b.z);
 			          });
 
 			// A column's layers are `RegionSize` squared each, so a region's are

@@ -33,6 +33,7 @@
 #include <deque>
 #include <mutex>
 
+#include "GameMapWrapper.h"
 #include "LargeMap.h"
 
 namespace spades {
@@ -42,6 +43,13 @@ namespace spades {
 			// The following fields are mutually exclusive.
 			std::exception_ptr exceptionThrown;
 			Handle<GameMap> gameMap;
+			std::unique_ptr<GameMapWrapper> mapWrapper;
+
+			void SetGameMap(Handle<GameMap> map) {
+				mapWrapper = stmp::make_unique<GameMapWrapper>(*map);
+				mapWrapper->Rebuild();
+				gameMap = std::move(map);
+			}
 		};
 
 		struct GameMapLoader::Decoder : public IRunnable {
@@ -62,7 +70,7 @@ namespace spades {
 					GameMap* gameMapPtr =
 					  GameMap::Load(&inflate, [this](int x) { HandleProgress(x); });
 
-					result->gameMap = Handle<GameMap>{gameMapPtr, false};
+					result->SetGameMap(Handle<GameMap>{gameMapPtr, false});
 				} catch (...) {
 					// Capture the current exception
 					result->exceptionThrown = std::current_exception();
@@ -137,7 +145,7 @@ namespace spades {
 						        (int)(parent.numTiles - numLoaded), (int)parent.numTiles);
 					SPLog("Loaded a map of %dx%d, %d MB in memory", size, size,
 					      (int)(map->GetMemoryUsage() >> 20));
-					result->gameMap = std::move(map);
+					result->SetGameMap(std::move(map));
 				} catch (...) {
 					result->exceptionThrown = std::current_exception();
 				}
@@ -162,7 +170,8 @@ namespace spades {
 			decodingThread->Start();
 		}
 
-		void GameMapLoader::AddTile(int tileX, int tileY, const char* bytes, std::size_t numBytes) {
+		void GameMapLoader::AddTile(int tileX, int tileY, bool last, const char* bytes,
+		                            std::size_t numBytes) {
 			SPADES_MARK_FUNCTION();
 
 			if (!tileDecoder)
@@ -173,8 +182,22 @@ namespace spades {
 			const std::size_t index = static_cast<std::size_t>(tileY) * side + tileX;
 			if (tilesAdded[index])
 				SPRaise("Map tile (%d, %d) was sent twice", tileX, tileY);
+
+			std::vector<char> data;
+			const auto partial = partialTiles.find(index);
+			if (partial != partialTiles.end()) {
+				data = std::move(partial->second);
+				partialTiles.erase(partial);
+			}
+			if (data.size() + numBytes > kMaxMapTileBytes)
+				SPRaise("Map tile (%d, %d) is too large", tileX, tileY);
+			data.insert(data.end(), bytes, bytes + numBytes);
+			if (!last) {
+				partialTiles[index] = std::move(data);
+				return;
+			}
 			tilesAdded[index] = true;
-			tileDecoder->Add({tileX, tileY, std::vector<char>(bytes, bytes + numBytes)});
+			tileDecoder->Add({tileX, tileY, std::move(data)});
 		}
 
 		GameMapLoader::GameMapLoader() : progressCell{0} {
@@ -247,10 +270,16 @@ namespace spades {
 			SPAssert(result);
 
 			if (result->gameMap) {
+				mapWrapper = std::move(result->mapWrapper);
 				return std::move(result->gameMap);
 			} else {
 				std::rethrow_exception(result->exceptionThrown);
 			}
+		}
+
+		std::unique_ptr<GameMapWrapper> GameMapLoader::TakeMapWrapper() {
+			SPAssert(mapWrapper);
+			return std::move(mapWrapper);
 		}
 
 	} // namespace client

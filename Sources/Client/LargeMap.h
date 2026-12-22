@@ -52,8 +52,17 @@ namespace spades {
 			std::unique_ptr<GameMapLoader> StartMap();
 		};
 
+		/** The most a tile's columns may take, compressed or not */
+		constexpr std::size_t kMaxMapTileBytes = 2 * 1024 * 1024;
+		/** The most of a tile a packet carries: a recording's packets, and some
+		 * servers', are at most 65535 bytes. */
+		constexpr std::size_t kMaxMapTilePartBytes = 60000;
+
 		/** The zlib stream of one tile's columns, as Map Tile carries it. */
 		std::vector<char> CompressMapTile(const std::vector<char>& columns);
+		/** The Map Tile packets that carry a compressed tile. */
+		std::vector<std::vector<char>> MakeMapTilePackets(int tileX, int tileY,
+		                                                  const std::vector<char>& data);
 		/** Raises an exception if `data` is not one whole zlib stream, or holds more
 		 * than a tile may. */
 		std::vector<std::uint8_t> DecompressMapTile(const char* data, std::size_t size);

@@ -20,6 +20,8 @@
 
 #include "VulkanMapOccupancy.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include "VulkanBuffer.h"
@@ -62,12 +64,24 @@ namespace spades {
 			SPADES_MARK_FUNCTION();
 
 			clearance.reset(new client::MapClearance(map));
-			const IntVector3 size = clearance->GetSize();
+			const IntVector3 size = {std::min(map.Width(), (int)client::GameMap::DefaultWidth),
+			                         std::min(map.Height(), (int)client::GameMap::DefaultHeight),
+			                         map.Depth()};
+			imageSize = size;
+			regionsX = size.x / client::MapClearance::RegionSize;
+			regionsY = size.y / client::MapClearance::RegionSize;
 			CreateImage((std::uint32_t)size.x, (std::uint32_t)size.y, (std::uint32_t)size.z);
 
-			// The whole map at once, through a staging buffer of its size
 			std::vector<std::uint8_t> values;
-			clearance->ComputeAll(values);
+			if (map.IsLarge()) {
+				// Open air until the first frames upload what is around the eye
+				windowColumns.assign((std::size_t)regionsX * regionsY, {-1, -1});
+				values.assign((std::size_t)size.x * size.y * size.z,
+				              (std::uint8_t)client::MapClearance::MaxClearance);
+			} else {
+				// The whole map at once, through a staging buffer of its size
+				clearance->ComputeAll(values);
+			}
 			Handle<VulkanBuffer> upload = Handle<VulkanBuffer>::New(
 			  device, values.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
 			  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
@@ -220,8 +234,38 @@ namespace spades {
 				clearance->GameMapChanged(x, y, z);
 		}
 
-		void VulkanMapOccupancy::Update(VkCommandBuffer commandBuffer, std::size_t frameSlot) {
+		void VulkanMapOccupancy::Recenter(const Vector3& eye) {
+			const int size = client::MapClearance::RegionSize;
+			const int ex = (int)std::floor(eye.x / size), ey = (int)std::floor(eye.y / size);
+			if (ex == eyeRegionX && ey == eyeRegionY)
+				return;
+			eyeRegionX = ex;
+			eyeRegionY = ey;
+
+			const int mapX = map->Width() / size, mapY = map->Height() / size;
+			// The map's region nearest the eye among those that share a place
+			auto nearest = [](int place, int eye, int count, int mapCount) {
+				return (eye + ((place - eye + count / 2) & (count - 1)) - count / 2) & (mapCount - 1);
+			};
+			clearance->SetCenter(ex & (mapX - 1), ey & (mapY - 1));
+			for (int y = 0; y < regionsY; y++)
+				for (int x = 0; x < regionsX; x++) {
+					const std::pair<int, int> column{nearest(x, ex, regionsX, mapX),
+					                                 nearest(y, ey, regionsY, mapY)};
+					auto& held = windowColumns[(std::size_t)y * regionsX + x];
+					if (held == column)
+						continue;
+					held = column;
+					clearance->MarkColumn(column.first, column.second);
+				}
+		}
+
+		void VulkanMapOccupancy::Update(VkCommandBuffer commandBuffer, std::size_t frameSlot,
+		                                const Vector3& eye) {
 			SPADES_MARK_FUNCTION();
+
+			if (!windowColumns.empty())
+				Recenter(eye);
 
 			if (!clearance || !clearance->HasChangedRegions())
 				return;
@@ -235,6 +279,12 @@ namespace spades {
 			const std::uint32_t edge = client::MapClearance::RegionSize;
 			clearance->TakeChangedRegions(
 			  [&](const IntVector3& origin, const std::uint8_t* values) {
+				  if (!windowColumns.empty()) {
+					  const int rx = origin.x / (int)edge, ry = origin.y / (int)edge;
+					  if (windowColumns[(std::size_t)(ry & (regionsY - 1)) * regionsX +
+					                    (rx & (regionsX - 1))] != std::make_pair(rx, ry))
+						  return true; // far from the eye: another part has its place
+				  }
 				  if (copies.size() == MaxRegionsPerFrame)
 					  return false;
 
@@ -245,7 +295,8 @@ namespace spades {
 				  VkBufferImageCopy copy{};
 				  copy.bufferOffset = offset;
 				  copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-				  copy.imageOffset = {origin.x, origin.y, origin.z};
+				  copy.imageOffset = {origin.x & (imageSize.x - 1), origin.y & (imageSize.y - 1),
+				                      origin.z};
 				  copy.imageExtent = {edge, edge, edge};
 				  copies.push_back(copy);
 				  return true;

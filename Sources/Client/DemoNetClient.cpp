@@ -143,6 +143,27 @@ namespace spades {
 			if (status == NetClientStatusNotConnected)
 				return;
 
+			// The game goes on being drawn while the map is decoded, and the demo waits
+			if (!packetsAwaitingWorld.empty()) {
+				if (!mapLoader->IsComplete())
+					return;
+				const std::vector<std::vector<char>> packets = std::move(packetsAwaitingWorld);
+				packetsAwaitingWorld.clear();
+
+				status = NetClientStatusConnected;
+				statusString = _Tr("NetClient", "Playing demo");
+				try {
+					MapLoaded();
+				} catch (const std::exception& ex) {
+					SPLog("Map loading error: %s", ex.what());
+					status = NetClientStatusNotConnected;
+					statusString = _Tr("NetClient", "Error loading map");
+					throw;
+				}
+				for (const auto& packet : packets)
+					ProcessPacket(packet);
+			}
+
 			// Process packets from the demo
 			demoPlayer->Update(dt, [this](const std::vector<char>& data) {
 				ProcessPacket(data);
@@ -167,6 +188,11 @@ namespace spades {
 			// A Sky needs no world and applies on arrival, whatever the stage.
 			if (reader.GetType() == PacketTypeDaytimeWeather) {
 				ApplyDaytimeWeatherPacket(reader, timeOfDay);
+				return;
+			}
+
+			if (!packetsAwaitingWorld.empty()) {
+				packetsAwaitingWorld.push_back(data);
 				return;
 			}
 
@@ -202,19 +228,8 @@ namespace spades {
 						receivedMapBytes += chunkSize;
 						mapLoader->AddRawChunk(dt.data() + 1, chunkSize);
 					} else if (type == PacketTypeStateData) {
-						status = NetClientStatusConnected;
-						statusString = _Tr("NetClient", "Playing demo");
-
-						try {
-							MapLoaded();
-						} catch (const std::exception& ex) {
-							SPLog("Map loading error: %s", ex.what());
-							status = NetClientStatusNotConnected;
-							statusString = _Tr("NetClient", "Error loading map");
-							throw;
-						}
-
-						HandleGamePacket(reader);
+						mapLoader->MarkEOF();
+						packetsAwaitingWorld.push_back(data);
 					} else if (PeekTeamplaySubPacket(reader) == TeamplaySubPing) {
 						// A ping marks a place in the world it was sent in, and this map
 						// is replacing that world, so it goes no further — the same
@@ -1036,13 +1051,12 @@ namespace spades {
 			std::unique_ptr<GameMapLoader> loader = std::move(mapLoader);
 
 			SPLog("Waiting for demo map decoding... (received %zu bytes)", receivedMapBytes);
-			loader->MarkEOF();
 			loader->WaitComplete();
 			GameMap* map = loader->TakeGameMap().Unmanage();
 			SPLog("Demo map decoded successfully.");
 
 			World* w = new World(properties);
-			w->SetMap(map);
+			w->SetMap(map, loader->TakeMapWrapper());
 			map->Release();
 			SPLog("Demo world initialized.");
 

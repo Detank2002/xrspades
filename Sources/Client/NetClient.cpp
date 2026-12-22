@@ -313,7 +313,7 @@ namespace spades {
 			SPLog("Connecting to %u:%u", (unsigned int)addr.host, (unsigned int)addr.port);
 
 			savedPackets.clear();
-			packetsAwaitingSky.clear();
+			packetsAwaitingWorld.clear();
 			timeOfDay.reset();
 			customKickReasonString.clear();
 			serverExtensions.clear();
@@ -340,7 +340,7 @@ namespace spades {
 			statusString = _Tr("NetClient", "Not connected");
 
 			savedPackets.clear();
-			packetsAwaitingSky.clear();
+			packetsAwaitingWorld.clear();
 
 			ENetEvent event;
 			SPLog("Waiting for graceful disconnection");
@@ -406,6 +406,8 @@ namespace spades {
 			if (bandwidthMonitor)
 				bandwidthMonitor->Update();
 
+			ReleasePacketsAwaitingWorld();
+
 			// cg_tdTiming: break down a DoEvents call that takes over 12 ms.
 			struct DoEventsTimer {
 				bool on = tdtiming::GetState().on;
@@ -438,7 +440,13 @@ namespace spades {
 			} dt_;
 
 			ENetEvent event;
+			const Stopwatch receiving;
 			while (true) {
+				// A map can arrive faster than it is handled: leave the rest of it for
+				// the next frame, or nothing is drawn until all of it is here.
+				if (status == NetClientStatusReceivingMap && receiving.GetTime() > 0.02)
+					break;
+
 				int serviceResult;
 				if (dt_.on) {
 					const auto s0 = std::chrono::steady_clock::now();
@@ -534,9 +542,9 @@ namespace spades {
 						auto& reader = readerOrNone.value();
 						int type = reader.GetType();
 
-						if (!packetsAwaitingSky.empty()) {
+						if (!packetsAwaitingWorld.empty()) {
 							// The map transfer is over; everything waits with StateData.
-							packetsAwaitingSky.push_back(reader.GetData());
+							packetsAwaitingWorld.push_back(reader.GetData());
 						} else if (type == PacketTypeMapChunk) {
 							if (mapLoader->IsTiled()) {
 								Disconnect();
@@ -578,13 +586,13 @@ namespace spades {
 							//	  map load sequence.
 							//
 							if (type == PacketTypeStateData) {
-								if (IsAwaitingSky()) {
-									// The world is not drawn before the first Sky.
-									statusString = _Tr("NetClient", "Waiting for the time of day");
-									packetsAwaitingSky.push_back(reader.GetData());
-								} else {
-									FinishMapLoad(reader);
-								}
+								// The world is not drawn before the first Sky, and the game goes
+								// on being drawn while the last of the map is decoded.
+								mapLoader->MarkEOF();
+								statusString = IsAwaitingSky()
+								                 ? _Tr("NetClient", "Waiting for the time of day")
+								                 : _Tr("NetClient", "Preparing the map");
+								packetsAwaitingWorld.push_back(reader.GetData());
 							} else if (type == PacketTypeWeaponReload) {
 								// Drop the reload packet. Pyspades does not
 								// cancel the reload packets on map change and
@@ -1156,8 +1164,7 @@ namespace spades {
 
 			ApplyDaytimeWeatherPacket(r, timeOfDay);
 
-			if (!packetsAwaitingSky.empty() && !IsAwaitingSky())
-				ReleasePacketsAwaitingSky();
+			ReleasePacketsAwaitingWorld();
 		}
 
 		void NetClient::HandleEditModePacket(spades::client::NetPacketReader& r) {
@@ -2425,13 +2432,16 @@ namespace spades {
 			HandleGamePacket(stateData);
 		}
 
-		void NetClient::ReleasePacketsAwaitingSky() {
+		void NetClient::ReleasePacketsAwaitingWorld() {
 			SPADES_MARK_FUNCTION();
+
+			if (packetsAwaitingWorld.empty() || IsAwaitingSky() || !mapLoader->IsComplete())
+				return;
 			SPAssert(status == NetClientStatusReceivingMap);
 
 			// Taken out first: handling them must not find them still held.
-			std::vector<std::vector<char>> packets = std::move(packetsAwaitingSky);
-			packetsAwaitingSky.clear();
+			std::vector<std::vector<char>> packets = std::move(packetsAwaitingWorld);
+			packetsAwaitingWorld.clear();
 
 			NetPacketReader stateData(packets.front());
 			FinishMapLoad(stateData);
@@ -2453,14 +2463,13 @@ namespace spades {
 			mapLoadMonitor.reset();
 
 			SPLog("Waiting for the game map decoding to complete...");
-			mapLoader->MarkEOF();
 			mapLoader->WaitComplete();
 			GameMap* map = mapLoader->TakeGameMap().Unmanage();
 			SPLog("The game map was decoded successfully.");
 
 			// now initialize world
 			World* w = new World(properties);
-			w->SetMap(map);
+			w->SetMap(map, mapLoader->TakeMapWrapper());
 			map->Release();
 			SPLog("World initialized.");
 
@@ -2604,7 +2613,8 @@ namespace spades {
 					demoRecorder->RecordPacket(data.data(), data.size());
 				}
 				// On every core, as the game waits for it
-				std::vector<std::vector<char>> packets(static_cast<std::size_t>(tiles) * tiles);
+				std::vector<std::vector<std::vector<char>>> packets(static_cast<std::size_t>(tiles) *
+				                                                    tiles);
 				std::atomic<int> next{0};
 				auto encode = [&] {
 					std::vector<char> columns;
@@ -2612,12 +2622,7 @@ namespace spades {
 						const int x = i % tiles, y = i / tiles;
 						columns.clear();
 						map->SaveTile(x, y, columns);
-						const std::vector<char> compressed = CompressMapTile(columns);
-						std::vector<char>& packet = packets[i];
-						packet = {static_cast<char>(PacketTypeLargeMap),
-						          static_cast<char>(LargeMapSubTile), static_cast<char>(x),
-						          static_cast<char>(y)};
-						packet.insert(packet.end(), compressed.begin(), compressed.end());
+						packets[i] = MakeMapTilePackets(x, y, CompressMapTile(columns));
 					}
 				};
 				std::vector<std::future<void>> workers;
@@ -2626,13 +2631,9 @@ namespace spades {
 				encode();
 				for (auto& worker : workers)
 					worker.get();
-				for (const auto& packet : packets) {
-					// TODO: a demo's packets are at most 65535 bytes, so a tile that
-					// compresses worse than that is lost, and the demo with it
-					if (packet.size() > 65535)
-						SPLog("A map tile is too large for the demo (%d bytes)", (int)packet.size());
-					demoRecorder->RecordPacket(packet.data(), packet.size());
-				}
+				for (const auto& tile : packets)
+					for (const auto& packet : tile)
+						demoRecorder->RecordPacket(packet.data(), packet.size());
 			} else {
 				// Save map to memory stream
 				DynamicMemoryStream rawMapStream;

@@ -114,7 +114,7 @@ namespace spades {
 			time += dt;
 		}
 
-		void World::SetMap(Handle<GameMap> newMap) {
+		void World::SetMap(Handle<GameMap> newMap, std::unique_ptr<GameMapWrapper> wrapper) {
 			if (map == newMap)
 				return;
 
@@ -124,13 +124,17 @@ namespace spades {
 				mapWrapper.reset();
 
 			map = newMap;
-			if (map) {
+			if (map && wrapper) {
+				mapWrapper = std::move(wrapper);
+			} else if (map) {
 				const auto t0 = std::chrono::steady_clock::now();
 				mapWrapper = stmp::make_unique<GameMapWrapper>(*map);
 				mapWrapper->Rebuild();
 				SPLog("Map support links built in %.0f ms",
 				      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0)
 				        .count());
+			}
+			if (map) {
 				if ((int)cg_debugDigBench > 0)
 					DigBench(static_cast<int>(cg_debugDigBench));
 			}

@@ -72,6 +72,17 @@ namespace spades {
 			/** Notes that the block at `x`, `y`, `z` was built or destroyed. */
 			void GameMapChanged(int x, int y, int z);
 
+			/** Notes that every region of the column of regions at `x`, `y` (in
+			 * regions) is to be handed out. */
+			void MarkColumn(int x, int y);
+
+			/** Has `TakeChangedRegions` hand out the regions nearest the column of
+			 * regions at `x`, `y` first, the map wrapping around. */
+			void SetCenter(int x, int y) {
+				centerX = x;
+				centerY = y;
+			}
+
 			bool HasChangedRegions() const { return !changedRegions.empty(); }
 
 			/**
@@ -90,6 +101,7 @@ namespace spades {
 			/** The regions changed since they were last taken, each at most once */
 			std::vector<IntVector3> changedRegions;
 			std::vector<bool> isRegionChanged;
+			int centerX = -1, centerY = -1; // see `SetCenter`
 
 			int RegionIndex(const IntVector3& region) const;
 			void MarkRegionChanged(const IntVector3& region);

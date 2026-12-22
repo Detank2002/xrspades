@@ -20,6 +20,7 @@
 
 #include <atomic>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include <Core/IStream.h>
@@ -31,6 +32,7 @@ namespace spades {
 
 	namespace client {
 		class GameMap;
+		class GameMapWrapper;
 
 		/**
 		 * A streaming map loader that can decode a game map in a streaming fashion and
@@ -53,10 +55,10 @@ namespace spades {
 			void AddRawChunk(const char* bytes, std::size_t numBytes);
 
 			/**
-			 * Adds a compressed 64x64 tile. Raises an exception if it is outside the
-			 * map or already there.
+			 * Adds a part of a compressed 64x64 tile, `last` ending it. Raises an
+			 * exception if the tile is outside the map or already whole.
 			 */
-			void AddTile(int tileX, int tileY, const char* bytes, std::size_t numBytes);
+			void AddTile(int tileX, int tileY, bool last, const char* bytes, std::size_t numBytes);
 
 			/** Whether it is given tiles rather than one stream. */
 			bool IsTiled() const { return numTiles != 0; }
@@ -94,6 +96,12 @@ namespace spades {
 			 */
 			Handle<GameMap> TakeGameMap();
 
+			/**
+			 * What `World` tracks the map's floating blocks with, which takes a while to
+			 * build for a large map. To be taken after the map.
+			 */
+			std::unique_ptr<GameMapWrapper> TakeMapWrapper();
+
 		private:
 			struct Decoder;
 			struct TileDecoder;
@@ -103,6 +111,9 @@ namespace spades {
 			std::uint32_t numTiles = 0;
 			std::uint32_t tilesPerSide = 0;
 			std::vector<bool> tilesAdded;
+			/** The parts so far of the tiles that came in several, by tile index. */
+			std::unordered_map<std::size_t, std::vector<char>> partialTiles;
+			std::unique_ptr<GameMapWrapper> mapWrapper;
 			/** The thread's own when loading tiles; otherwise null. */
 			TileDecoder* tileDecoder = nullptr;
 
