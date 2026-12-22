@@ -12,6 +12,9 @@ prompt; newer ones show them and a See all changes button for the rest.
 
 ## 0.5.4
 
+- New: play on maps up to 2048 blocks wide, 16 times the usual area
+- New: big maps load as fast as normal ones, and work in recordings and replays
+- Changed: big maps need the Vulkan renderer
 - Fixed: Tower Defense path cubes no longer twitch or sink into steps and walls
 
 ## 0.5.3
