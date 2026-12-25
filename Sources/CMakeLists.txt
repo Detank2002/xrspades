@@ -53,11 +53,15 @@ if(USE_OPENXR)
 endif()
 file(GLOB SCRIPTBINDING_FILES ScriptBindings/*.cpp ScriptBindings/*.h)
 file(GLOB UNZIP_FILES unzip/*.c unzip/*.h)
+# the ngmap decoder: no zlib version, no encoder
+file(GLOB NGMAP_FILES ngmap/*.cpp ngmap/*.h zstd/*.c zstd/*.h)
+set_property(SOURCE ngmap/ngmap.cpp APPEND PROPERTY
+	COMPILE_DEFINITIONS NGMAP_NO_ENCODER NGMAP_NO_ZLIB)
 file(GLOB MONOCYPHER_FILES monocypher/*.c monocypher/*.h)
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 	set_source_files_properties(
-		${ENET_FILES} ${KISS_FILES} ${JSON_FILES} ${UNZIP_FILES} ${MONOCYPHER_FILES}
+		${ENET_FILES} ${KISS_FILES} ${JSON_FILES} ${UNZIP_FILES} ${MONOCYPHER_FILES} ${NGMAP_FILES}
 		PROPERTIES COMPILE_OPTIONS "-w")
 endif()
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
@@ -112,7 +116,7 @@ set(ZEROSPADES_SOURCES
 	${AUDIO_FILES} ${AUDIO_AL_FILES} ${BINPACK_FILES} ${CLIENT_FILES}
 	${CORE_FILES} ${PLATFORM_FILES} ${DRAW_FILES} ${DRAW_GL_FILES} ${DRAW_SW_FILES} ${DRAW_VK_FILES} ${VR_FILES} ${ENET_FILES}
 	${ENET_INCLUDE} ${GUI_FILES} ${GUI_COMPONENTS_FILES} ${GUI_UTILS_FILES} ${GUI_UI_FILES} ${IMPORTS_FILES} ${KISS_FILES}
-	${JSON_FILES} ${JSON_INCLUDE} ${UNZIP_FILES} ${MONOCYPHER_FILES} ${SCRIPTBINDING_FILES}
+	${JSON_FILES} ${JSON_INCLUDE} ${UNZIP_FILES} ${MONOCYPHER_FILES} ${NGMAP_FILES} ${SCRIPTBINDING_FILES}
 	${RESOURCE_FILES})
 if(ANDROID)
 	# An Android app is a library its activity loads: SDL's loads libmain.so.
@@ -260,6 +264,7 @@ source_group("libs\\json" FILES ${JSON_FILES})
 source_group("libs\\json\\include" FILES ${JSON_INCLUDE})
 source_group("ScriptBindings" FILES ${SCRIPTBINDING_FILES})
 source_group("libs\\unzip" FILES ${UNZIP_FILES})
+source_group("libs\\ngmap" FILES ${NGMAP_FILES})
 
 target_link_libraries(ZeroSpades training_server)
 target_link_libraries(ZeroSpades

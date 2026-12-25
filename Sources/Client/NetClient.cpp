@@ -629,6 +629,7 @@ namespace spades {
 				case ExtensionTypePlayerLimit: return "Player Limit";
 				case ExtensionTypeMessageTypes: return "Message Types";
 				case ExtensionTypeKickReason: return "Kick Reason";
+				case ExtensionTypeNGMap: return "NGMap";
 				case ExtensionTypeVRPresence: return "VR Presence";
 				case ExtensionTypeCompactWorldUpdate: return "Compact World Update";
 				case ExtensionTypeSmoke: return "Smoke";
