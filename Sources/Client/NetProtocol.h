@@ -108,6 +108,7 @@ namespace spades {
 			ExtensionTypePlayerLimit = 192,
 			ExtensionTypeMessageTypes = 193,
 			ExtensionTypeKickReason = 194,
+			ExtensionTypeNGMap = 195, // the map data may be an ngmap (GameMapLoader)
 		};
 
 		/** Sub packet ids of `PacketTypeTeamplay`. Every extension packet

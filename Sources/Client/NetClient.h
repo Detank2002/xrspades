@@ -125,7 +125,8 @@ namespace spades {
 			  {ExtensionTypeSmoke, 1},
 			  {ExtensionTypePlayerLimit, 1},
 			  {ExtensionTypeMessageTypes, 1},
-			  {ExtensionTypeKickReason, 1}};
+			  {ExtensionTypeKickReason, 1},
+			  {ExtensionTypeNGMap, 1}};
 
 			/** The newest Compact World Update's sequence number, -1 for none yet. */
 			int lastCompactSeq = -1;
